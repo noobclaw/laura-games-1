@@ -24,6 +24,7 @@ turns|Turns|回合|回合|ターン|턴|Züge|Tours|Turnos|Turnos|Turni
 act|Act|幕|幕|幕|막|Akt|Acte|Acto|Ato|Atto
 you|YOU|你|你|あなた|나|DU|VOUS|TÚ|VOCÊ|TU
 hero|Rival|对手|對手|相手|상대|Rivale|Adversaire|Rival|Rival|Rivale
+usePlan|Time for my {item}…|该用{item}了！|該用{item}了！|ここで{item}だ！|이제 {item} 차례야!|Zeit für {item}…|Place à mon objet… {item} !|¡Ahora usaré {item}!|Hora de usar {item}!|Ora uso {item}!
 hex|Hex|紫焰|紫焰|呪薬|저주|Fluch|Sort|Maleficio|Feitiço|Maleficio
 elixir|Elixir|甘露|甘露|霊薬|영약|Elixier|Élixir|Elixir|Elixir|Elisir
 drink|DRINK SELF|自己干杯|自己乾杯|自分で飲む|직접 마시기|TRINKEN|BOIRE|BEBER|BEBER|BEVI
@@ -43,10 +44,20 @@ level|Ascension|进阶|進階|昇格|승급|Aufstieg|Ascension|Ascenso|Ascensão
 skin|Table finish|桌布|桌布|卓の装飾|탁자 장식|Tischdekor|Décor|Mesa|Mesa|Tavolo
 replace|Start a new run and end the saved duel?|结束存档对局并开始新挑战？|結束存檔對局並開始新挑戰？|保存した対戦を終了しますか？|저장된 대결을 끝낼까요?|Gespeichertes Duell beenden?|Terminer le duel sauvegardé ?|¿Terminar el duelo guardado?|Encerrar o duelo salvo?|Terminare il duello salvato?
 demo|Demo complete|试玩结束|試玩結束|体験版終了|체험판 완료|Demo beendet|Fin de la démo|Fin de la demo|Fim da demo|Fine demo
-tip1|Count both kinds before the shuffle. Tap to mix.|记住两种数量，点击洗牌。|記住兩種數量，點擊洗牌。|数を覚えてタップで混ぜる。|개수를 기억하고 눌러 섞으세요.|Merke dir die Mengen. Tippe zum Mischen.|Comptez puis touchez pour mélanger.|Cuenta y toca para mezclar.|Conte e toque para misturar.|Conta e tocca per mescolare.
-tip2|Select the lens, then confirm to peek.|点验真镜，再确认偷看首瓶。|點驗真鏡，再確認偷看首瓶。|レンズを選んで確認し、先頭を見る。|렌즈를 선택하고 확인하세요.|Lupe wählen und zum Spähen bestätigen.|Choisissez la loupe puis confirmez.|Elige la lupa y confirma para ver.|Selecione a lupa e confirme para ver.|Scegli la lente e conferma per vedere.
-tip3|Drink gold to play again. Send violet to your rival.|自饮金露再行动，紫焰交给对手。|自飲金露再行動，紫焰交給對手。|金は飲んで再行動。紫は相手へ。|금색은 마시고 보라색은 상대에게.|Gold trinken für einen Extrazug. Violett weitergeben.|Buvez l’or pour rejouer. Donnez le violet.|Bebe oro para repetir. Pasa el violeta.|Beba ouro para repetir. Passe o violeta.|Bevi oro per ripetere. Passa il viola.
-rules|A Hex costs one gem. All other moves pass the turn. Items are free. Empty the rival’s gems to win.|紫焰扣一颗宝石。其余情况换手。道具不耗回合。对手宝石归零即胜。|紫焰扣一顆寶石。其餘情況換手。道具不耗回合。對手寶石歸零即勝。|呪薬で宝石を1個失う。他は交代。道具は手番を消費しない。相手の宝石をなくせば勝利。|저주는 보석 하나를 잃어요. 다른 경우 턴 교대. 도구는 무료예요. 상대 보석을 모두 없애세요.|Ein Fluch kostet einen Stein. Sonst wechselt der Zug. Gegenstände kosten keinen Zug. Leere die gegnerische Leiste.|Un sort coûte une gemme. Sinon le tour passe. Les objets sont gratuits. Épuisez les gemmes adverses.|Un maleficio quita una gema. Si no, pasa el turno. Los objetos son gratis. Agota las gemas rivales.|Feitiços tiram uma gema. Senão, o turno passa. Itens são livres. Esgote as gemas rivais.|Il maleficio costa una gemma. Altrimenti il turno passa. Oggetti gratuiti. Esaurisci le gemme rivali.
+tip1|Vial types|认识药水|認識藥水|薬の種類|두 가지 물약|Zwei Tränke|Deux potions|Dos pociones|Duas poções|Due pozioni
+tip2|Items don’t end your turn. Tap Truth Lens, then USE to peek at the first vial.|道具不耗回合！点【验真镜】再点【使用】，偷看最左边的第 1 瓶。|道具不耗回合！點【驗真鏡】再點【使用】，偷看最左邊的第 1 瓶。|道具は手番を消費しません。「真実鏡」→「使う」で左端の瓶を確認！|도구는 턴을 쓰지 않아요! 진실 렌즈를 누르고 ‘사용’으로 첫 병을 확인하세요.|Gegenstände kosten keinen Zug! Tippe auf Lupe und dann auf NUTZEN. So siehst du den ersten Trank.|Les objets ne coûtent aucun tour ! Touchez Loupe puis UTILISER pour voir la première fiole.|¡Los objetos no gastan turno! Toca Lupa y luego USAR para ver el primer frasco.|Itens não gastam turno! Toque em Lupa e depois em USAR para ver o primeiro frasco.|Gli oggetti non consumano il turno! Tocca Lente e poi USA per vedere la prima fiala.
+tip3|The first vial is golden Elixir! Tap DRINK SELF for an extra turn with no damage.|第 1 瓶是金色甘露！点【自己干杯】，不扣血，还能再来一回合！|第 1 瓶是金色甘露！點【自己乾杯】，不扣血，還能再來一回合！|最初は金色の霊薬！「自分で飲む」ならダメージなしでもう一度！|첫 병은 황금 영약이에요! ‘직접 마시기’를 누르면 피해 없이 한 번 더 행동해요!|Der erste Trank ist ein goldenes Elixier! Tippe auf TRINKEN für einen Extrazug ohne Schaden.|C’est un élixir doré ! Touchez BOIRE pour rejouer sans subir de dégâts.|¡El primer frasco es un elixir dorado! Toca BEBER para repetir turno sin sufrir daño.|O primeiro é um elixir dourado! Toque em BEBER para jogar de novo sem sofrer dano.|La prima fiala è un elisir dorato! Tocca BEVI per giocare ancora senza subire danni.
+tip4|Extra turn! Tap Catalyst, then USE. A Hex in the next vial will deal 2 damage.|再来一回合！点【浓缩剂】→【使用】，下一瓶若是紫焰，就能扣 2 血！|再來一回合！點【濃縮劑】→【使用】，下一瓶若是紫焰，就能扣 2 血！|もう一度！「触媒」→「使う」で、次が呪薬ならダメージが倍の 2 に！|한 번 더! 촉매를 누르고 ‘사용’을 누르세요. 다음 병이 저주라면 피해가 2로 늘어요!|Extrazug! Tippe auf Katalysator und dann auf NUTZEN. Ist der nächste Trank ein Fluch, macht er 2 Schaden.|À vous de rejouer ! Touchez Catalyse puis UTILISER. Si la prochaine fiole est un sort, il infligera 2 dégâts.|¡Otro turno! Toca Catalizador y luego USAR. Si sigue un maleficio, causará 2 de daño.|Mais um turno! Toque em Catalisador e em USAR. Se vier um feitiço, ele causará 2 de dano.|Altro turno! Tocca Catalisi e poi USA. Se la prossima fiala è un maleficio, infliggerà 2 danni.
+tip5|2 Hex, 1 Elixir. That’s a 67% chance of a Hex! Tap FORCE FOE to hit Pip for 2.|剩 2 瓶紫焰、1 瓶甘露，紫焰概率 67%！点【强喂对手】，让皮普尝尝双倍伤害！|剩 2 瓶紫焰、1 瓶甘露，紫焰機率 67%！點【強餵對手】，讓皮普嚐嚐雙倍傷害！|呪薬 2 本、霊薬 1 本。呪薬の確率は 67%！「相手に飲ます」でピップに 2 ダメージを狙おう！|저주 2병, 영약 1병. 저주 확률은 67%! ‘상대에게 주기’로 핍에게 피해 2를 노리세요!|2 Flüche, 1 Elixier. 67 % Chance auf einen Fluch! Tippe auf EINFLÖSSEN für 2 Schaden gegen Pip.|2 sorts, 1 élixir. 67 % de chances de tirer un sort ! Touchez FAIRE BOIRE pour infliger 2 dégâts à Pip.|2 maleficios y 1 elixir. ¡67 % de probabilidad de maleficio! Toca DAR AL RIVAL para hacerle 2 de daño a Pip.|2 feitiços e 1 elixir. Chance de feitiço de 67%! Toque em DAR AO RIVAL para causar 2 de dano a Pip.|2 malefici e 1 elisir. Probabilità di maleficio del 67%! Tocca DAI AL RIVALE per infliggere 2 danni a Pip.
+skipTut|Skip tutorial|跳过教学|跳過教學|スキップ|건너뛰기|Überspringen|Passer|Omitir guía|Pular tutorial|Salta guida
+tutDone|Tutorial complete! Finish Pip off!|教学完成！自由发挥击败皮普吧！|教學完成！自由發揮擊敗皮普吧！|練習完了！あとはピップに勝とう！|튜토리얼 완료! 이제 핍을 이기세요!|Tutorial geschafft! Besiege jetzt Pip!|Bravo ! À vous de vaincre Pip !|¡Guía completada! ¡Ahora vence a Pip!|Tutorial concluído! Agora vença Pip!|Guida completata! Ora sconfiggi Pip!
+practiceDone|Practice complete!|练习完成！|練習完成！|練習完了！|연습 완료!|Übung geschafft!|Entraînement terminé !|¡Práctica completada!|Treino concluído!|Allenamento completato!
+replayTut|Play interactive tutorial|进入手把手新手教学|進入互動式新手教學|チュートリアルを遊ぶ|튜토리얼 시작|Tutorial spielen|Jouer au tutoriel interactif|Jugar al tutorial interactivo|Jogar o tutorial interativo|Prova il tutorial interattivo
+mixNow|Mix Vials|开始洗牌|開始洗牌|薬を混ぜる|물약 섞기|Tränke mischen|Mélanger|Mezclar frascos|Misturar frascos|Mescola le fiale
+hexRule|−1 ♥ · Give it to your rival!|扣 1 血，强喂对手！|扣 1 血，強餵對手！|−1 ♥　相手に飲ませよう！|−1 ♥ · 상대에게 주세요!|−1 ♥ · Gib ihn deinem Gegner!|−1 ♥ · Donnez-le à votre rival !|−1 ♥ · ¡Dáselo al rival!|−1 ♥ · Dê ao rival!|−1 ♥ · Dallo al rivale!
+elixirRule|Safe! Drink it for an extra turn.|安全！自己干杯，再来一回合！|安全！自己乾杯，再來一回合！|安全！自分で飲むともう一度！|안전해요! 직접 마시면 한 번 더!|Sicher! Trink es für einen Extrazug.|Sans danger ! Buvez pour rejouer.|¡Seguro! Bébelo para repetir turno.|Seguro! Beba para jogar de novo.|È sicuro! Bevilo per un altro turno.
+freeItems|Items are free to use. You keep your turn.|使用道具不耗回合，可以连续用。|使用道具不耗回合，可以連續用。|道具を使っても手番は続きます。|도구를 사용해도 턴이 끝나지 않아요.|Gegenstände kosten keinen Zug.|Les objets ne coûtent aucun tour.|Usar objetos no gasta tu turno.|Usar itens não gasta seu turno.|Usare gli oggetti non consuma il turno.
+rules|Empty your rival’s gems to win. Only drinking Elixir yourself keeps your turn.|让对手的宝石归零就赢了。只有自己喝到甘露才能继续行动。|讓對手的寶石歸零就贏了。只有自己喝到甘露才能繼續行動。|相手の宝石をゼロにすれば勝利。自分で霊薬を飲む以外は手番交代です。|상대 보석을 모두 없애면 승리! 영약을 직접 마셔야 턴이 이어져요.|Nimm deinem Gegner alle Edelsteine. Nur wenn du selbst Elixier trinkst, bleibst du am Zug.|Épuisez les gemmes du rival pour gagner. Seul un élixir bu par vous permet de rejouer.|Agota las gemas del rival para ganar. Solo repites turno si bebes el elixir.|Acabe com as gemas do rival para vencer. Só quem bebe o elixir joga de novo.|Esaurisci le gemme del rivale per vincere. Solo bevendo l’elisir puoi giocare ancora.
 b0|Pip the Tinker|齿轮侏儒皮普|齒輪侏儒皮普|細工師ピップ|땜장이 핍|Tüftler Pip|Pip le bricoleur|Pip el Manitas|Pip, o Inventor|Pip il fabbro
 b1|Lady Vespera|星象夫人维斯佩拉|星象夫人維斯佩拉|星詠みヴェスペラ|베스페라 부인|Lady Vespera|Dame Vespera|Lady Vespera|Lady Vespera|Dama Vespera
 b2|Barnaby Ironbeard|铁须巴纳比|鐵鬚巴納比|鉄髭のバーナビー|강철수염 바나비|Barnaby Eisenbart|Barnaby Barbefer|Barnaby Barbaférrea|Barnaby Barbaferro|Barnaby Barbaferro
@@ -125,9 +136,15 @@ for (const row of rows) {
   const cells=row.split('|')
   translations[cells.shift()]=cells
 }
-export function locale(tag) {
-  const s=String(tag || 'en').toLowerCase()
-  if (/^zh/.test(s)) return /Hant|TW|HK|MO/i.test(s)?2:1
-  const i=codes.findIndex(c=>c.slice(0,2)===s.slice(0,2))
-  return Math.max(0,i)
+export function locale(tags) {
+  for(const tag of Array.isArray(tags)?tags:[tags]) {
+    const parts=String(tag||'').toLowerCase().split(/[-_]/)
+    if(parts[0]==='zh') {
+      if(parts.includes('hans')) return 1
+      return parts.some(x=>['hant','tw','hk','mo'].includes(x))?2:1
+    }
+    const i=codes.findIndex(c=>c.slice(0,2)===parts[0])
+    if(i>=0) return i
+  }
+  return 0
 }

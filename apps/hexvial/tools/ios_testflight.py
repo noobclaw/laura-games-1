@@ -29,16 +29,26 @@ def prepare():
 
 def verify():
     workflow=(ROOT.parents[1]/'.github/workflows/hexvial-testflight.yml').read_text('utf8')
-    gates=['simctl boot ', '-sdk iphonesimulator', 'simctl launch "$UDID" com.laura.hexvial',
+    gates=['actions/setup-python@v5', 'Select newest Xcode', 'sudo xcode-select -s',
+           'xcrun --sdk iphoneos --show-sdk-version', 'Prepare buyout',
+           'simctl boot ', '-sdk iphonesimulator', 'simctl launch "$UDID" com.laura.hexvial',
            'grep -q hexvial-ready', 'check_sim_launch.py sim-launch.png', 'ios_testflight.py upload']
     positions=[workflow.index(g) for g in gates]
     assert positions==sorted(positions)
     info=plistlib.loads((APP/'Info.plist').read_bytes())
+    assert info['ITSAppUsesNonExemptEncryption'] is False
+    assert info['UIRequiresFullScreen'] is True
+    assert info['UISupportedInterfaceOrientations']==['UIInterfaceOrientationPortrait']
+    assert set(info['UISupportedInterfaceOrientations~ipad'])=={
+        'UIInterfaceOrientationPortrait','UIInterfaceOrientationPortraitUpsideDown',
+        'UIInterfaceOrientationLandscapeLeft','UIInterfaceOrientationLandscapeRight'}
     assert info['NSAppTransportSecurity']['NSAllowsLocalNetworking'] is True
     assert not info['NSAppTransportSecurity'].get('NSAllowsArbitraryLoads')
     assert not plistlib.loads((APP/'PrivacyInfo.xcprivacy').read_bytes())['NSPrivacyTracking']
     project=(IOS/'project.yml').read_text('utf8')
-    assert 'com.laura.hexvial' in project and 'TARGETED_DEVICE_FAMILY: "1"' in project
+    assert 'com.laura.hexvial' in project
+    family=[line for line in project.splitlines() if line.strip().startswith('TARGETED_DEVICE_FAMILY:')]
+    assert family==['    TARGETED_DEVICE_FAMILY: "1"','        TARGETED_DEVICE_FAMILY: "1"'], 'Expected iPhone-only project and target settings'
     # Xcode copies folder references into the same directory as the executable.
     resources=[line.strip() for line in project.splitlines() if line.strip().startswith('- path: ../../dist/ios/')]
     assert WEB.name=='www' and resources==['- path: ../../dist/ios/www'], 'Expected exactly one iOS web folder named www'
@@ -56,6 +66,7 @@ def verify():
         assert term not in js+code
     for lang in LANGS:assert (APP/(lang+'.lproj')/'InfoPlist.strings').is_file()
     with Image.open(ICON/'icon-1024.png') as im:assert im.size==(1024,1024) and im.mode=='RGB'
+    print('PASS TestFlight configuration: Xcode selection and SDK check before build, iPhone-only device family, full screen, orientations, export compliance')
     print('PASS iOS static verification: local ATS, root + target paths, dark WKWebView, retry, ready, privacy, icon, 10 locales, no ad or purchase SDK')
 
 def signing_credentials(source):

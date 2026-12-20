@@ -6,7 +6,7 @@ import argparse,base64,json,os,plistlib,secrets,shutil,subprocess,tempfile
 ROOT=Path(__file__).resolve().parents[1]
 IOS=ROOT/'platforms/ios'
 APP=IOS/'App'
-WEB=ROOT/'dist/ios/hexvial'
+WEB=ROOT/'dist/ios/www'
 CAT=APP/'Assets.xcassets'
 ICON=CAT/'AppIcon.appiconset'
 LANGS='en zh-Hans zh-Hant ja ko de fr es pt-BR it'.split()
@@ -39,11 +39,15 @@ def verify():
     assert not plistlib.loads((APP/'PrivacyInfo.xcprivacy').read_bytes())['NSPrivacyTracking']
     project=(IOS/'project.yml').read_text('utf8')
     assert 'com.laura.hexvial' in project and 'TARGETED_DEVICE_FAMILY: "1"' in project
+    # Xcode copies folder references into the same directory as the executable.
+    resources=[line.strip() for line in project.splitlines() if line.strip().startswith('- path: ../../dist/ios/')]
+    assert WEB.name=='www' and resources==['- path: ../../dist/ios/www'], 'Expected exactly one iOS web folder named www'
     code=(APP/'HexVialApp.swift').read_text('utf8')
     for token in ('isOpaque = false','#0A1614','.ignoresSafeArea()', 'hexvial-ready','didFail','retry()', 'didFailProvisionalNavigation'):
         assert token in code,token
     server=(APP/'Loopback.swift').read_text('utf8')
-    assert 'true).standardizedFileURL' in server and 'appendingPathComponent(name).standardizedFileURL' in server
+    assert 'Bundle.main.resourceURL!.appendingPathComponent("www", isDirectory: true).standardizedFileURL' in server, 'Loopback must serve the bundled www directory'
+    assert 'appendingPathComponent(name).standardizedFileURL' in server
     assert '127.0.0.1' in server and 'file.path.hasPrefix(self.root.path + "/")' in server
     assert (WEB/'index.html').exists() and (WEB/'art/title.png').exists()
     js=(WEB/'game.js').read_text('utf8')

@@ -29,7 +29,11 @@ jobs:
           grep -q STEAM_DEMO=true dist/steam/hexvial/game.js
           for target in web ios android steam taptap_cn; do
             python tools/build_platform.py --target "$target"
-            node --check "dist/$target/hexvial/game.js"
+            if [ "$target" = ios ]; then
+              node --check dist/ios/www/game.js
+            else
+              node --check "dist/$target/hexvial/game.js"
+            fi
           done
           python tools/ios_testflight.py verify
       - run: python tests/run_e2e_browser.py

@@ -20,7 +20,7 @@ Open `dist/web/hexvial/index.html` for local play. The source modules live in `s
 
 | Target | Local result | Release step |
 | --- | --- | --- |
-| iPhone | `dist/ios/hexvial` and `platforms/ios` | Generate the project with XcodeGen in that platform directory or use the manual TestFlight workflow. The iPhone gate runs before archive and upload. |
+| iPhone | `dist/ios/www` and `platforms/ios` | Generate the project with XcodeGen in that platform directory or use the manual TestFlight workflow. The iPhone gate runs before archive and upload. |
 | Android | `dist/android/hexvial` | From `platforms/android`, run `gradle :app:bundleRelease` with JDK 17, Gradle 8.11.1 and SDK 35. Apply the publisher's signing configuration for distribution. |
 | Desktop | `dist/steam` | Launch with Edge on Windows or the shell launcher on Linux. The optional macOS workflow builds a universal WebKit app and signs it using Developer ID. |
 | Demo | `python tools/build_platform.py --target steam --demo` | This replaces the current Steam content with an Act 1 build. Package that depot separately and rebuild without the flag for the full release. |

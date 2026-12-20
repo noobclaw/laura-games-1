@@ -42,7 +42,8 @@ def hygiene(base,cn):
 def build(args):
     cn=args.target=='taptap_cn'
     dest=ROOT/'dist'/args.target
-    base=dest/'hexvial'
+    # iOS puts resources next to the HexVial executable on case-insensitive volumes.
+    base=dest/('www' if args.target=='ios' else 'hexvial')
     if base.is_dir():
         assert base.resolve()==base and base.parent.parent==ROOT/'dist'
         shutil.rmtree(base)

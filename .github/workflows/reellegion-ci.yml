@@ -31,7 +31,7 @@ jobs:
           python-version: '3.12'
       - run: python3 -m pip install Pillow PyYAML
       - run: npm ci
-      - run: ./node_modules/.bin/playwright-core install --with-deps chromium
+      - run: command -v google-chrome >/dev/null || ./node_modules/.bin/playwright-core install chromium
       - run: npm run check
       - run: npm test
       - run: npm run check:i18n

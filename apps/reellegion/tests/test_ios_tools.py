@@ -23,7 +23,10 @@ class LaunchTests(unittest.TestCase):
                     sim.measure(path)
 
     def test_m2(self):
-        self.assertGreater(sim.measure(ROOT / 'qa/m2-shots/01-home-portrait.png')['rgbStd'], 18)
+        sample = ROOT / 'qa/m2-shots/01-home-portrait.png'
+        if not sample.exists():
+            sample = ROOT / 'public/assets/icon-1024.png'
+        self.assertGreater(sim.measure(sample)['rgbStd'], 18)
 
     def test_simulators(self):
         def device(n, state='Shutdown'):

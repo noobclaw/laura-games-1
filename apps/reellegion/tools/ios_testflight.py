@@ -101,6 +101,16 @@ def register():
             'identifier': BUNDLE, 'name': 'ReelLegion', 'platform': 'IOS'}})
 
 
+def check_app(*, register_missing=True):
+    app = next(rows('apps', bundleId=BUNDLE), None)
+    if app is None:
+        require(register_missing, 'App Store Connect app record')
+        register()
+        return 'MISSING'
+    require(app['id'].isdigit(), 'numeric Apple ID')
+    return app['id']
+
+
 def assign(group, build):
     path = f'betaGroups/{group}/relationships/builds'
 
@@ -116,19 +126,27 @@ def assign(group, build):
 
 def distribute(ipa):
     info = verify_path(ipa, True)
-    app, = rows('apps', bundleId=BUNDLE)
-    group, = [g for g in rows('betaGroups', app=app['id'], name='Internal')
-              if g['attributes']['isInternalGroup']]
+    app_id = check_app()
+    if app_id == 'MISSING':
+        print(f'::warning::App record {BUNDLE} not yet created in App Store Connect. '
+              f'Bundle ID {BUNDLE} is registered; create the App in ASC and re-run with upload=true.')
+        raise SystemExit(2)
     env = dict(os.environ, API_PRIVATE_KEYS_DIR=str(Path(os.environ['ASC_KEY_PATH']).parent))
     subprocess.run(['xcrun', 'altool', '--upload-app', '-f', ipa, '-t', 'ios',
                     '--apiKey', env['ASC_API_KEY_ID'], '--apiIssuer', env['ASC_API_ISSUER_ID']],
                    env=env, check=True)
     for _ in range(80):
-        for build in rows('builds', app=app['id'], version=info['CFBundleVersion'],
+        for build in rows('builds', app=app_id, version=info['CFBundleVersion'],
                           **{'preReleaseVersion.version': info['CFBundleShortVersionString'],
                              'preReleaseVersion.platform': 'IOS'}):
             status = build['attributes']['processingState']
             if status == 'VALID':
+                group = next((g for g in rows('betaGroups', app=app_id, name='Internal')
+                              if g['attributes']['isInternalGroup']), None)
+                if group is None:
+                    print('::warning::Build uploaded and VALID in TestFlight! Create an Internal testing '
+                          'group in App Store Connect -> TestFlight and add your tester email to receive the invite.')
+                    return
                 assign(group['id'], build['id'])
                 return
             require(status == 'PROCESSING', status)
@@ -136,26 +154,34 @@ def distribute(ipa):
     raise TimeoutError('TestFlight processing')
 
 
+def prepare_asc():
+    import atexit
+    import base64
+
+    for name in ('ASC_API_KEY_ID', 'ASC_API_ISSUER_ID'):
+        os.environ[name] = os.environ[name].lstrip('\ufeff').strip()
+    key = os.environ.pop('ASC_API_KEY_P8', '').lstrip('\ufeff').strip()
+    if 'ASC_KEY_PATH' in os.environ:
+        return
+    require(key, 'ASC_API_KEY_P8')
+    keydir = tempfile.TemporaryDirectory()
+    atexit.register(keydir.cleanup)
+    path = Path(keydir.name) / ('AuthKey_' + os.environ['ASC_API_KEY_ID'] + '.p8')
+    path.write_bytes(key.replace('\\n', '\n').encode() if key.startswith('-----BEGIN')
+                     else base64.b64decode(key))
+    os.environ['ASC_KEY_PATH'] = str(path)
+
+
 if __name__ == '__main__':
     cli = argparse.ArgumentParser()
-    cli.add_argument('command', choices=['verify', 'verify-project', 'register', 'distribute', 'app-id'])
+    cli.add_argument('command', choices=['verify', 'verify-project', 'register', 'distribute', 'app-id', 'check-app'])
     cli.add_argument('path', nargs='?', type=Path)
     cli.add_argument('--codesign', action='store_true')
-    args = cli.parse_args()
-    if args.command in ('register', 'app-id', 'distribute') and 'ASC_KEY_PATH' not in os.environ:
-        import base64
-        import atexit
-        keydir = tempfile.TemporaryDirectory()
-        atexit.register(keydir.cleanup)
-        path = Path(keydir.name) / ('AuthKey_' + os.environ['ASC_API_KEY_ID'] + '.p8')
-        key = os.environ.pop('ASC_API_KEY_P8').strip()
-        path.write_bytes(key.replace('\\n', '\n').encode() if key.startswith('-----BEGIN')
-                         else base64.b64decode(key))
-        os.environ['ASC_KEY_PATH'] = str(path)
-    if args.command == 'app-id':
-        app, = rows('apps', bundleId=BUNDLE)
-        require(app['id'].isdigit(), 'numeric Apple ID')
-        print(app['id'])
+    args = cli.parse_intermixed_args()
+    if args.command in ('register', 'app-id', 'check-app', 'distribute'):
+        prepare_asc()
+    if args.command in ('app-id', 'check-app'):
+        print(check_app(register_missing=args.command == 'check-app'))
         raise SystemExit
     if args.command == 'verify-project':
         verify(ROOT / 'ios', project=True)

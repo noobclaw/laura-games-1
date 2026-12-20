@@ -14,7 +14,8 @@ for f in root.rglob('*.js'):
 for name in ('ITEMS','RELICS'):
     part=(root/'core/game.js').read_text().split('const '+name+' = ')[1].split('.split')[0]
     used.update(''.join(re.findall("'([^']+)'",part)).split())
-for prefix,count in [('b',4),('q',4),('p',4),('e',10),('tip',4)]:
+used.update('skipTut tutDone practiceDone replayTut mixNow hexRule elixirRule freeItems'.split())
+for prefix,count in [('b',4),('q',4),('p',4),('e',10),('tip',6)]:
     used.update(prefix+str(i) for i in range(int(prefix=='tip'),count))
 for k in ['play','resume','daily','relics','endless','online','tutorial','settings','day','share','language',
           'create','join','match','offline','skin','replace','revive','reroll','demo','win','lose','smug','ouch']:

@@ -10,6 +10,43 @@ export function effects(canvas) {
   ctx.fillRect(0,0,64,64)
   let width,height,cursor=0,clock=0
   const points=Array.from({length:120},()=>({life:0}))
+  // Impacts are serialized, so a single reusable wave covers every target.
+  const wave={life:0}
+  function ring(x,y,hex,heavy) {
+    wave.x=x
+    wave.y=y
+    wave.hex=hex
+    wave.heavy=heavy
+    wave.life=1
+  }
+  function ripple(dt) {
+    const x=width*wave.x,y=height*wave.y
+    const radius=Math.min(width,height)*(wave.heavy?.47:.34)*(1-wave.life*wave.life)+12
+    c.save()
+    c.translate(x,y)
+    c.rotate((1-wave.life)*.45)
+    c.globalCompositeOperation='lighter'
+    c.strokeStyle=wave.hex?'#b84dff':'#ffad38'
+    c.globalAlpha=.36*wave.life
+    c.lineWidth=wave.heavy?17:10
+    c.beginPath()
+    c.arc(0,0,radius,0,Math.PI*2)
+    c.stroke()
+    c.globalAlpha=wave.life
+    c.strokeStyle=wave.hex?'#ff557c':'#ffed94'
+    c.lineWidth=wave.heavy?4:2
+    c.stroke()
+    c.strokeStyle=wave.hex?'#ebbeff':'#fff6bd'
+    c.beginPath()
+    for(let i=0;i<12;i++) {
+      c.moveTo(0,radius*.84)
+      c.lineTo(0,radius*(i%3?1.04:1.18))
+      c.rotate(Math.PI/6)
+    }
+    c.stroke()
+    c.restore()
+    wave.life-=dt/(wave.heavy?.55:.42)
+  }
   function resize() {
     width=canvas.width=innerWidth
     height=canvas.height=innerHeight
@@ -24,7 +61,7 @@ export function effects(canvas) {
   }
   function tick(dt,reduced,wide) {
     c.clearRect(0,0,width,height)
-    if(reduced) return
+    if(reduced) {wave.life=0;return}
     clock+=dt
     for(let i=0;i<35;i++){
       const x=width*((i*0.619)%1)+9*Math.sin(i+clock)
@@ -38,6 +75,7 @@ export function effects(canvas) {
       c.globalAlpha=.20+.09*Math.sin(clock*14+x*20)
       c.drawImage(glow,x*width-r,y-r,r*2,r*2)
     }
+    if(wave.life>0) ripple(dt)
     for(const p of points) if(p.life>0) {
       p.life-=dt
       p.x+=p.vx*dt
@@ -56,5 +94,5 @@ export function effects(canvas) {
     }
     c.globalAlpha=1
   }
-  return {tick,burst,resize}
+  return {tick,burst,ring,resize}
 }

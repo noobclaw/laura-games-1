@@ -2,6 +2,8 @@ export const ITEMS = 'LENS SHACKLES CATALYST WARD CORK TRANSMUTE GLOVE HONEY ORA
 export const RELICS = ('funnel monocle glass cup bracer thorn heart dawn map lock prism nectar ' +
   'mirror coin ember tonic veil star charm amber clock index feather spark').split(' ')
 export const phases = ['PLAYER_TURN','RIVAL_TURN']
+export const lessonRack = ['ELIXIR','HEX','HEX','ELIXIR']
+const lessonTray = ['LENS','CATALYST','SHACKLES','WARD']
 export const clone = x => JSON.parse(JSON.stringify(x))
 export function seedFor(date) {
   return Array.from(date).reduce((v,c)=>Math.imul(v ^ c.charCodeAt(0),16777619)>>>0,2166136261)
@@ -21,6 +23,8 @@ const heal = (p,n) => p.hp = Math.min(p.max,p.hp+n)
 export function start(options={}) {
   const s = Object.assign({mode:'story',act:1,level:0,seed:1,relics:[],gold:0,stake:0,
     wins:0,turns:0,tutorial:0,revived:false},options)
+  s.tutorial=Number(!!s.tutorial && s.mode==='story' && s.act===1)
+  if(s.tutorial) s.level=0
   if (s.mode==='daily' && !s.wins) s.seed=seedFor(s.date)
   s.seed=(s.seed>>>0)||1
   const online=s.mode==='online'
@@ -48,7 +52,7 @@ function rack(s,events) {
   s.history=[]
   s.power=1
   const n=s.round===1 && s.act===1 ? 4 : 2+roll(s,7)
-  const h=1+roll(s,n-1)
+  const h=s.tutorial?2:1+roll(s,n-1)
   s.q=Array.from({length:n},(_,i)=>i<h?'HEX':'ELIXIR')
   s.p.forEach(p=>p.known=s.q.map(()=>null))
   if (s.round>1 && has(s,'tonic')) heal(s.p[0],1)
@@ -57,7 +61,10 @@ function rack(s,events) {
   events.push({type:'RACK'})
 }
 function shuffle(s,events) {
-  for (let i=s.q.length-1;i>0;i--) {
+  if(s.tutorial) {
+    s.q=lessonRack.slice()
+    s.tutorial=2
+  } else for (let i=s.q.length-1;i>0;i--) {
     const j=roll(s,i+1)
     const temp=s.q[i]
     s.q[i]=s.q[j]
@@ -77,8 +84,7 @@ function shuffle(s,events) {
       }
     }
     const count=n+(i?Number(s.level>=1)+Number(s.level>=8):Number(has(s,'spark'))-Number(s.level>=4))
-    const deal=Array.from({length:count},()=>draw(s))
-    if (s.tutorial && !i) deal.splice(0,deal.length,'LENS','SHACKLES','CATALYST','WARD')
+    const deal=s.tutorial && !i?lessonTray:Array.from({length:count},()=>draw(s))
     for (const id of extras.concat(deal)) if (!give(p,id)) events.push({type:'FULL',side:i})
   })
   s.phase='SHUFFLING'
@@ -194,6 +200,11 @@ function impact(s,events) {
     events.push({type:'EXTRA_TURN'})
   } else s.turn=1-i
   s.phase=phases[s.turn]
+  if(s.tutorial===3) s.tutorial=4
+  else if(s.tutorial===5) {
+    s.tutorial=0
+    events.push({type:'TUTORIAL_DONE'})
+  }
 }
 function settle(s,events) {
   const dead=s.p.findIndex(p=>p.hp<=0)
@@ -213,7 +224,8 @@ function settle(s,events) {
 export function apply(state,a) {
   const s=clone(state), events=[]
   const fail={state,events:[]}
-  if (a.type==='SHUFFLE' && s.phase==='REVEAL_RACK') shuffle(s,events)
+  if (a.type==='SKIP_TUTORIAL' && s.tutorial) s.tutorial=0
+  else if (a.type==='SHUFFLE' && s.phase==='REVEAL_RACK') shuffle(s,events)
   else if (a.type==='DEAL' && s.phase==='SHUFFLING') s.phase=phases[s.turn]
   else if (a.type==='IMPACT' && s.phase==='RESOLVING') {
     impact(s,events)
@@ -242,8 +254,13 @@ export function apply(state,a) {
       stake:s.stake,wins:s.wins,turns:s.turns,level:s.level,revived:s.revived
     }),events}
   } else if (s.phase===phases[s.turn] && (a.side===undefined || a.side===s.turn)) {
+    if(s.tutorial) {
+      const expected=[null,null,'USE','DRINK','USE','FORCE'][s.tutorial]
+      if(a.type!==expected || (expected==='USE' && a.slot!==0)) return fail
+    }
     if (a.type==='USE') {
       if (!use(s,a,events)) return fail
+      if(s.tutorial) s.tutorial++
       settle(s,events)
     } else if (a.type==='DRINK' || a.type==='FORCE') {
       s.target=a.type==='DRINK'?s.turn:1-s.turn

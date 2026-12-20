@@ -1,6 +1,6 @@
 import {start,apply,ITEMS,RELICS,available,phases,seedFor} from './core/game.js'
 import {choose} from './core/ai.js'
-import {restore,checkIn,reviewDue} from './core/profile.js'
+import {restore,checkIn,reviewDue,savedRun} from './core/profile.js'
 import {codes,names,locale,translations} from './i18n/translations.js'
 import {orchestra} from './audio/sound.js'
 import {effects} from './ui/effects.js'
@@ -26,9 +26,10 @@ function read() {
 }
 let profile=restore(read(),Date.now())
 if(STEAM_DEMO && profile.run && (profile.run.act!==1 || !profile.run.demo)) profile.run=null
-let lang=codes.includes(profile.lang)?codes.indexOf(profile.lang):platform.cn?1:locale(navigator.language)
+let lang=codes.includes(profile.lang)?codes.indexOf(profile.lang):platform.cn?1:
+  locale(Array.from(navigator.languages||[]).concat(navigator.language))
 let run=null,modal='',selected=-1,picked=0,notice='',effect=null,plan=null,remaining=0,toast=0
-let stopFrames=0,finishing=false
+let stopFrames=0,finishing=false,speech='',tense=false
 let wide=false,busy=false,seat=0,room=null,code='',pendingMode='',inbox=[],lastClick=-Infinity
 const t=k=>translations[k][lang]
 const audio=orchestra(()=>profile)
@@ -36,8 +37,9 @@ const sound=audio.sound
 const online=()=>run && run.mode==='online'
 const date=()=>new Date().toISOString().slice(0,10)
 const save=()=>{
+  if(run && run.practice) return
   profile.lang=codes[lang]
-  if(run && !online()) profile.run=run
+  profile.run=savedRun(profile.run,run)
   const raw=JSON.stringify(profile)
   try {localStorage.setItem(key,raw)} catch(_){}
   try {platform.write(key,raw)} catch(_){}
@@ -64,6 +66,7 @@ function resize() {
     fx.resize()
   }
   adjust()
+  if(run && run.tutorial) positionPointer()
 }
 function adjust() {
   for(const node of document.querySelectorAll('.fit,.info b,.card strong,.winhead h1')) {
@@ -92,21 +95,87 @@ function hp(player,green) {
 }
 function bottle(v,cl='') {
   const name=v?v.toLowerCase():''
-  return '<div class="bottle '+name+' '+cl+'">'+(v&&!profile.icons?'':'<span>'+(v?icon(name):'?')+'</span>')+'</div>'
+  return '<div class="bottle '+name+' '+cl+'">'+(v&&!profile.icons&&cl!=='sample'?'':'<span>'+(v?icon(name):'?')+'</span>')+'</div>'
+}
+function legend() {
+  return '<div class="legend">'+['hex','elixir'].map(id=>
+    '<div>'+bottle(id,'sample')+'<div><b class="'+id+'">'+t(id)+'</b>'+t(id+'Rule')+'</div></div>').join('')+'</div>'
+}
+function coach(step) {
+  const header='<header><strong>✦　'+step+' / 5</strong>'+
+    (step===1?'<b>'+t('tip1')+'</b>':'<span class="progress">'+
+      [1,2,3,4,5].map(i=>'<i class="'+(i<=step?'lit':'')+'"></i>').join('')+'</span>')+
+    button('skipTut',t('skipTut'),'skipTut')+'</header>'
+  const mix=button('mixNow',template('primary')+fit(t('mixNow')),'mixNow framed')
+  let caption=t('tip'+step)
+  const action=['','','LENS','drink','CATALYST','force'][step]
+  const labels=step===2 || step===4?[action,'use']:action?[action]:[]
+  for(const id of labels) {
+    const name=t(id)
+    const label=caption.includes('【'+name+'】')?'【'+name+'】':name
+    const tag=id===(selected===0?'use':action)?'em':'span'
+    caption=caption.replace(label,'<'+tag+'>'+label+'</'+tag+'>')
+  }
+  return '<div class="shade"></div><aside class="coach" role="status">'+header+
+    (step===1?legend():'<p>'+caption+'</p>')+'</aside>'+(step===1?mix:'')+
+    '<div class="pointer" aria-hidden="true"><svg viewBox="0 0 40 44"><path fill="#ffca56" stroke="#fff3ad" stroke-width="2" d="M20 2 26 13 24 21 37 16 20 41 3 16 16 21 14 13Z"/><path fill="#b76517" d="M20 24 32 20 20 37Z"/></svg></div>'
+}
+let pointerOrigin=null
+function positionPointer() {
+  const pointer=main.querySelector('.pointer')
+  if(!pointer)return
+  const target=main.querySelector('.spot')
+  const r=target.getBoundingClientRect(),board=main.getBoundingClientRect()
+  const medal=target.querySelector('.medal')
+  const x=r.left+r.width/2-board.left,y=(medal?medal.getBoundingClientRect().top:r.top)-board.top
+  pointer.style.left=x+'px'
+  pointer.style.top=y+'px'
+  if(pointerOrigin && pointer.animate && !profile.motion) {
+    pointer.animate([{transform:'translate('+(pointerOrigin.x-x)+'px,'+(pointerOrigin.y-y)+'px)'},{transform:'translate(0,0)'}],{duration:260,easing:'ease-out'})
+  }
+  pointerOrigin=null
+}
+function guide(step) {
+  const target=step===1?'mixNow':step===3?'drink':step===5?'force':selected===0?'use':'item0'
+  for(const btn of main.querySelectorAll('button')) {
+    if(btn.dataset.do===target) btn.classList.add('spot')
+    else if(btn.dataset.do!=='skipTut') btn.disabled=true
+  }
 }
 function slot(id,index,steal=false) {
   if(!id)return '<div class="slot"></div>'
   const locked=steal && (id==='GLOVE'||!available(run,seat,id))
   return button((steal?'take':'item')+index,icon('item'+ITEMS.indexOf(id))+fit(t(id)),
-    'slot '+(selected===index&&!steal?'chosen ':'')+(run.tutorial===2&&id==='LENS'?'focus':''),locked||!!effect||run.phase!==phases[seat])
+    'slot '+(selected===index&&!steal?'chosen':''),locked||!!effect||run.phase!==phases[seat])
 }
 const actLabel=n=>codes[lang].startsWith('zh')?'第 '+n+' 幕':t('act')+' '+n
 const boss=()=>online()?t('hero'):t('b'+(run.act-1))
+function rivalItems(foe,glove,using) {
+  if(!foe.bag.length)return ''
+  const items=foe.bag.map((id,i)=>{
+    const locked=glove && (id==='GLOVE' || !available(run,seat,id))
+    const cl=using===i?'using':glove&&!locked?'stealable':''
+    return button('foe'+i,icon('item'+ITEMS.indexOf(id))+'<span>'+t(id)+'</span>',cl,
+      locked || !!effect || run.phase==='RESOLVING' || run.phase==='SHUFFLING')
+  })
+  return '<div class="foe-bag" role="group" aria-label="'+t('hero')+'">'+items.join('')+'</div>'
+}
+function impactStamp(hit) {
+  const heavy=hit.damage>=2
+  const damage=(heavy?'⚡ ':'')+'−'+hit.damage+' ♥'
+  const ward='◈ '+t('WARD').toUpperCase()+'!'
+  const text=hit.kind==='HEX'?(hit.block?ward+(hit.damage?'  '+damage:''):damage):
+    '✦ '+(hit.extra?(hit.target===seat?'':t('hero')+' · ')+t('extra'):t('elixir').toUpperCase())
+  return '<div role="status" class="stamp '+(hit.block?'shield':hit.kind==='HEX'?'blast':'gold')+
+    (heavy?' critical':'')+'">'+fit(text)+'</div>'
+}
 function table() {
   const s=run,foe=s.p[1-seat],me=s.p[seat],reveal=s.phase==='REVEAL_RACK',shuffling=s.phase==='SHUFFLING'
   const mine=!effect&&s.phase===phases[seat],count=s.q.filter(v=>v==='HEX').length
+  const step=(mine || reveal)?s.tutorial:0
+  const lift='lift '+(s.target===seat?'self':'foe')+(s.power===2?' overcharged':'')
   const lineup=s.q.map((kind,i)=>bottle(reveal?kind:shuffling?null:me.known[i],
-    i?'':s.phase==='RESOLVING'?'lift':reveal?'':'next')).join('')
+    i?'':s.phase==='RESOLVING'?lift:reveal?'':'next')).join('')
   const badge=online()?t('online'):actLabel(s.act+'/4')
   const passive=online()?'':t('p'+(s.act-1))
   const history=s.history.concat(s.q.map(()=>'' )).map(v=>'<i class="'+v.toLowerCase()+'"></i>').join('')
@@ -114,13 +183,22 @@ function table() {
   const tray=Array.from({length:itemCount},(_,i)=>slot(me.bag[i],i)).join('')
   const action=(k,art,frame)=>button(k,template(frame)+'<span class="medal">'+icon(art)+'</span>'+fit(t(k))+
     (k==='drink'?'<small>'+t('elixir').toUpperCase()+' → +1'+'</small>':''),
-    'framed '+k,!mine||s.tutorial===2)
-  main.className='game '+(shuffling?'shuffling':'')+(effect&&effect.kind==='HEX'?' struck':'')
+    'framed '+k,!mine)
+  const hit=effect && effect.type==='IMPACT'?effect:null
+  const rivalHit=hit && hit.target!==seat
+  const acting=!effect && s.phase===phases[1-seat]
+  const using=acting && plan && plan.type==='USE'?plan.slot:-1
+  const words=speech || (rivalHit?t(hit.kind==='HEX'?'ouch':'smug'):
+    using>=0?t('usePlan').replace('{item}',t(foe.bag[using])):'')
+  const faceState=rivalHit?(hit.kind==='HEX'?'hit':'smug'):acting?'acting':''
+  const identity=words?'<span class="speech" role="status">'+words+'</span>':
+    '<span class="badge"><span>'+badge+'</span>'+passive+'</span><b>'+boss()+'</b>'
+  main.className='game '+(shuffling?'shuffling':'')+(hit&&hit.kind==='HEX'?' struck':'')
+  main.dataset.step=step
   main.style.setProperty('--skin',(online()?0:profile.skin)*38+'deg')
   let line=notice
-  if(!line && s.tutorial && !shuffling) line=s.tutorial+'/3 · '+t('tip'+s.tutorial)
-  if(!line && plan) line=boss()+' · '+(plan.type==='USE'?t('use')+' · '+t(foe.bag[plan.slot]):t(plan.type.toLowerCase()))+'…'
-  if(!line && online() && !mine) line=t('hero')+'…'
+  if(!line && plan && !effect && using<0) line=boss()+' · '+t(plan.type.toLowerCase())+'…'
+  if(!line && online() && !mine && !effect) line=t('hero')+'…'
   const boost=s.power===2?'<b class="boost">×2</b>':''
   let steal=false
   if(selected!==-1 && mine) {
@@ -129,16 +207,19 @@ function table() {
     line=fit(t('e'+ITEMS.indexOf(id)))+(steal?foe.bag.map((v,i)=>slot(v,i,true)).join(''):
       button('use',t('use'),'pill',!available(s,seat,id)))
   }
-  main.innerHTML=round('settings','gear')+button('bell','<img class="face" alt="" src="'+imageURL('boss'+(s.act-1))+'">'+
-    '<span class="info"><span class="badge"><span>'+badge+'</span>'+passive+'</span><b>'+boss()+'</b>'+hp(foe,true)+'</span>','rival')+
-    '<div class="tally"><div class="count '+(s.tutorial===1?'focus':'')+'">'+boost+icon('hex')+count+' '+t('hex')+' · '+icon('elixir')+(s.q.length-count)+' '+t('elixir')+'</div><div class="history">'+history+'</div></div>'+
+  main.innerHTML=round('settings','gear')+button('bell','<span class="portrait '+faceState+'"><img class="face '+faceState+'" alt="'+boss()+'" src="'+imageURL('boss'+(s.act-1))+'"></span>'+
+    '<span class="info">'+identity+hp(foe,true)+'</span>','rival')+
+    rivalItems(foe,mine&&me.bag[selected]==='GLOVE',using)+
+    '<div class="tally"><div class="count">'+boost+icon('hex')+count+' '+t('hex')+' · '+icon('elixir')+(s.q.length-count)+' '+t('elixir')+'</div><div class="history">'+history+'</div></div>'+
     '<div class="rack" data-do="skip"><img alt="" class="base" src="'+imageURL('brass')+'"><div class="vials" style="--n:'+Math.max(1,s.q.length)+';--w:'+Math.min(29,100/s.q.length)+'%">'+lineup+'</div></div>'+
     (effect?bottle(effect.kind,'flight '+(effect.target===seat?'self':'')):'')+
+    (hit?impactStamp(hit):'')+
     button('bell',icon('bell'),'bell')+'<div class="health">'+hp(me,false)+t('you')+'</div>'+
     '<div class="tray '+(itemCount>4?'dense':'')+'">'+tray+'</div>'+
-    '<div class="moves '+(s.tutorial===3?'focus':'')+'">'+action('drink','goblet','jadeFrame')+action('force','rival','grapeFrame')+'</div>'+
+    '<div class="moves">'+action('drink','goblet','jadeFrame')+action('force','rival','grapeFrame')+'</div>'+
     (line?'<div class="notice '+(reveal?'intro':steal?'steal':'')+'" role="status">'+line+'</div>':'')+
-    (online()?button('emotes','✦','pill emotes'):'')
+    (online()?button('emotes','✦','pill emotes'):'')+(step?coach(step):'')
+  if(step) guide(step)
 }
 function relicText(id) {
   const r=t('rack'),a=t('act'),h=t('hex'),e=t('elixir'),plus=' +1 ♥'
@@ -182,6 +263,7 @@ function render() {
   else if(!finishing && ['RELIC_PICK','END','STAKE'].includes(run.phase)) result()
   else table()
   document.body.dataset.scene=main.className.split(' ')[0]
+  tense=!!run && main.classList.contains('game') && (run.p[0].hp<=2 || run.p[1].hp<=2)
   main.dataset.phase=run?run.phase:'TITLE'
   resize()
 }
@@ -204,7 +286,8 @@ function popup(id) {
   switch(id) {
     case 'settings':content=settings();break
     case 'language':content='<div class="grid">'+names.map((n,i)=>option('lang',n,i)).join('')+'</div>';break
-    case 'tutorial':content=['tip1','tip2','tip3','rules'].map((k,i)=>'<p>'+(i<3?i+1+'. ':'')+t(k)+'</p>').join('');break
+    case 'tutorial':content=legend()+'<div class="cheat">'+icon('item0')+t('freeItems')+'</div>'+
+      '<div class="cheat">'+icon('heart')+t('rules')+'</div>'+button('replayTut',t('replayTut'),'cta replay');break
     case 'daily':content='<p>'+date()+'　·　'+t('streak')+' '+profile.streak+'</p>'+button('goDaily',t('play'),'cta')+button('day',t('day'));break
     case 'replace':content=button('replaceRun',t('play'),'cta');break
     case 'day': {
@@ -231,12 +314,14 @@ function popup(id) {
   overlay.innerHTML=id?'<section role="dialog" class="panel"><h2>'+t(['room','wait','emotes'].includes(id)?'online':id)+'</h2>'+content+button('close',t('close'))+'</section>':''
   if(id==='share') overlay.querySelector('h2').after(shareCard(t,actLabel,run||{act:Math.min(4,profile.best),turns:profile.lastTurns||0},run?run.wins:profile.best))
 }
+let liftClock=0
 function schedule(hold=0) {
   plan=null
   const phase=run.phase
   if(phase==='RIVAL_TURN'&&!online()) plan=choose(run)
-  const times={REVEAL_RACK:2200,SHUFFLING:560,RESOLVING:450,RIVAL_TURN:760}
+  const times={REVEAL_RACK:2200,SHUFFLING:560,RESOLVING:profile.motion?260:720,RIVAL_TURN:760}
   remaining=hold+(online()&&phase==='RIVAL_TURN'?0:times[phase]||0)
+  liftClock=phase==='RESOLVING'?performance.now():0
 }
 function message(text,ms=1200) {notice=text;toast=ms}
 function enter(game) {
@@ -245,6 +330,7 @@ function enter(game) {
   finishing=false
   toast=0
   notice=''
+  speech=''
   selected=-1
   picked=0
   effect=null
@@ -265,6 +351,8 @@ function leave() {
   inbox=[]
   seat=0
   run=null
+  effect=null
+  toast=0
   finishing=false
   stopFrames=0
   popup('')
@@ -305,17 +393,16 @@ function dispatch(a,remote=false) {
   run=next.state
   selected=-1
   notice=''
+  speech=''
   toast=0
   let hold=0
-  if(run.tutorial===1 && a.type==='SHUFFLE') run.tutorial=2
-  if(run.tutorial===2 && a.type==='USE') run.tutorial=3
-  if(run.tutorial===3 && (run.phase==='RESOLVING'||run.phase==='REVEAL_RACK')) {profile.done=true;run.tutorial=0}
+  if(a.type==='SKIP_TUTORIAL') profile.done=true
   if(a.type==='SHUFFLE') sound('glass')
-  if(a.type==='DRINK'||a.type==='FORCE') {sound('pop');sound('heart')}
+  if(a.type==='DRINK'||a.type==='FORCE') sound('tension')
   for (const e of next.events) {
     if(e.type==='FULL'&&e.side===seat) message(t('full'))
     if(e.type==='ITEM') {
-      sound(e.id==='SHACKLES'?'ice':e.id==='WARD'?'ward':'glass')
+      sound(({SHACKLES:'ice',WARD:'ward',CATALYST:'catalyst',CORK:'cork'})[e.id]||'glass')
       if(e.kind) {
         effect={kind:e.kind,target:seat}
         message(t('CORK')+' · '+t(e.kind.toLowerCase()),650)
@@ -326,20 +413,30 @@ function dispatch(a,remote=false) {
       fx.burst(.5,.65,10,false)
     }
     if(e.type==='IMPACT') {
-      const hex=e.kind==='HEX',self=e.target===seat
-      sound(hex?'hex':'elixir')
+      const hex=e.kind==='HEX',self=e.target===seat,heavy=e.damage>=2
+      sound(heavy?'crit':hex?'hex':'elixir')
       if(e.block) sound('ward')
-      effect=e
-      stopFrames=hex && !profile.motion?(self?8:10):0
-      hold=600
-      fx.burst(self?.48:wide?.14:.18,self?.64:.14,hex?38:12,hex)
-      message((hex?'−'+e.damage+' ♥　':'')+(self?t(e.kind.toLowerCase()):t(hex?'ouch':'smug')),hold)
+      effect=Object.assign({extra:!hex && e.target===prev.turn},e)
+      stopFrames=hex && !profile.motion?(heavy?12:self?8:10):0
+      hold=heavy?900:720
+      const target=main.querySelector(self?'.health .hp':'.face').getBoundingClientRect()
+      const x=(target.left+target.width/2)/innerWidth,y=(target.top+target.height/2)/innerHeight
+      if(!profile.motion) {
+        fx.ring(x,y,hex,heavy)
+        fx.burst(x,y,heavy?60:hex?38:20,hex)
+      }
+      message('',hold)
     }
-    if(e.type==='EXTRA_TURN') message((run.turn===seat?t('you'):boss())+' · '+t('extra'),720)
+    if(e.type==='EXTRA_TURN' && !effect.extra) message((run.turn===seat?t('you'):boss())+' · '+t('extra'),hold)
+    if(e.type==='TUTORIAL_DONE') {
+      if(!run.practice) profile.done=true
+      hold=2000
+      message('✦　'+t(run.practice?'practiceDone':'tutDone'),hold)
+    }
     if(e.type==='SKIP') message('❄ '+t('SHACKLES'),630)
   }
   if(a.type==='PICK' && a.id && !profile.seen.includes(a.id)) profile.seen.push(a.id)
-  if(!online() && run.phase!==prev.phase) {
+  if(!online() && !run.practice && run.phase!==prev.phase) {
     if(a.type==='REVIVE') profile.gold-=prev.gold
     rewardOutcome()
   }
@@ -348,9 +445,8 @@ function dispatch(a,remote=false) {
   save()
   render()
   if(stopFrames) {
-    main.classList.add('shake','still')
-    const face=main.querySelector('.face')
-    if(face && effect.target!==seat) face.classList.add('hit')
+    main.classList.add('still')
+    if(effect.damage) main.classList.add(effect.damage>=2?'shake-heavy':'shake')
   }
 }
 function openRoom(kind) {
@@ -385,6 +481,10 @@ async function rewarded(action) {
 }
 function click(k) {
   if(busy || (effect && run && !modal && k!=='settings')) return
+  if(run && (run.tutorial || run.practice) && !modal) {
+    const target=main.querySelector('.spot')
+    if(!target || (k!==target.dataset.do && k!=='skipTut' && !(k==='skip' && run.tutorial===1))) return
+  }
   if(/^lang\d/.test(k)) {lang=Number(k.slice(4));save();render();popup('');return}
   if(/^num\d/.test(k)) {code=(code+k.slice(3)).slice(0,8);return popup('join')}
   if(/^emoji\d/.test(k)) {room.emote(Number(k.slice(5)));return popup('')}
@@ -398,15 +498,29 @@ function click(k) {
   }
   if(/^item\d/.test(k)) {
     const n=Number(k.slice(4))
-    if(run.tutorial===2&&n!==0) return
+    if(run.tutorial) {
+      const pointer=main.querySelector('.pointer')
+      pointerOrigin={x:parseFloat(pointer.style.left),y:parseFloat(pointer.style.top)}
+    }
     if(selected===n && run.p[seat].bag[n]!=='GLOVE') return click('use')
     selected=selected===n?-1:n
     render()
     return
   }
+  if(/^foe\d/.test(k)) {
+    const take=Number(k.slice(3)),id=run.p[1-seat].bag[take]
+    if(!id)return
+    if(run.p[seat].bag[selected]==='GLOVE') return dispatch({type:'USE',slot:selected,take,side:seat})
+    selected=-1
+    message(fit(t('hero')+' · '+t(id)+' — '+t('e'+ITEMS.indexOf(id))),2500)
+    return render()
+  }
   if(/^take\d/.test(k)) return dispatch({type:'USE',slot:selected,take:Number(k.slice(4)),side:seat})
   if(/^pick\d/.test(k)) {picked=Number(k.slice(4));render();return}
   switch(k) {
+    case 'replayTut':return enter(start({tutorial:1,practice:true}))
+    case 'skipTut':return run.practice?leave():dispatch({type:'SKIP_TUTORIAL'})
+    case 'mixNow':return dispatch({type:'SHUFFLE'})
     case 'play':return profile.run?enter(profile.run):launch('story')
     case 'replaceRun':return launch(pendingMode,true)
     case 'endless':if(!STEAM_DEMO)launch('endless');return
@@ -417,7 +531,8 @@ function click(k) {
     case 'drink':case 'force':return dispatch({type:k.toUpperCase(),side:seat})
     case 'bell':
       sound('bell')
-      message(t('q'+(run.act-1)))
+      speech=t('q'+(run.act-1))
+      message('',1800)
       render()
       const face=main.querySelector('.face')
       if(face) face.classList.add('shake')
@@ -454,7 +569,7 @@ function click(k) {
 }
 document.addEventListener('click',e=>{
   const btn=e.target.closest('[data-do]')
-  if(!btn && run && !modal && run.phase==='REVEAL_RACK') {audio.unlock();return click('skip')}
+  if(!btn && run && !run.tutorial && !modal && run.phase==='REVEAL_RACK') {audio.unlock();return click('skip')}
   if(!btn || btn.disabled || performance.now()-lastClick<95)return
   lastClick=performance.now()
   audio.unlock()
@@ -483,6 +598,7 @@ document.addEventListener('keydown',e=>{
   if(el && e.key.startsWith('Arrow')) volume(el,profile[el.dataset.meter]+(['ArrowRight','ArrowUp'].includes(e.key)?5:-5))
 })
 window.addEventListener('resize',resize)
+document.addEventListener('visibilitychange',()=>{liftClock=0})
 if(window.visualViewport) window.visualViewport.addEventListener('resize',resize)
 // WebKit can settle the safe-area insets without resizing the window.
 if(typeof ResizeObserver!=='undefined') new ResizeObserver(resize).observe(stage)
@@ -496,16 +612,23 @@ function tick(now) {
     if(++startupFrames===1) resize()
     else signalReady()
   }
-  audio.tick()
+  audio.tick(tense && !modal)
   if(stopFrames>0) {
     if(--stopFrames===0)main.classList.remove('still')
     return
   }
   fx.tick(dt/1000,profile.motion,wide)
-  if(!run || (modal&&!online()) || busy)return
-  remaining-=dt
+  if(!run || (modal&&!online()) || busy) {liftClock=0;return}
+  // Keep the lift synchronized with scheduled WebAudio even across a slow paint.
+  if(run.phase==='RESOLVING') {
+    const current=performance.now()
+    if(liftClock) remaining-=current-liftClock
+    liftClock=current
+  } else remaining-=dt
   if(toast>0 && (toast-=dt)<=0) {
+    if(run.practice && !run.tutorial) return leave()
     notice=''
+    speech=''
     effect=null
     if(finishing && (run.phase==='RELIC_PICK' || (run.phase==='END' && run.winner===seat))) celebrate()
     finishing=false

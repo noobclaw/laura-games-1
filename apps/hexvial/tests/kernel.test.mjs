@@ -1,8 +1,15 @@
 import assert from 'node:assert/strict'
 import {apply,start,clone,ITEMS,RELICS,available} from '../src/core/game.js'
-import {restore,checkIn,reviewDue} from '../src/core/profile.js'
-import {choose} from '../src/core/ai.js'
+import {restore,checkIn,reviewDue,valid,savedRun} from '../src/core/profile.js'
+import {choose,odds} from '../src/core/ai.js'
 import {curves} from './bots.mjs'
+import {locale} from '../src/i18n/translations.js'
+
+for(const [tags,index] of [[['ru','zh-SG'],1],['zh-CN',1],['zh-TW',2],['zh-HK',2],
+  [['nl','pt-PT','en'],8],[['zh-Hans-HK'],1],[['xx','ja-JP'],3],[undefined,0],[[],0]]) {
+  assert.equal(locale(tags),index)
+}
+console.log('PASS preferred language fallback and Chinese script selection')
 
 const step=(s,type,opts={})=>apply(s,{type,...opts}).state
 const deal=s=>step(step(s,'SHUFFLE'),'DEAL')
@@ -18,6 +25,68 @@ function use(s,id,take) {
   s.p[s.turn].bag=[id]
   return step(s,'USE',{slot:0,take})
 }
+for(const seed of [1,10,992,0xffffffff]) {
+  const previous=game({act:3,seed})
+  const original=clone(previous)
+  for(const practice of [false,true]) {
+    let g=start({tutorial:1,seed,practice})
+    function verifyStep(n) {
+      assert.equal(g.tutorial,n)
+      if(practice) {
+        assert.equal(savedRun(previous,g),previous)
+        assert.deepEqual(previous,original)
+      } else {
+        assert.equal(savedRun(previous,g),g)
+        assert.ok(valid(g))
+        assert.deepEqual(restore(JSON.stringify({version:1,run:g}),1).run,g)
+      }
+      if(n) assert.equal(step(g,'SKIP_TUTORIAL').tutorial,0)
+    }
+    verifyStep(1)
+    assert.deepEqual(g.q,['HEX','HEX','ELIXIR','ELIXIR'])
+    g=step(g,'SHUFFLE')
+    verifyStep(2)
+    g=step(g,'DEAL')
+    verifyStep(2)
+    assert.deepEqual(g.q,['ELIXIR','HEX','HEX','ELIXIR'])
+    assert.deepEqual(g.p[0].bag,['LENS','CATALYST','SHACKLES','WARD'])
+    assert.ok(g.p[0].known.every(x=>x===null))
+    assert.equal(step(g,'FORCE'),g)
+    assert.equal(step(g,'USE',{slot:1}),g)
+    g=step(g,'USE',{slot:0})
+    verifyStep(3)
+    assert.equal(g.p[0].known[0],'ELIXIR')
+    assert.equal(step(g,'FORCE'),g)
+    assert.equal(step(g,'USE',{slot:0}),g)
+    g=step(g,'DRINK')
+    verifyStep(3)
+    const drink=apply(g,{type:'IMPACT'})
+    assert.ok(drink.events.some(e=>e.type==='EXTRA_TURN'))
+    g=drink.state
+    verifyStep(4)
+    assert.equal(g.p[0].hp,g.p[0].max)
+    assert.equal(g.p[0].bag[0],'CATALYST')
+    assert.equal(step(g,'DRINK'),g)
+    assert.equal(step(g,'USE',{slot:1}),g)
+    g=step(g,'USE',{slot:0})
+    verifyStep(5)
+    assert.equal(g.power,2)
+    assert.equal(odds(g),2/3)
+    assert.equal(g.p[0].known[0],null)
+    assert.equal(step(g,'DRINK'),g)
+    g=step(g,'FORCE')
+    verifyStep(5)
+    const blast=apply(g,{type:'IMPACT'})
+    g=blast.state
+    verifyStep(0)
+    assert.equal(g.p[1].hp,1)
+    assert.equal(g.power,1)
+    assert.deepEqual(blast.events.map(e=>e.type),['IMPACT','TUTORIAL_DONE'])
+    assert.equal(blast.events[0].damage,2)
+    assert.equal(g.phase,'RIVAL_TURN')
+  }
+}
+console.log('PASS five tutorial steps, scripted rack, action locks, 2/3 odds, skip, resume and practice save isolation')
 for(let seed=1;seed<=1000;seed++) {
   const s=start({seed}), snapshot=clone(s)
   assert.deepEqual(s,start({seed}))

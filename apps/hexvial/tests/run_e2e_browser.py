@@ -33,6 +33,19 @@ def shot(p,name):
     p.wait_for_timeout(240)
     p.screenshot(path=OUT/(name+'.png'))
 
+def frame_rate(p,label):
+    # Measure steady play after the viewport and backdrop have settled.
+    p.wait_for_timeout(450)
+    fps=p.evaluate("""()=>new Promise(resolve=>{
+      const frames=[]
+      function measure(t){frames.push(t)
+       if(t-frames[0]<2200)requestAnimationFrame(measure)
+       else resolve(1000*(frames.length-1)/(t-frames[0]))}
+      requestAnimationFrame(measure)
+    })""")
+    print('Chrome rAF %s %.2f fps'%(label,fps),flush=True)
+    return fps
+
 def signing_bom():
     def wrapped(value):
         return '\ufeff \t'+value+'\r\n'
@@ -120,6 +133,147 @@ def layout(p,first,second,gap=0):
     dy=max(b['y']-a['y']-a['height'],a['y']-b['y']-b['height'])
     assert max(dx,dy)+.1>=gap,(first,second,a,b)
 
+def rival_tray(p,count):
+    assert p.locator('.foe-bag button').count()==count
+    for other in ('.rival','.gear','.tally','.rack'):
+        layout(p,'.foe-bag',other,3)
+    assert p.evaluate("""() => {
+      const box=s=>document.querySelector(s).getBoundingClientRect()
+      const b=box('.foe-bag'), stage=box('#stage')
+      if(b.left<stage.left || b.right>stage.right || b.top<stage.top || b.bottom>stage.bottom)return false
+      return Array.from(document.querySelectorAll('.foe-bag button')).every(btn=>{
+        const r=btn.getBoundingClientRect()
+        return r.width>28 && r.height>28 && r.top>=b.top && r.bottom<=b.bottom &&
+          r.left>=b.left && r.right<=b.right && btn.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))
+      })
+    }"""),p.viewport_size
+
+def track_impacts(p):
+    p.evaluate("""() => {
+      const main=document.querySelector('main')
+      window.impacts=[]
+      let lift=null,frames=0,stopped=false
+      function count(){if(stopped){frames++;requestAnimationFrame(count)}}
+      new MutationObserver(()=>{
+        const vial=main.querySelector('.lift'),stamp=main.querySelector('.stamp')
+        if(vial && !lift) lift={start:performance.now(),classes:vial.className}
+        if(stamp && lift){
+          stopped=main.classList.contains('still')
+          frames=0
+          if(stopped)requestAnimationFrame(count)
+          impacts.push({...lift,ms:performance.now()-lift.start,stamp:stamp.textContent,
+            shake:main.className,frames:0})
+          lift=null
+        }
+        if(stopped && !main.classList.contains('still')){
+          stopped=false
+          impacts[impacts.length-1].frames=frames
+        }
+      }).observe(main,{attributes:true,attributeFilter:['class'],childList:true})
+    }""")
+
+def check_impacts(p,reduced):
+    a,b=p.evaluate('impacts.slice(0,2)')
+    assert 'self' in a['classes'] and '✦' in a['stamp'],a
+    assert 'foe overcharged' in b['classes'] and '−2' in b['stamp'],b
+    for entry in [a,b]:
+        assert entry['ms']>=(195 if reduced else 655),entry
+    if reduced:
+        assert 'shake' not in b['shake'] and b['frames']==0 and b['ms']<700,b
+    else:
+        # The observer starts counting after the first frozen frame has been painted.
+        assert 'shake-heavy' in b['shake'] and 11<=b['frames']<=12,b
+    print('PASS suspense, charged critical, hitstop', 'reduced' if reduced else 'normal',
+          round(a['ms']),round(b['ms']),'ms',flush=True)
+
+def guided(p,step,target):
+    p.wait_for_selector(f'main[data-step="{step}"] .spot[data-do="{target}"]')
+    p.wait_for_function("document.querySelector('.pointer').getAnimations().length===0")
+    failures=p.evaluate("""() => {
+      const get=s=>document.querySelector(s), rect=s=>get(s).getBoundingClientRect()
+      const errors=[], stage=rect('#stage'), spot=rect('.spot'), arrow=rect('.pointer svg')
+      for(const s of ['.coach','.skipTut','.spot','.pointer svg','.count','.boost','.spot .medal']) {
+        if(!get(s)) continue
+        const r=rect(s)
+        if(!r.width || !r.height || r.top<stage.top-.5 || r.left<stage.left-.5 ||
+           r.bottom>stage.bottom+.5 || r.right>stage.right+.5) errors.push('clipped '+s)
+      }
+      for(const s of ['.coach','.spot','.skipTut']) {
+        const el=get(s),r=rect(s)
+        if(!el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))) errors.push('covered '+s)
+      }
+      if(Math.abs(arrow.left+arrow.width/2-spot.left-spot.width/2)>1 ||
+         arrow.bottom>(get('.spot .medal')?rect('.spot .medal'):spot).top) errors.push('arrow')
+      if(document.querySelectorAll('main button:enabled').length!==2 || get('.spot').disabled ||
+         get('.skipTut').disabled) errors.push('lock')
+      for(const label of document.querySelectorAll('.coach p span,.coach em'))
+        if(label.getClientRects().length!==1) errors.push('wrapped action label')
+      if(get('.spot').dataset.do==='use' && (!get('.coach em') || !get('.coach em').textContent.includes(get('.spot').textContent)))
+        errors.push('wrong action highlighted')
+      for(const s of ['.spot','.pointer svg','.count','.spot .medal','.vials .bottle:first-child']) {
+        if(!get(s))continue
+        const c=rect('.coach'),r=rect(s)
+        if(Math.min(c.bottom,r.bottom)>Math.max(c.top,r.top) &&
+           Math.min(c.right,r.right)>Math.max(c.left,r.left)) errors.push('coach overlaps '+s)
+      }
+      return errors
+    }""")
+    assert not failures,(p.viewport_size,step,target,failures)
+
+def replay_tutorial(browser,url):
+    p=watch(browser.new_page(viewport=portrait,reduced_motion='reduce'))
+    p.add_init_script(path=ROOT/'tests/fake_tap.js')
+    p.goto(url)
+    assert p.locator('html').get_attribute('lang')=='zh-Hans'
+    click(p,'play')
+    guided(p,1,'mixNow')
+    click(p,'skipTut')
+    assert stored(p)['done'] and not stored(p)['run']['tutorial']
+    click(p,'skip')
+    phase(p,'PLAYER_TURN')
+    click(p,'settings')
+    click(p,'home')
+    previous=stored(p)
+    assert previous['run']['phase']=='PLAYER_TURN'
+    click(p,'tutorial')
+    shot(p,'tutorial_help_zh')
+    click(p,'replayTut')
+    click(p,'skipTut')
+    phase(p,'TITLE')
+    assert stored(p)==previous
+    click(p,'tutorial')
+    click(p,'replayTut')
+    track_impacts(p)
+    for step,target in [(1,'mixNow'),(2,'item0'),(2,'use'),(3,'drink'),(4,'item0'),(4,'use'),(5,'force')]:
+        guided(p,step,target)
+        assert p.locator('.pointer svg').evaluate("e=>getComputedStyle(e).animationName")=='none'
+        if target!='use':shot(p,'tutorial_step'+str(step)+'_zh')
+        else:shot(p,'tutorial_use'+str(step)+'_zh')
+        p.set_viewport_size(landscape)
+        p.wait_for_selector('body.wide')
+        guided(p,step,target)
+        if step in (1,5):shot(p,'landscape_tutorial'+str(step)+'_zh')
+        p.set_viewport_size(dict(width=393,height=852))
+        p.evaluate("document.getElementById('stage').style.inset='59px 0 34px 0'")
+        p.wait_for_function("Math.abs(document.querySelector('main').getBoundingClientRect().height-759)<.1")
+        guided(p,step,target)
+        if step==3:shot(p,'iphone_tutorial3_zh')
+        p.evaluate("document.getElementById('stage').style.inset=''")
+        p.set_viewport_size(portrait)
+        p.wait_for_function("document.querySelector('main').getBoundingClientRect().height===844")
+        assert stored(p)==previous and p.evaluate("JSON.parse(stats['hexvial.v1'])")==previous
+        click(p,target)
+    p.wait_for_selector('.game.struck')
+    assert '−2' in p.locator('.stamp').inner_text()
+    check_impacts(p,True)
+    phase(p,'TITLE')
+    assert stored(p)==previous and p.evaluate("JSON.parse(stats['hexvial.v1'])")==previous
+    click(p,'play')
+    phase(p,'PLAYER_TURN')
+    assert stored(p)['run']==previous['run']
+    p.close()
+    print('PASS zh-Hans replay, skip, save isolation, reduced motion and all 7 targets in portrait, landscape and late safe area',flush=True)
+
 def audit_screens(browser,web,cn):
     for url in (web,cn):
         p=watch(browser.new_page(viewport=portrait,locale='en-US'))
@@ -142,10 +296,61 @@ def audit_screens(browser,web,cn):
         resume('zh-Hans' if url==cn else 'en')
         click(p,'item0')
         assert p.locator('.notice button').is_disabled()
+        game['p'][1]['bag']=['GLOVE','WARD','CATALYST','SHACKLES','LENS','HONEY','ORACLE','CORK']
+        resume('zh-Hans' if url==cn else 'en')
+        rival_tray(p,8)
+        click(p,'item4')
         assert p.locator('.vials .bottle').count()==8 and p.locator('.tray .slot').count()==8
         for pair in [('.health','.bell'),('.notice','.bell'),('.tray','.moves'),('.tray','.moves .medal')]:
             layout(p,*pair)
         shot(p,'tap_stress_zh' if url==cn else 'stress_8vials_8items')
+        before=stored(p)
+        click(p,'foe2')
+        inspect=p.locator('.notice .fit')
+        assert ('浓缩剂' if url==cn else 'Catalyst') in inspect.inner_text()
+        assert inspect.evaluate("e=>e.scrollWidth<=e.clientWidth+1 && e.getClientRects().length===1")
+        assert stored(p)==before
+        if url==web:shot(p,'portrait_inspect')
+        p.set_viewport_size(dict(width=393,height=852))
+        p.evaluate("document.getElementById('stage').style.inset='59px 0 34px 0'")
+        p.wait_for_function("Math.abs(document.querySelector('main').getBoundingClientRect().height-759)<.1")
+        rival_tray(p,8)
+        if url==web:shot(p,'iphone_rival_tray')
+        p.evaluate("document.getElementById('stage').style.inset=''")
+        p.set_viewport_size(landscape)
+        p.wait_for_selector('body.wide')
+        rival_tray(p,8)
+        click(p,'item0')
+        assert p.locator('.foe-bag .stealable').count()==7
+        assert p.locator('[data-do=foe0]').is_disabled() and p.locator('[data-do=foe3]').is_enabled()
+        for view in (landscape,portrait):
+            p.set_viewport_size(view)
+            p.wait_for_selector('body.wide' if view==landscape else 'body:not(.wide)')
+            assert p.locator('.notice.steal button').evaluate_all("""els=>els.length===8 && els.every(e=>{
+              const r=e.getBoundingClientRect(),i=e.querySelector('svg').getBoundingClientRect()
+              const text=e.querySelector('.fit').getBoundingClientRect()
+              return i.top>=r.top && i.bottom<=text.top+.5 && text.bottom<=r.bottom+.5
+            })""")
+            if url==web:shot(p,'landscape_glove' if view==landscape else 'portrait_glove')
+        click(p,'foe2')
+        after=stored(p)['run']
+        assert after['power']==2 and after['turns']==game['turns']
+        assert after['p'][0]['bag']==game['p'][0]['bag'][1:]
+        assert after['p'][1]['bag']==game['p'][1]['bag'][:2]+game['p'][1]['bag'][3:]
+        resume('zh-Hans' if url==cn else 'en')
+        click(p,'item0')
+        click(p,'take2')
+        assert stored(p)['run']==after
+        if url==web:
+            game.update(phase='RIVAL_TURN',turn=1)
+            resume('en')
+            assert p.locator('.foe-bag .using').get_attribute('data-do')=='foe5'
+            assert 'Honey' in p.locator('.speech').inner_text()
+            shot(p,'portrait_telegraph')
+            p.wait_for_function("document.querySelectorAll('.foe-bag button').length===7")
+            assert 'HONEY' not in stored(p)['run']['p'][1]['bag']
+            game['turn']=0
+        print('PASS rival tray 8/8, portrait + safe area + landscape, inspect, direct Glove and picker',url,flush=True)
         game.update(phase='STAKE',stake=40)
         resume('en')
         layout(p,'.winhead','.cards',12)
@@ -172,8 +377,8 @@ def audit_screens(browser,web,cn):
 
 def story(browser,url):
     p=watch(browser.new_page(viewport=portrait,locale='en-US'))
-    # Fixed entropy, normal game rules and normal UI. The first rack is gold, violet x3.
-    p.add_init_script('crypto.getRandomValues=a=>{a[0]=11003;return a}')
+    # Only the rival deal and subsequent racks use this seed during the lesson.
+    p.add_init_script('crypto.getRandomValues=a=>{a[0]=10;return a}')
     p.add_init_script("""window.nativeEvents=[]
     window.webkit={messageHandlers:{hexvial:{postMessage:m=>nativeEvents.push(m.type)}}}
     localStorage.setItem("hexvial.v1",JSON.stringify({version:1,installed:Date.now()-4*86400000}))""")
@@ -186,33 +391,61 @@ def story(browser,url):
     click(p,'close')
     click(p,'play')
     phase(p,'REVEAL_RACK')
+    track_impacts(p)
+    guided(p,1,'mixNow')
     shot(p,'portrait_reveal')
-    assert p.locator('.bottle.hex').count()==3
-    click(p,'skip')
+    assert p.locator('.vials .bottle.hex').count()==p.locator('.vials .bottle.elixir').count()==2
+    click(p,'mixNow')
     phase(p,'PLAYER_TURN')
+    guided(p,2,'item0')
     shot(p,'portrait_tutorial')
+    assert p.locator('.pointer svg').evaluate("e=>getComputedStyle(e).animationName")=='point'
+    guided_fps=frame_rate(p,'tutorial')
     assert p.locator('.bottle.hex,.bottle.elixir').count()==0
     click(p,'item0')
+    guided(p,2,'use')
     click(p,'use')
+    guided(p,3,'drink')
     assert p.locator('.bottle.elixir').count()==1
     click(p,'drink')
     p.evaluate("""for(let i=0;i<5;i++)document.querySelector('[data-do=drink]').click()""")
+    guided(p,4,'item0')
+    assert stored(p)['run']['turns']==1 and stored(p)['run']['p'][0]['hp']==4
+    click(p,'item0')
+    guided(p,4,'use')
+    click(p,'use')
+    guided(p,5,'force')
+    assert '67%' in p.locator('.coach').inner_text() and p.locator('.boost').is_visible()
+    assert p.locator('.vials .bottle.hex,.vials .bottle.elixir').count()==0
+    click(p,'force')
+    phase(p,'RIVAL_TURN')
+    p.wait_for_selector('.game.struck:not(.still) .stamp.critical')
+    assert p.locator('.portrait .face.hit').is_visible() and p.locator('.speech').is_visible()
+    check_impacts(p,False)
+    shot(p,'portrait_impact')
+    assert stored(p)['done'] and not stored(p)['run']['tutorial']
+    assert 'Tutorial complete' in p.locator('.notice').inner_text()
+    assert stored(p)['run']['p'][1]['hp']==1
     phase(p,'PLAYER_TURN')
-    assert stored(p)['run']['turns']==1
-    p.wait_for_timeout(950)
+    p.wait_for_selector('.game:not(.struck) .drink:enabled')
+    assert p.locator('.coach').count()==0
+    click(p,'drink')
+    phase(p,'REVEAL_RACK')
+    p.wait_for_selector('.flight',state='detached')
+    click(p,'skip')
+    phase(p,'PLAYER_TURN')
+    rival_tray(p,len(stored(p)['run']['p'][1]['bag']))
     shot(p,'portrait_gameplay')
     p.set_viewport_size(landscape)
+    p.wait_for_selector('body.wide')
+    rival_tray(p,len(stored(p)['run']['p'][1]['bag']))
     shot(p,'landscape_gameplay')
     p.set_viewport_size(portrait)
-    fps=p.evaluate("""()=>new Promise(resolve=>{
-      const frames=[]
-      function measure(t){frames.push(t)
-       if(t-frames[0]<2200)requestAnimationFrame(measure)
-       else resolve(1000*(frames.length-1)/(t-frames[0]))}
-      requestAnimationFrame(measure)
-    })""")
-    print('Chrome rAF %.2f fps'%fps,flush=True)
+    p.wait_for_selector('body:not(.wide) .vials')
+    assert p.locator('.vials .bottle').count()==8
+    fps=frame_rate(p,'8 vials')
     click(p,'bell')
+    assert p.locator('.speech').is_visible()
     click(p,'settings')
     shot(p,'portrait_settings')
     click(p,'home')
@@ -225,15 +458,13 @@ def story(browser,url):
         check_fit(p)
         assert before==stored(p)['run']
         if i in [5,3]:shot(p,'de_gameplay' if i==5 else 'ja_gameplay')
-    for _ in range(2):
-        click(p,'item0')
-        click(p,'use')
-    click(p,'force')
-    phase(p,'PLAYER_TURN')
+    click(p,'item4')
+    click(p,'use')
+    assert p.locator('.vials .bottle.hex').count()==1
     assert stored(p)['run']['p'][1]['hp']==1
     click(p,'force')
     phase(p,'RELIC_PICK')
-    p.wait_for_timeout(850)
+    p.wait_for_selector('.victory .card')
     shot(p,'portrait_victory')
     assert p.evaluate("nativeEvents.filter(v=>v==='ready').length")==1
     assert p.locator('.card').count()==3
@@ -262,7 +493,51 @@ def story(browser,url):
     assert stored(p)['musicOff'] and stored(p)['motion'] and stored(p)['checks']==1
     p.close()
     print('PASS tutorial, peek, drink, duplicate guard, force, victory, relic, card, settings and 10 languages',flush=True)
-    return fps
+    return min(fps,guided_fps)
+
+def device_preferences(browser,url):
+    p=watch(browser.new_page(viewport=portrait,locale='en-US'))
+    p.add_init_script("""Object.defineProperty(navigator,'languages',{
+      get:()=>['xx-ZZ','zh-HK','en-US']})""")
+    p.goto(url+'web/hexvial/')
+    assert stored(p)['lang']=='zh-Hant'
+    settings(p,5)
+    p.reload()
+    assert stored(p)['lang']=='de'
+    p.close()
+    print('PASS first supported browser language and saved override',flush=True)
+
+def foley(browser):
+    # Render the production synth offline in Chrome, without audio devices or recordings.
+    p=watch(browser.new_page())
+    synth=(ROOT/'src/audio/sound.js').read_text('utf8').replace('export function orchestra','function orchestra')
+    p.add_script_tag(content=synth)
+    levels=p.evaluate("""async () => {
+      const peaks={}
+      for(const name of ['hex','crit','elixir','tension','catalyst','ice','cork','ward']) {
+        const ctx=new OfflineAudioContext(1,48000,48000)
+        let buffers=0
+        const make=ctx.createBuffer.bind(ctx)
+        ctx.createBuffer=(...args)=>{buffers++;return make(...args)}
+        // Offline contexts start explicitly below.
+        ctx.resume=async()=>{}
+        window.AudioContext=function(){return ctx}
+        const audio=orchestra(()=>({sfx:100,music:0}))
+        audio.unlock()
+        audio.unlock()
+        audio.sound(name)
+        const samples=(await ctx.startRendering()).getChannelData(0)
+        if(buffers!==1)throw Error('Noise buffer count '+buffers)
+        let peak=0
+        for(const v of samples)peak=Math.max(peak,Math.abs(v))
+        peaks[name]=peak
+      }
+      return peaks
+    }""")
+    assert all(.01<v<1 for v in levels.values()),levels
+    p.close()
+    print('PASS WebAudio single noise buffer, 8 audible unclipped offline renders, peaks',
+          {name:round(v,3) for name,v in levels.items()},flush=True)
 
 def local_card(browser):
     p=watch(browser.new_page(viewport=landscape))
@@ -379,9 +654,12 @@ with tempfile.TemporaryDirectory(dir=ROOT/'dist') as folder,sync_playwright() as
     try:
         dynamic_island(browser,url)
         fps=story(browser,url)
+        device_preferences(browser,url)
+        foley(browser)
         local_card(browser)
         tap_url=url+Path(folder).name+'/'
         tap_test(browser,tap_url)
+        replay_tutorial(browser,tap_url+'hexvial/')
         audit_screens(browser,url+'web/hexvial/',tap_url+'hexvial/')
     finally:
         browser.close()

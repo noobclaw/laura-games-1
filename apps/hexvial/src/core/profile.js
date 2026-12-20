@@ -1,11 +1,27 @@
-import {ITEMS,RELICS,clone} from './game.js'
+import {ITEMS,RELICS,clone,lessonRack} from './game.js'
+
+export function savedRun(previous,game) {
+  return !game || game.practice || game.mode==='online'?previous:game
+}
+function guidedState(s) {
+  const step=s.tutorial
+  if(!step) return true
+  if(s.mode!=='story' || s.act!==1 || s.round!==1 || s.turn!==0) return false
+  if(step===1) return s.phase==='REVEAL_RACK' && s.q.length===4 && s.q.filter(x=>x==='HEX').length===2
+  const p=s.p[0]
+  if(s.q.join()!==lessonRack.slice(step>=4?1:0).join() || s.power!==(step===5?2:1)) return false
+  if(step===2) return ['SHUFFLING','PLAYER_TURN'].includes(s.phase) && p.bag[0]==='LENS' && !p.known[0]
+  if(p.bag[0]!=='CATALYST' && step!==5) return false
+  if(step===4) return s.phase==='PLAYER_TURN'
+  return (step===5 || p.known[0]==='ELIXIR') &&
+    (s.phase==='PLAYER_TURN' || (s.phase==='RESOLVING' && s.target===Number(step===5)))
+}
 export function valid(s) {
   return s && ['story','daily','endless'].includes(s.mode) &&
     ['REVEAL_RACK','SHUFFLING','PLAYER_TURN','RIVAL_TURN','RESOLVING','STAKE','RELIC_PICK','END'].includes(s.phase) &&
     (s.phase!=='RESOLVING'||[0,1].includes(s.target)) &&
     (s.phase!=='PLAYER_TURN'||s.turn===0) && (s.phase!=='RIVAL_TURN'||s.turn===1) &&
-    (s.tutorial!==2 || s.p[0].bag[0]==='LENS') &&
-    [0,1,2,3].includes(s.tutorial) && [1,2].includes(s.power) &&
+    !s.practice && [0,1,2,3,4,5].includes(s.tutorial) && [1,2].includes(s.power) &&
     [s.q,s.p,s.history,s.relics,s.offers].every(Array.isArray) &&
     s.level<=10 && s.history.length<=8 && s.offers.length<=3 &&
     [1,2,3,4].includes(s.act) && [0,1].includes(s.turn) &&
@@ -15,7 +31,7 @@ export function valid(s) {
     s.p.length===2 && s.p.every(p=>Number.isInteger(p.hp)&&p.hp>=0 && p.hp<=p.max && Number.isInteger(p.max) && p.max>=1 && p.max<=12 &&
       Array.isArray(p.bag) && Array.isArray(p.known) && p.bag.length<=8 && p.bag.every(id=>ITEMS.includes(id)) && p.known.length===s.q.length && p.known.every((k,i)=>k===null || k===s.q[i]) &&
       Number.isInteger(p.ward) && p.ward>=0) &&
-    s.relics.concat(s.offers).every(r=>RELICS.includes(r))
+    s.relics.concat(s.offers).every(r=>RELICS.includes(r)) && guidedState(s)
 }
 export function restore(raw,now) {
   const base={version:1,installed:now,lastReview:0,day:'',checks:0,gold:0,streak:0,daily:'',
@@ -37,6 +53,11 @@ export function restore(raw,now) {
     base.unlocked=Math.min(10,base.unlocked)
     base.level=Math.min(base.level,base.unlocked)
     if (valid(v.run)) base.run=v.run
+    else if(v.run && [1,2,3].includes(v.run.tutorial)) {
+      // An older, randomly dealt tutorial can continue as an ordinary duel.
+      v.run.tutorial=0
+      if(valid(v.run)) base.run=v.run
+    }
   } catch (_) { base.run=null }
   return base
 }

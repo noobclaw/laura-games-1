@@ -58,22 +58,31 @@ def verify():
     with Image.open(ICON/'icon-1024.png') as im:assert im.size==(1024,1024) and im.mode=='RGB'
     print('PASS iOS static verification: local ATS, root + target paths, dark WKWebView, retry, ready, privacy, icon, 10 locales, no ad or purchase SDK')
 
+def signing_credentials(source):
+    # PowerShell 5.1 can prepend a UTF-8 BOM to exported secrets.
+    names=('IOS_DEV_CERT_P12','ASC_API_KEY_P8','APPLE_TEAM_ID','ASC_API_ISSUER_ID',
+           'ASC_API_KEY_ID','IOS_CERT_PASSWORD')
+    values={name:source[name].lstrip('\ufeff').strip() for name in names}
+    values['IOS_DEV_CERT_P12']=base64.b64decode(values['IOS_DEV_CERT_P12'])
+    raw=values['ASC_API_KEY_P8'].replace('\\n','\n')
+    values['ASC_API_KEY_P8']=raw.encode() if 'BEGIN PRIVATE KEY' in raw else base64.b64decode(raw)
+    return values
+
 def upload():
     verify()
-    env=os.environ
-    assert env.get('RUNNER_OS')=='macOS' and env.get('GITHUB_ACTIONS')=='true'
+    assert os.environ.get('RUNNER_OS')=='macOS' and os.environ.get('GITHUB_ACTIONS')=='true'
     assert (IOS/'sim-launch.png').is_file()
     subprocess.run(['python3',str(ROOT/'tools/check_sim_launch.py'),str(IOS/'sim-launch.png')],check=True)
+    env=signing_credentials(os.environ)
     def run(*cmd):subprocess.run(cmd,cwd=IOS,check=True)
     with tempfile.TemporaryDirectory() as td:
         temp=Path(td)
         cert=temp/'dev.p12'
-        cert.write_bytes(base64.b64decode(env['IOS_DEV_CERT_P12']))
+        cert.write_bytes(env['IOS_DEV_CERT_P12'])
         pw=secrets.token_hex(20)
         kc=str(temp/'build.keychain-db')
         key=temp/('AuthKey_'+env['ASC_API_KEY_ID']+'.p8')
-        raw=env['ASC_API_KEY_P8'].strip().replace('\\n','\n')
-        key.write_bytes(raw.encode() if 'BEGIN PRIVATE KEY' in raw else base64.b64decode(raw))
+        key.write_bytes(env['ASC_API_KEY_P8'])
         key.chmod(0o600)
         auth=['-allowProvisioningUpdates','-authenticationKeyPath',str(key),
               '-authenticationKeyIssuerID',env['ASC_API_ISSUER_ID'],'-authenticationKeyID',env['ASC_API_KEY_ID']]
@@ -86,7 +95,7 @@ def upload():
             run('security','list-keychains','-d','user','-s',kc)
             run('security','default-keychain','-d','user','-s',kc)
             archive=str(temp/'HexVial.xcarchive')
-            build=str(int(env['GITHUB_RUN_NUMBER'])*100+int(env['GITHUB_RUN_ATTEMPT']))
+            build=str(int(os.environ['GITHUB_RUN_NUMBER'])*100+int(os.environ['GITHUB_RUN_ATTEMPT']))
             run('xcodebuild','archive','-scheme','HexVial','-project','HexVial.xcodeproj','-configuration','Release',
                 '-destination','generic/platform=iOS','-archivePath',archive,'DEVELOPMENT_TEAM='+env['APPLE_TEAM_ID'],
                 'CURRENT_PROJECT_VERSION='+build,*auth)

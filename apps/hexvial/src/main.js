@@ -50,10 +50,11 @@ function round(key,cl='') {
   return '<button aria-label="'+t(key)+'" data-do="'+key+'" class="round '+cl+'">'+icon(key)+'</button>'
 }
 function fit(text){return '<span class="fit">'+text+'</span>'}
+const stage=document.getElementById('stage')
 let canvasSize=''
 function resize() {
-  const stage=document.getElementById('stage')
   const w=stage.clientWidth,h=stage.clientHeight
+  if(!w || !h)return
   wide=w/h>1.15
   document.body.classList.toggle('wide',wide)
   const board=wide && run && (finishing || !['RELIC_PICK','END','STAKE'].includes(run.phase))
@@ -180,6 +181,7 @@ function render() {
   if(!run) title()
   else if(!finishing && ['RELIC_PICK','END','STAKE'].includes(run.phase)) result()
   else table()
+  document.body.dataset.scene=main.className.split(' ')[0]
   main.dataset.phase=run?run.phase:'TITLE'
   resize()
 }
@@ -481,14 +483,19 @@ document.addEventListener('keydown',e=>{
   if(el && e.key.startsWith('Arrow')) volume(el,profile[el.dataset.meter]+(['ArrowRight','ArrowUp'].includes(e.key)?5:-5))
 })
 window.addEventListener('resize',resize)
-let last=0,lastPaint=false
+if(window.visualViewport) window.visualViewport.addEventListener('resize',resize)
+// WebKit can settle the safe-area insets without resizing the window.
+if(typeof ResizeObserver!=='undefined') new ResizeObserver(resize).observe(stage)
+let last=0,startupFrames=0
 function tick(now) {
   requestAnimationFrame(tick)
   const dt=Math.min(50,now-last)
   last=now
   if(document.hidden)return
-  if(!readySent && lastPaint) signalReady()
-  lastPaint=true
+  if(startupFrames<2) {
+    if(++startupFrames===1) resize()
+    else signalReady()
+  }
   audio.tick()
   if(stopFrames>0) {
     if(--stopFrames===0)main.classList.remove('still')
@@ -518,6 +525,7 @@ save()
 requestAnimationFrame(tick)
 let readySent=false
 function signalReady() {
+  resize()
   if(readySent || !main.firstElementChild || !main.clientWidth || !main.clientHeight) return
   readySent=true
   document.documentElement.dataset.ready='hexvial-ready'
@@ -525,4 +533,4 @@ function signalReady() {
 }
 if(document.readyState==='complete') signalReady()
 else window.addEventListener('load',signalReady,{once:true})
-setTimeout(signalReady,1200)
+setTimeout(()=>{if(!readySent) signalReady()},1200)

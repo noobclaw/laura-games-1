@@ -29,7 +29,7 @@ if [[ -n "${MAC_DEVID_P12:-}" ]]; then
   pw=$(openssl rand -hex 20)
   security create-keychain -p "$pw" "$keychain"
   security unlock-keychain -p "$pw" "$keychain"
-  python3 -c 'import base64,os,sys; open(sys.argv[1],"wb").write(base64.b64decode(os.environ["MAC_DEVID_P12"]))' "$work/identity.p12"
+  python3 -c 'import base64,os,sys; raw=os.environ["MAC_DEVID_P12"].lstrip("\ufeff").strip(); open(sys.argv[1],"wb").write(base64.b64decode(raw))' "$work/identity.p12"
   security import "$work/identity.p12" -k "$keychain" -P "$MAC_DEVID_P12_PASSWORD" -T /usr/bin/codesign
   rm -f "$work/identity.p12"
   security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$pw" "$keychain"

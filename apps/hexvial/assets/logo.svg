@@ -1,0 +1,31 @@
+<svg width="358" height="165" viewBox="0 0 358 165" aria-hidden="true">
+<defs>
+<g id="swoop">
+<path d="M165 29C142 27 136 12 109 25Q120 21 126 23Q110 26 104 35Q121 22 135 25Q125 25 125 32Q128 39 135 32C128 35 127 29 133 28Q140 27 153 29Z"/>
+<path d="M117 29L74 36Q104 34 117 29M151 23L154 19L158 23L154 27Z"/>
+<circle cx="98" cy="28" r="1.7"/><circle cx="145" cy="18" r="1"/>
+</g>
+<g id="letters" fill-rule="evenodd">
+<!-- Calligraphic H -->
+<path d="M2 46Q15 48 27 39L27 76L53 69V47Q51 42 45 41Q63 38 72 33L68 42V102Q69 109 73 110L52 116L53 80L27 86V113L33 119Q17 117 4 127Q12 117 12 106V90L3 88L12 81V59Q12 50 2 46Z"/>
+<path d="M75 58H109L113 74Q107 66 99 66L92 66V80L108 77L105 90L100 87H92V103L103 102Q112 101 115 92L109 109L75 111L79 104V65Z"/>
+<path d="M114 57L133 58L131 64L141 77L149 64L145 58H161L156 64L145 82L158 101L165 109H144L146 103L137 90L127 106L130 110L113 112L121 101L133 85L119 65Z"/>
+<!-- pointed V -->
+<path d="M136 37L165 42L161 48L183 93L198 46Q198 42 191 40L222 36Q212 42 207 52L184 114L180 125L148 54Q144 43 136 37Z"/>
+<path d="M205 61L217 51L228 61L223 66V101L230 110L204 109L210 102V66Z"/>
+<path d="M229 110L234 100L253 54L258 51L279 103L283 112L263 110L266 105L262 95L242 94L238 104L243 110ZM245 87L259 88L252 71Z"/>
+<path d="M277 43L307 44Q298 48 298 57V104Q337 118 350 96Q347 123 324 121Q289 111 276 114L283 106V54Z"/>
+<path d="M349 110Q341 132 315 126Q299 120 281 120Q299 116 321 123Q339 125 349 110M12 134Q26 120 55 122L79 118Q66 124 51 126Q20 126 12 134Z"/>
+</g></defs>
+<g fill="url(#rim)"><use href="#swoop"/><use href="#swoop" transform="translate(358 0) scale(-1 1)"/>
+<path d="M162 16A17 17 0 1 0 196 16Q178 41 162 16Z"/>
+<path fill="#fff5b5" d="M179 0L182 12L190 15L182 18L179 27L176 18L168 15L176 12Z"/>
+<path d="M61 145L30 143L21 146L30 149ZM297 145L328 143L337 146L328 149Z"/>
+</g>
+<g transform="translate(12 18) scale(.94 .88)">
+<use href="#letters" stroke="#1b0d12" stroke-width="6" stroke-linejoin="round" transform="translate(0 2)"/>
+<use href="#letters" stroke="#7e390e" stroke-width="2" fill="#9c4512" transform="translate(0 2)"/>
+<use href="#letters" stroke="#fff3ae" stroke-width="1.05" stroke-linejoin="round" fill="url(#type)"/>
+<path fill="#fffdee" d="M61 29L63 39L73 41L63 43L61 52L59 43L50 41L59 39ZM307 96L309 105L318 107L309 109L307 117L305 109L297 107L305 105Z"/>
+</g>
+<text text-anchor="middle" x="180" y="151" textLength="219" lengthAdjust="spacing" font-family="Georgia,serif" font-weight="bold" font-size="15" stroke="#06171b" stroke-width="2" paint-order="stroke" fill="#ffedb9">ALCHEMIST DUEL</text></svg>

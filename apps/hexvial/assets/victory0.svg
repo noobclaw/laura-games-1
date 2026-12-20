@@ -1,0 +1,5 @@
+<svg preserveAspectRatio="none" class="frame" width="344" height="105" viewBox="0 0 344 105" aria-hidden="true"><path d="M13.5 1.5H330.5Q332.5 11.5 342.5 13.5V91.5Q332.5 93.5 330.5 103.5H13.5Q11.5 93.5 1.5 91.5V13.5Q11.5 11.5 13.5 1.5Z" stroke="#210e09" stroke-width="3" fill="url(#gold)" transform="translate(0 4)"/>
+    <path d="M13.5 1.5H330.5Q332.5 11.5 342.5 13.5V91.5Q332.5 93.5 330.5 103.5H13.5Q11.5 93.5 1.5 91.5V13.5Q11.5 11.5 13.5 1.5Z" stroke="url(#bronze)" stroke-width="2" fill="url(#bronze)"/>
+    <path d="M15 4H329Q331 13 340 15V90Q331 92 329 101H15Q13 92 4 90V15Q13 13 15 4Z" stroke="#331909" stroke-width="2" fill="url(#panel)"/>
+    <path d="M16 6H328Q330 14 338 16V89Q330 91 328 99H16Q14 91 6 89V16Q14 14 16 6Z" fill="none" stroke="url(#bronze)" stroke-width="1.2"/>
+    <path d="M18 9H326Q328 16 335 18V87Q328 89 326 96H18Q16 89 9 87V18Q16 16 18 9Z" fill="none" stroke="#ffe297" opacity=".34" stroke-width=".7"/></svg>

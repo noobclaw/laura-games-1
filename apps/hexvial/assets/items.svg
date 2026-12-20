@@ -1,0 +1,15 @@
+<svg width="0" height="0" style="position:absolute"><defs>
+<symbol id="item4" viewBox="0 0 100 100"><g transform="rotate(24 50 50)" stroke="url(#rim)" stroke-width="3"><path d="M21 26H79L68 81Q50 96 32 81Z" fill="url(#copper)"/><ellipse cx="50" cy="26" rx="29" ry="12" fill="#f9b65f"/><path d="M26 46Q50 61 74 46L71 61Q50 76 29 61Z" fill="url(#metal)"/><path d="M50 43L60 56L50 69L40 56Z" fill="url(#aqua)"/></g><use href="#spark" x="68" y="10" width="23" height="23"/></symbol>
+<symbol id="item5" viewBox="0 0 100 100"><circle cx="50" cy="50" r="29" fill="url(#purple)" stroke="url(#rim)" stroke-width="4"/><path id="arc" fill="url(#brass)" d="M5 51Q9 -4 65 11L67 3L86 31L52 36L58 26Q26 12 5 51"/><use href="#arc" transform="rotate(180 50 50)"/><use href="#spark" x="31" y="31" width="38" height="38"/></symbol>
+<symbol id="item6" viewBox="0 0 100 100"><path stroke="url(#rim)" stroke-width="4" fill="url(#purple)" d="M26 76L9 44Q8 33 17 37L29 49L26 18Q30 8 37 16L42 39L45 9Q51 2 56 9L56 39L66 14Q75 7 77 18L70 44L82 29Q92 26 91 37L74 78Z"/><path fill="url(#metal)" d="M21 73H77V91H21Z"/><path d="M51 37L64 54L51 72L38 54Z" fill="url(#aqua)" stroke="#ffe396" stroke-width="3"/></symbol>
+<symbol id="item7" viewBox="0 0 100 100"><path d="M26 24H74V36Q101 60 72 86H28Q-1 60 26 36Z" fill="url(#aura)" stroke="#ffe8b5" stroke-width="4"/><rect x="19" y="19" width="62" height="16" rx="7" fill="url(#metal)"/><path fill="#ffc538" d="M28 15H71V53Q66 61 61 53V34H49V42Q39 53 37 41V32H28Z"/><use href="#spark" x="13" y="38" width="31" height="31"/></symbol>
+<symbol id="item8" viewBox="0 0 100 100"><g transform="rotate(22 50 50)" stroke="url(#rim)" stroke-width="4"><path d="M22 17H80V83H22Z" fill="url(#label)"/><rect x="13" y="10" width="74" height="15" rx="6" fill="url(#metal)"/><rect x="13" y="75" width="74" height="15" rx="6" fill="url(#metal)"/><circle cx="51" cy="50" r="22" fill="url(#sapphire)"/><use href="#spark" x="34" y="33" width="34" height="34"/></g></symbol>
+<symbol id="item9" viewBox="0 0 100 100"><path d="M36 22H64V39Q111 78 64 90H36Q-11 78 36 39Z" fill="url(#aqua)" stroke="url(#rim)" stroke-width="4"/><rect x="31" y="10" width="38" height="17" fill="url(#metal)"/><use href="#tutorial" width="41" height="41" x="29" y="44"/></symbol>
+<symbol id="lucky" viewBox="0 0 100 100">
+<circle cx="50" cy="50" r="34" stroke="url(#metal)" stroke-width="5" fill="url(#sapphire)"/>
+<path d="M50 1L59 35L80 20L65 41L99 50L65 59L80 80L59 65L50 99L41 65L20 80L35 59L1 50L35 41L20 20L41 35Z" stroke="#ffd68c" fill="url(#gold)" stroke-width="2"/>
+<path d="M50 24L56 44L76 50L56 56L50 76L44 56L24 50L44 44Z" fill="#fff6bc"/>
+<circle cx="50" cy="50" r="9" fill="url(#aqua)" stroke="#942c11" stroke-width="2"/>
+<use href="#spark" x="64" y="4" width="22" height="22"/>
+</symbol>
+</defs></svg>

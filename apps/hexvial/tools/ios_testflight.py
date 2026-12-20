@@ -1,0 +1,99 @@
+"""Prepare the native project resources, verify buyout constraints, sign on macOS."""
+from pathlib import Path
+from PIL import Image
+import argparse,base64,json,os,plistlib,secrets,shutil,subprocess,tempfile
+
+ROOT=Path(__file__).resolve().parents[1]
+IOS=ROOT/'platforms/ios'
+APP=IOS/'App'
+WEB=ROOT/'dist/ios/hexvial'
+CAT=APP/'Assets.xcassets'
+ICON=CAT/'AppIcon.appiconset'
+LANGS='en zh-Hans zh-Hant ja ko de fr es pt-BR it'.split()
+def write_json(folder,**data):
+    folder.mkdir(exist_ok=True,parents=True)
+    data['info']=dict(author='xcode',version=1)
+    (folder/'Contents.json').write_text(json.dumps(data,indent=2)+'\n','utf8')
+
+def prepare():
+    write_json(CAT)
+    write_json(ICON,images=[dict(idiom='universal',platform='ios',size='1024x1024',filename='icon-1024.png')])
+    write_json(CAT/'Midnight.colorset',colors=[dict(idiom='universal',color={'color-space':'srgb',
+        'components':dict(red='0x0A',green='0x16',blue='0x14',alpha='1.000')})])
+    shutil.copyfile(ROOT/'assets/hd/icon-1024.png',ICON/'icon-1024.png')
+    for lang in LANGS:
+        path=APP/(lang+'.lproj')
+        path.mkdir(exist_ok=True)
+        (path/'InfoPlist.strings').write_text('"CFBundleDisplayName" = "HexVial";\n','utf8')
+    verify()
+
+def verify():
+    workflow=(ROOT.parents[1]/'.github/workflows/hexvial-testflight.yml').read_text('utf8')
+    gates=['simctl boot ', '-sdk iphonesimulator', 'simctl launch "$UDID" com.laura.hexvial',
+           'grep -q hexvial-ready', 'check_sim_launch.py sim-launch.png', 'ios_testflight.py upload']
+    positions=[workflow.index(g) for g in gates]
+    assert positions==sorted(positions)
+    info=plistlib.loads((APP/'Info.plist').read_bytes())
+    assert info['NSAppTransportSecurity']['NSAllowsLocalNetworking'] is True
+    assert not info['NSAppTransportSecurity'].get('NSAllowsArbitraryLoads')
+    assert not plistlib.loads((APP/'PrivacyInfo.xcprivacy').read_bytes())['NSPrivacyTracking']
+    project=(IOS/'project.yml').read_text('utf8')
+    assert 'com.laura.hexvial' in project and 'TARGETED_DEVICE_FAMILY: "1"' in project
+    code=(APP/'HexVialApp.swift').read_text('utf8')
+    for token in ('isOpaque = false','#0A1614','.ignoresSafeArea()', 'hexvial-ready','didFail','retry()', 'didFailProvisionalNavigation'):
+        assert token in code,token
+    server=(APP/'Loopback.swift').read_text('utf8')
+    assert 'true).standardizedFileURL' in server and 'appendingPathComponent(name).standardizedFileURL' in server
+    assert '127.0.0.1' in server and 'file.path.hasPrefix(self.root.path + "/")' in server
+    assert (WEB/'index.html').exists() and (WEB/'art/title.png').exists()
+    js=(WEB/'game.js').read_text('utf8')
+    assert "BUILD_MODE='buyout'" in js and 'hexvial-ready' in js and "type:'ready'" in js
+    for term in ('SKPayment','Product.purchase','SKProducts','createRewardedVideoAd','adUnitId','getOnlineBattleManager'):
+        assert term not in js+code
+    for lang in LANGS:assert (APP/(lang+'.lproj')/'InfoPlist.strings').is_file()
+    with Image.open(ICON/'icon-1024.png') as im:assert im.size==(1024,1024) and im.mode=='RGB'
+    print('PASS iOS static verification: local ATS, root + target paths, dark WKWebView, retry, ready, privacy, icon, 10 locales, no ad or purchase SDK')
+
+def upload():
+    verify()
+    env=os.environ
+    assert env.get('RUNNER_OS')=='macOS' and env.get('GITHUB_ACTIONS')=='true'
+    assert (IOS/'sim-launch.png').is_file()
+    subprocess.run(['python3',str(ROOT/'tools/check_sim_launch.py'),str(IOS/'sim-launch.png')],check=True)
+    def run(*cmd):subprocess.run(cmd,cwd=IOS,check=True)
+    with tempfile.TemporaryDirectory() as td:
+        temp=Path(td)
+        cert=temp/'dev.p12'
+        cert.write_bytes(base64.b64decode(env['IOS_DEV_CERT_P12']))
+        pw=secrets.token_hex(20)
+        kc=str(temp/'build.keychain-db')
+        key=temp/('AuthKey_'+env['ASC_API_KEY_ID']+'.p8')
+        raw=env['ASC_API_KEY_P8'].strip().replace('\\n','\n')
+        key.write_bytes(raw.encode() if 'BEGIN PRIVATE KEY' in raw else base64.b64decode(raw))
+        key.chmod(0o600)
+        auth=['-allowProvisioningUpdates','-authenticationKeyPath',str(key),
+              '-authenticationKeyIssuerID',env['ASC_API_ISSUER_ID'],'-authenticationKeyID',env['ASC_API_KEY_ID']]
+        run('security','create-keychain','-p',pw,kc)
+        try:
+            run('security','set-keychain-settings','-lut','21600',kc)
+            run('security','unlock-keychain','-p',pw,kc)
+            run('security','import',str(cert),'-k',kc,'-P',env['IOS_CERT_PASSWORD'],'-T','/usr/bin/codesign')
+            run('security','set-key-partition-list','-S','apple-tool:,apple:,codesign:','-s','-k',pw,kc)
+            run('security','list-keychains','-d','user','-s',kc)
+            run('security','default-keychain','-d','user','-s',kc)
+            archive=str(temp/'HexVial.xcarchive')
+            build=str(int(env['GITHUB_RUN_NUMBER'])*100+int(env['GITHUB_RUN_ATTEMPT']))
+            run('xcodebuild','archive','-scheme','HexVial','-project','HexVial.xcodeproj','-configuration','Release',
+                '-destination','generic/platform=iOS','-archivePath',archive,'DEVELOPMENT_TEAM='+env['APPLE_TEAM_ID'],
+                'CURRENT_PROJECT_VERSION='+build,*auth)
+            options=temp/'Export.plist'
+            options.write_bytes(plistlib.dumps(dict(method='app-store-connect',destination='upload',signingStyle='automatic',
+                teamID=env['APPLE_TEAM_ID'],manageAppVersionAndBuildNumber=False,uploadSymbols=True)))
+            run('xcodebuild','-exportArchive','-archivePath',archive,'-exportOptionsPlist',str(options),
+                '-exportPath',str(temp/'export'),*auth)
+        finally:run('security','delete-keychain',kc)
+if __name__=='__main__':
+    parser=argparse.ArgumentParser()
+    parser.add_argument('command',choices=['prepare','verify','upload'])
+    args=parser.parse_args()
+    dict(prepare=prepare,verify=verify,upload=upload)[args.command]()

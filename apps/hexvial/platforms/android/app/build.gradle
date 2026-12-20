@@ -1,0 +1,30 @@
+plugins {
+    id 'com.android.application' version '8.9.2'
+}
+android {
+    namespace 'com.laura.hexvial'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'com.laura.hexvial'
+        minSdk 26
+        targetSdk 35
+        versionCode 1
+        versionName '1.0.0'
+    }
+    sourceSets.main.assets.srcDirs = ['../../../dist/android']
+    sourceSets.main.res.srcDirs += ["$buildDir/icon"]
+}
+tasks.register('prepareIcon', Copy) {
+    from '../../../assets/hd/icon-1024.png'
+    into "$buildDir/icon/drawable-nodpi"
+    rename { 'hexvial.png' }
+}
+preBuild.dependsOn prepareIcon
+preBuild.doFirst {
+    if (!file('../../../dist/android/hexvial/index.html').isFile()) {
+        throw new GradleException('Run tools/build_platform.py --target android first')
+    }
+}
+dependencies {
+    implementation 'androidx.core:core:1.15.0'
+}

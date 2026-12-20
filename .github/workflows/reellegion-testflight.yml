@@ -1,0 +1,134 @@
+name: ReelLegion TestFlight
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        type: string
+        default: game/reellegion
+        required: true
+      upload:
+        type: boolean
+        default: false
+env:
+  VITE_APPLE_APP_ID: ${{ vars.REELLEGION_APPLE_APP_ID }}
+permissions:
+  contents: read
+defaults:
+  run:
+    working-directory: apps/reellegion
+jobs:
+  sim:
+    outputs:
+      revision: ${{ steps.revision.outputs.sha }}
+    runs-on: macos-15
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          ref: ${{ inputs.ref }}
+      - name: Select newest Xcode & assert iOS SDK >= 26
+        run: |
+          set -euo pipefail
+          LATEST=$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)
+          echo "Selecting $LATEST"
+          sudo xcode-select -s "$LATEST/Contents/Developer"
+          xcodebuild -version
+          SDK=$(xcrun --sdk iphoneos --show-sdk-version)
+          echo "iOS SDK $SDK"
+          if [[ ${SDK%%.*} -lt 26 ]]; then
+            echo "::error::TestFlight requires iOS SDK 26 or later. Found $SDK."
+            exit 1
+          fi
+      - id: revision
+        run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: apps/reellegion/package-lock.json
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python3 -m pip install Pillow PyYAML
+      - run: npm ci
+      - name: Boot real iPhone simulator and verify PID and launch image
+        run: bash tools/simulator_gate.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: sim-launch
+          path: apps/reellegion/build/sim-launch.png
+          if-no-files-found: warn
+  archive:
+    needs: sim
+    runs-on: macos-15
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          ref: ${{ needs.sim.outputs.revision }}
+      - name: Select newest Xcode & assert iOS SDK >= 26
+        run: |
+          set -euo pipefail
+          LATEST=$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)
+          echo "Selecting $LATEST"
+          sudo xcode-select -s "$LATEST/Contents/Developer"
+          xcodebuild -version
+          SDK=$(xcrun --sdk iphoneos --show-sdk-version)
+          echo "iOS SDK $SDK"
+          if [[ ${SDK%%.*} -lt 26 ]]; then
+            echo "::error::TestFlight requires iOS SDK 26 or later. Found $SDK."
+            exit 1
+          fi
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: apps/reellegion/package-lock.json
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python3 -m pip install Pillow PyYAML
+      - run: npm ci
+      - run: python3 -m pip install 'PyJWT[crypto]'
+      - name: Resolve App Store review destination
+        if: inputs.upload == true
+        env:
+          ASC_API_KEY_P8: ${{ secrets.ASC_API_KEY_P8 }}
+          ASC_API_KEY_ID: ${{ secrets.ASC_API_KEY_ID }}
+          ASC_API_ISSUER_ID: ${{ secrets.ASC_API_ISSUER_ID }}
+        run: |
+          python3 tools/ios_testflight.py register
+          app_id=$(python3 tools/ios_testflight.py check-app)
+          if [[ "$app_id" != MISSING ]]; then
+            echo "VITE_APPLE_APP_ID=$app_id" >> "$GITHUB_ENV"
+          fi
+      - run: |
+          python3 tools/prepare_ios.py
+          brew list xcodegen >/dev/null 2>&1 || brew install xcodegen
+          cd ios && xcodegen generate
+      - name: Sign and verify IPA
+        env:
+          ASC_API_KEY_P8: ${{ secrets.ASC_API_KEY_P8 }}
+          ASC_API_KEY_ID: ${{ secrets.ASC_API_KEY_ID }}
+          ASC_API_ISSUER_ID: ${{ secrets.ASC_API_ISSUER_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          IOS_DEV_CERT_P12: ${{ secrets.IOS_DEV_CERT_P12 }}
+          IOS_CERT_PASSWORD: ${{ secrets.IOS_CERT_PASSWORD }}
+        run: |
+          mkdir -p build
+          bash tools/sign_ios.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ReelLegion-ipa
+          path: apps/reellegion/build/export/*.ipa
+          if-no-files-found: error
+      - name: Upload and assign Internal group
+        if: inputs.upload == true
+        env:
+          ASC_API_KEY_P8: ${{ secrets.ASC_API_KEY_P8 }}
+          ASC_API_KEY_ID: ${{ secrets.ASC_API_KEY_ID }}
+          ASC_API_ISSUER_ID: ${{ secrets.ASC_API_ISSUER_ID }}
+        run: python3 tools/ios_testflight.py distribute build/export/*.ipa

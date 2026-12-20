@@ -1,0 +1,41 @@
+# Secrets & Signing Keys (NEVER commit)
+*.p8
+*.p12
+*.cer
+*.mobileprovision
+*.jks
+*.keystore
+.env
+.env.*
+secrets/
+
+# OS & Editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Node / Web
+node_modules/
+dist/
+.vite/
+*.log
+
+# Godot
+.godot/
+.import/
+export_presets.cfg.local
+
+# Xcode / iOS / Android Build Artifacts
+DerivedData/
+build/
+*.ipa
+*.xcarchive
+*.apk
+*.aab
+
+# Public Repo Content Hygiene (raw competitor binaries/decompiled dumps)
+*.xapk
+*.apks
+decompiled/
+raw_competitor/

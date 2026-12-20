@@ -22,8 +22,8 @@ export function cover(ctx: CanvasRenderingContext2D, img: HTMLImageElement, w: n
   ctx.drawImage(img, (w - a) / 2, (h - b) / 2, a, b)
 }
 export const grid = (col: number, row: number, right = false) => ({
-  x: right ? 0.915 - 0.147 * col : 0.085 + 0.147 * col,
-  y: 0.358 + row * 0.247,
+  x: right ? 0.905 - 0.148 * col : 0.095 + 0.148 * col,
+  y: 0.34 + row * 0.27,
 })
 export const bossKey = (boss: number | null, i: number) =>
   boss !== null && (i === 0 || (boss === 1 && i === 1)) ? 'boss' + boss : ''
@@ -531,8 +531,8 @@ export class Arena {
       for (const right of [false, true])
         for (let j = 0; j < 9; j++) {
           const { x, y } = grid(j % 3, Math.floor(j / 3), right),
-            a = w * 0.137,
-            b = h * 0.228
+            a = w * 0.142,
+            b = h * 0.256
           c.beginPath()
           c.roundRect(x * w - a / 2, y * h - b / 2, a, b, 8)
           c.fillStyle = right ? '#791d3c55' : selected ? '#06ddbf55' : '#08225066'
@@ -542,7 +542,6 @@ export class Arena {
           c.stroke()
         }
     const landscape = matchMedia('(min-aspect-ratio: 1/1)').matches
-    const fusing = landscape && !r && !selected && state.bench.length > 0
     const s = Math.min(w * 0.148, h * (r ? 0.22 : 0.19))
     for (const mark of this.scars) {
       const age = this.clock - mark.start
@@ -588,7 +587,7 @@ export class Arena {
         img = texture(key, right),
         size = s * (r || !landscape
           ? key.startsWith('boss') ? (r ? 1.46 : 1.24) : u.promotionId ? 1.15 : 1
-          : fusing && !right ? 0.72 : key.startsWith('boss') ? 1.04 : u.promotionId ? 0.91 : 0.96)
+          : key.startsWith('boss') ? 1.04 : u.promotionId ? 0.91 : 0.96)
       const age = now - (this.attacks[i] ?? -9999)
       const kick = prefs.reducedMotion ? 0 : Math.exp(-(now - (this.hurt[i] ?? -9999)) / 122)
       const dying = clamp((this.clock - (this.deaths[i] ?? Infinity)) / 390)
@@ -607,7 +606,7 @@ export class Arena {
       const py =
         y -
         size *
-          (0.14 * Math.abs(stride) + 0.44 * Math.sin(dying * Math.PI) + (r ? 0 : !landscape ? (right ? 0 : 0.16) : fusing && !right ? 0.02 : 0.14))
+          (0.14 * Math.abs(stride) + 0.44 * Math.sin(dying * Math.PI) + (r ? 0 : !landscape ? (right ? 0 : 0.16) : 0.14))
       const echo = u.echoOf !== undefined
       const branchA = branches[u.unitId][0] === u.promotionId
       const rim = echo ? cyan : branchA ? '#ffcc39' : '#c774ff'

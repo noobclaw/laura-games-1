@@ -46,6 +46,7 @@ export const ui = {
   inspect: '',
   bench: -1,
   move: -1,
+  collapsed: false,
   nudge: false,
   speed: 1,
   bonusPause: false,
@@ -168,6 +169,11 @@ function badge(i: number) {
   const mark = (u.locked ? '🔒' : '') + (count ? '✦' + count : '')
   return `<span class="badge" title="${unitStats(u)}">${mark ? `<strong>${mark}</strong>` : ''}<b>${t('badgeLevel', { n: u.level })} ${'★'.repeat(u.starTier)} <i>${'●'.repeat(pips) + '○'.repeat(3 - pips)}</i></b>${power({atk,hp})}</span>`
 }
+export function canFuse(target: number) {
+  return target >= 0 && target < ui.revealed && (
+    ui.bench >= 0 || (ui.move >= 0 && target !== ui.move && !s.army[ui.move]?.locked)
+  )
+}
 function targets(enemy: ReturnType<typeof waveArmy>) {
   const stats = enemyStats(enemy)
   return [false, true]
@@ -179,18 +185,16 @@ function targets(enemy: ReturnType<typeof waveArmy>) {
           i = (right ? enemy.units : s.army).findIndex((u) => u.col === col && u.row === row)
         if (right && i < 0) return ''
         const u = (right ? enemy.units : s.army)[i]
-        const hint = !right && i === 0 && s.tutorial === 'absorb' && ui.bench >= 0
-        const fuse =
-          !right &&
-          i >= 0 &&
-          i < ui.revealed &&
-          s.bench.length &&
-          !ui.spinning &&
-          ui.bench < 0 &&
-          ui.move < 0
-            ? `<button class="fuse" style="left:${p.x * 100}%;top:${p.y * 100}%" data-act="fuse:${i}">↑ ${t('fuse')}</button>`
-            : ''
-        return `<button style="left:${p.x * 100}%;top:${p.y * 100}%" class="cell ${hint ? 'guide' : ''} ${!right && ui.move === i && i >= 0 ? 'picked' : ''}" data-act="${right ? 'enemy:' + i : 'cell:' + j}" aria-label="${u ? t('unit.' + (u.promotionId ?? u.unitId)) : t('cell')}">${right ? `<span class="enemyStats">${t('badgeLevel', { n: u.level })}${power(stats[i])}</span>` : badge(i)}</button>${fuse}`
+        const picked = !right && i >= 0 && ui.move === i
+        const fuse = !right && canFuse(i)
+        const drop = !right && i < 0 && (ui.bench >= 0 || ui.move >= 0)
+        const cls = picked ? 'picked' : fuse ? 'fuseTarget' : drop ? 'dropTarget' : ''
+        const name = u ? t('unit.' + (u.promotionId ?? u.unitId)) : t('cell')
+        const label = fuse ? t('fuse') + ' · ' + name : name
+        const statsLabel = right
+          ? `<span class="enemyStats">${t('badgeLevel', { n: u.level })}${power(stats[i])}</span>`
+          : badge(i)
+        return `<button style="left:${p.x * 100}%;top:${p.y * 100}%" class="cell ${cls}" data-act="${right ? 'enemy:' + i : 'cell:' + j}" aria-label="${label}">${statsLabel}${fuse ? '<span class="fuseBadge">↑ ' + t('fuse') + '</span>' : ''}</button>`
       }),
     )
     .join('')
@@ -214,6 +218,9 @@ function bench() {
         )
       : '<i class="slot">+</i>'
   })
+  const battle = ui.collapsed && s.phase === 'prepare'
+    ? b('battle', t('battle') + ' ▶', 'mint quickBattle', ui.spinning)
+    : ''
   return `<section class="roster"><div class="synergy">${counts()
     .map((n, i) =>
       b(
@@ -226,7 +233,7 @@ function bench() {
     )
     .join(
       '',
-    )}${b('gear', art('book'), 'inventory', false, t('gear'))}</div><div class="bench">${list}</div></section>`
+    )}${b('gear', art('book'), 'inventory', false, t('gear'))}</div><div class="bench${s.bench.length > 5 ? ' scrollable' : ''}">${list}</div>${battle}</section>`
 }
 function beams() {
   if (ui.miss && !ui.spinning)
@@ -268,14 +275,18 @@ function machine() {
     : ''
   const mood = ui.react || (s.wave % 5 === 0 ? 'boss' : '')
   const leverIcon = ui.spinning && !ui.bonusPause ? '<i class="lever pull"></i>' : '<i class="lever"></i>'
-  return `<section class="machine"><div class="rim">${charge}${owl(mood)}${b('toggle', '↕ ' + t('nudge') + ' · ' + s.nudges, nudge ? 'on' : '', !can || !s.spins || !s.nudges)}</div>
+  const drawer = ui.collapsed ? '' : b('drawer', '◀', 'drawer', !can, t('board'))
+  const dock = ui.collapsed
+    ? b('drawer', `<span>🎰</span>${t('reels')}<small>${price(s.gold)}</small>`, 'dock', !can)
+    : ''
+  return `<section class="machine">${dock}<div class="rim">${drawer}${charge}${owl(mood)}${b('toggle', '↕ ' + t('nudge') + ' · ' + s.nudges, nudge ? 'on' : '', !can || !s.spins || !s.nudges)}</div>
  <div class="cabinet">${b('lever', leverIcon, 'handle', !can || s.gold < cost, t('spin'))}${arrows(-1)}<div class="reels">${columns}${beams()}</div>${arrows(1)}</div>
- <div class="actions">${b('shop', art('hammer'), '', !can, t('shop'))}${b('spin', t('spin') + ' <span>· ' + price(cost) + '</span>', 'gold ' + (tutorial === 'spin' ? 'guide' : ''), !can || s.gold < cost)}${b('battle', t('battle'), 'mint ' + (tutorial === 'battle' ? 'guide' : ''), !can)}${b('undo', '↶', '', !can || !s.undo.length, t('undo'))}</div><footer>${t('keys')}</footer></section>`
+ <div class="actions">${b('shop', art('hammer'), '', !can, t('shop'))}${b('spin', t('spin') + ' <span>' + price(cost) + '</span>', 'gold ' + (tutorial === 'spin' ? 'guide' : ''), !can || s.gold < cost)}${b('battle', t('battle'), 'mint ' + (tutorial === 'battle' ? 'guide' : ''), !can)}${b('undo', '↶', '', !can || !s.undo.length, t('undo'))}</div><footer>${t('keys')}</footer></section>`
 }
 export function game() {
   const tip = ui.spinning ? null : s.tutorial === 'absorb' && ui.bench >= 0 ? 'place' : s.tutorial
   const enemy = waveArmy(s.wave, s.ascension)
-  return `<div class="game ${s.phase}"><div class="right">${hud()}<div class="arena">${s.phase === 'prepare' ? targets(enemy) : ''}
+  return `<div class="game ${s.phase} ${ui.collapsed ? 'collapsed' : ''}"><div class="right">${hud()}<div class="arena">${s.phase === 'prepare' ? targets(enemy) : ''}
  ${tip ? '<strong class="hint">' + t('tip' + tip) + '</strong>' : enemy.boss !== null ? '<strong class="hint">' + t('boss' + enemy.boss) + '</strong>' : ''}
  <div class="gain" hidden></div></div>${bench()}</div>${machine()}</div>`
 }

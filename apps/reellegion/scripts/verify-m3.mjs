@@ -176,9 +176,9 @@ try {
             .querySelectorAll('.column')
             [i % 3].children[i < 3 ? 0 : 2].getBoundingClientRect()
         return (
-          r.width >= 60 &&
-          r.height >= 28 &&
-          r.height <= 30 &&
+          r.width >= 44 &&
+          r.height >= 41 &&
+          Math.abs(r.x + r.width / 2 - (box.x + box.width / 2)) < 3 &&
           (i < 3 ? r.bottom < box.y + box.height / 2 : r.top > box.y + box.height / 2)
         )
       }),

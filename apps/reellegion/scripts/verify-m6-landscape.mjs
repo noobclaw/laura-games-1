@@ -8,10 +8,12 @@ import { createState, fighter, serializeSave } from '../dist/core/reellegion.js'
 const dir = 'qa/m6-landscape-shots'
 mkdirSync(dir, { recursive: true })
 const server = await preview({ preview: { host: '127.0.0.1', port: 0 } })
-const errors = [], shots = []
+const errors = [], shots = [], measurements = []
 let browser
 async function exercise(lang, width = 844, height = 390, inset = 0) {
   const phone = height < 540
+  const full = width === 844 || lang === 'de'
+  const gestures = lang === 'en' && width === 844
   const p = await browser.newPage({
     viewport: { width, height }, deviceScaleFactor: phone ? 2 : 1, locale: 'en-US',
     hasTouch: phone || width === 1366, isMobile: phone,
@@ -39,6 +41,63 @@ async function exercise(lang, width = 844, height = 390, inset = 0) {
     assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [1688, 780])
     shots.push(name)
   }
+  async function measure() {
+    const m = await p.evaluate(() => {
+      const box = s => document.querySelector(s).getBoundingClientRect()
+      const machine = box('.machine'), arena = box('.arena'), reels = box('.reels')
+      const cells = [...document.querySelectorAll('.cell[data-act^="cell:"]')].map(e => e.getBoundingClientRect())
+      return {
+        panel: machine.width, arena: arena.width, cells: cells.length,
+        cellW: Math.min(...cells.map(r => r.width)), cellH: Math.min(...cells.map(r => r.height)),
+        handleGap: machine.right - box('.handle').right,
+        cellGap: Math.min(...cells.map(r => r.left)) - machine.right,
+        bottomGap: box('.roster').top - Math.max(...cells.map(r => r.bottom)),
+        ratio: reels.width / reels.height,
+      }
+    })
+    const usable = width - 2 * inset
+    assert.equal(m.cells, 9)
+    assert(m.panel <= usable * .31 && m.panel >= usable * .26, id)
+    assert(Math.abs(m.arena + m.panel - usable) < .1, id)
+    assert(m.handleGap >= 0 && m.cellGap >= 6 && m.bottomGap >= 0, JSON.stringify(m))
+    assert(m.cellW >= (inset ? 70 : 82) && m.cellH >= 68, id)
+    assert(m.ratio > .88 && m.ratio < 1.12, id)
+    measurements.push({lang,width,height,inset,percent:m.panel/usable*100,...m})
+  }
+  async function drag(from, to, kind) {
+    const center = async cmd => {
+      const r = await p.locator('[data-act="' + cmd + '"]').boundingBox()
+      return {x:r.x+r.width/2, y:r.y+r.height/2}
+    }
+    const start = await center(from), end = await center(to)
+    const cdp = await p.context().newCDPSession(p)
+    const send = (type, point) => cdp.send('Input.dispatchTouchEvent', {type, touchPoints:point ? [point] : []})
+    await send('touchStart',start)
+    await send('touchMove',{x:start.x+5,y:start.y})
+    assert(await p.locator('#drag').isHidden())
+    await send('touchMove',{x:start.x,y:start.y-24})
+    if (kind === 'ABSORB_UNIT' || kind === 'FUSE_ALLY') {
+      await send('touchMove',await center('cell:4'))
+      await p.waitForSelector('.dropTarget.hover')
+      assert.doesNotMatch(await p.innerText('.gain'), /✦/)
+    }
+    await send('touchMove',end)
+    await p.waitForSelector('#drag:visible')
+    const cell = p.locator('[data-act="' + to + '"]')
+    if (kind === 'locked') {
+      assert.equal(await p.locator('.fuseTarget').count(),0)
+    } else {
+      await p.waitForSelector('[data-act="' + to + '"].hover')
+      if (kind === 'MOVE_UNIT') assert.match(await cell.getAttribute('class'),/dropTarget/)
+      else {
+        assert.match(await cell.getAttribute('class'),/fuseTarget/)
+        assert.match(await p.innerText('.gain'),/HP.*ATK.*✦ Pierce I/)
+      }
+    }
+    await send('touchEnd')
+    await cdp.detach()
+    assert(await p.locator('#drag').isHidden())
+  }
   async function check(screen, canScroll = false) {
     const issues = await p.evaluate(({inset,canScroll}) => {
       const root = document.querySelector('dialog[open]') || document.querySelector('main > div')
@@ -51,7 +110,7 @@ async function exercise(lang, width = 844, height = 390, inset = 0) {
       if (root.scrollWidth > root.clientWidth + 1 || (!canScroll && root.scrollHeight > root.clientHeight + 1))
         bad.push(['overflow',root.scrollWidth-root.clientWidth, root.scrollHeight-root.clientHeight])
       if (root.matches('dialog') && outside(rect(root))) bad.push('dialog outside safe area')
-      for (const e of root.querySelectorAll('button,select,.badge,.enemyStats,.badge span,.enemyStats span,.charge,.hint,.detail em,.detail strong,h1,h2,.levelGain,.privacy-toggle,.bar,.roster,.bench,.synergy,.hero,.hero .mini,.hero .owl,#poster')) {
+      for (const e of root.querySelectorAll('button,select,.fuseBadge,.gain:not(.burstStats),.badge,.enemyStats,.badge span,.enemyStats span,.charge,.hint,.detail em,.detail strong,h1,h2,.levelGain,.privacy-toggle,.bar,.roster,.bench,.synergy,.hero,.hero .mini,.hero .owl,#poster')) {
         if (!visible(e)) continue
         const key = e.dataset.act || e.className || e.tagName
         if (e.scrollWidth > e.clientWidth + 1 || e.scrollHeight > e.clientHeight + 1)
@@ -68,12 +127,52 @@ async function exercise(lang, width = 844, height = 390, inset = 0) {
         if (!count || count > 5) bad.push(['hud',count])
         const box = s => rect(root.querySelector(s))
         if (box('.bench').left < box('.synergy').right || box('.arena').height < (bottom * .70)) bad.push('roster or arena')
-        if (box('.machine').right > box('.right').left || box('.reels').height < bottom * .53) bad.push('machine')
+        const machine = box('.machine'), arena = box('.arena'), usable = innerWidth - 2*inset
+        if (root.querySelector('.fuse')) bad.push('legacy fuse button')
+        if (root.matches('.combat')) {
+          if (machine.width || arena.width !== usable || box('#field').width !== usable) bad.push('combat width')
+        } else {
+          if (getComputedStyle(root.querySelector('.machine')).overflow !== 'hidden') bad.push('machine overflow')
+          if (machine.right > box('.right').left || machine.right > arena.left) bad.push('machine overlap')
+          if (root.matches('.collapsed')) {
+            if (machine.width !== 56 || arena.width <= usable * .9 || !visible(root.querySelector('.quickBattle')))
+              bad.push('dock')
+          } else {
+            if (machine.width > usable*.31 || box('.handle').right > machine.right) bad.push('machine')
+            if (box('.drawer').width < 41 || box('.drawer').height < 41) bad.push('drawer')
+            for (const cell of root.querySelectorAll('.cell')) {
+              if (rect(cell).left < machine.right + 4 || rect(cell).bottom > box('.roster').top)
+                bad.push(['cell overlap',cell.dataset.act])
+            }
+          }
+          const buttons = [...root.querySelectorAll('.machine button')].filter(visible)
+          for (const [index,button] of buttons.entries()) {
+            const r = rect(button)
+            if (r.left < machine.left || r.right > machine.right || r.top < machine.top || r.bottom > machine.bottom)
+              bad.push(['button outside',button.dataset.act])
+            for (const other of buttons.slice(index+1)) {
+              const o = rect(other)
+              if (r.left < o.right && r.right > o.left && r.top < o.bottom && r.bottom > o.top)
+                bad.push(['buttons overlap',button.dataset.act,other.dataset.act])
+            }
+            if (button.matches('.actions button,.rim button,.arrows button')) {
+              if (button.scrollWidth > button.clientWidth || button.scrollHeight > button.clientHeight)
+                bad.push(['button overflow',button.dataset.act])
+              const range = document.createRange()
+              range.selectNodeContents(button)
+              for (const text of range.getClientRects()) {
+                if (text.left < r.left || text.right > r.right || text.top < r.top || text.bottom > r.bottom)
+                  bad.push(['clipped',button.dataset.act])
+              }
+              if (getComputedStyle(button).whiteSpace !== 'nowrap') bad.push('button wraps')
+            }
+          }
+        }
         if (root.querySelectorAll('.progress i').length !== 20 || root.querySelectorAll('.slot').length < 5) bad.push('roster or wave count')
       }
       return bad
     },{inset,canScroll})
-    if (issues.length) { console.log(screen,issues);errors.push([id,screen,issues]) }
+    if (issues.length) { console.log(id,screen,issues);errors.push([id,screen,issues]) }
   }
   await p.goto(server.resolvedUrls.local[0])
   await p.waitForSelector('.home')
@@ -81,7 +180,7 @@ async function exercise(lang, width = 844, height = 390, inset = 0) {
   assert.equal(await p.locator('html').getAttribute('lang'),lang)
   await check('home')
   await shot('01-home')
-  for (const cmd of ['help','tree','modes','codex','settings']) {
+  for (const cmd of full ? ['help','tree','modes','codex','settings'] : []) {
     await act(cmd)
     await check(cmd, true)
     if (cmd === 'settings') await shot('07-settings')
@@ -100,23 +199,81 @@ async function exercise(lang, width = 844, height = 390, inset = 0) {
   await advance(4000)
   await p.waitForSelector('.arrows.show')
   await check('nudge')
-  await p.waitForFunction(() => !document.querySelector('.summon,.flyingCoin'))
+  await measure()
+  if (gestures) await p.waitForFunction(() => !document.querySelector('.summon,.flyingCoin'))
   await shot('02-hud-prep')
   await act('nudge:1:-1')
   await advance(2500)
   await check('fusion')
-  await act('fuse:0')
-  await act('fuse:0')
+  if (gestures) {
+    const before = await snap()
+    await drag('cell:3','cell:4','MOVE_UNIT')
+    assert.equal((await snap()).army[5].col,1)
+    await act('undo')
+    await drag('cell:3','cell:5','FUSE_ALLY')
+    assert.equal((await snap()).army.length,5)
+    assert.equal((await snap()).army[0].traits.pierce,1)
+    await act('undo')
+    await act('cell:3')
+    await act('move:5')
+    assert.equal(await p.locator('.fuseTarget').count(),5)
+    await act('cell:5')
+    assert.equal((await snap()).army[0].traits.pierce,1)
+    await act('undo')
+    await act('cell:3')
+    await act('move:5')
+    await act('cell:4')
+    assert.equal((await snap()).army[5].col,1)
+    await act('undo')
+    await act('cell:3')
+    await act('lock:5')
+    await act('close')
+    await drag('cell:3','cell:5','locked')
+    assert.equal((await snap()).army.length,6)
+    assert(await p.locator('body > output').isVisible())
+    await act('undo')
+    assert.deepEqual((await snap()).army,before.army)
+    await drag('bench:0','cell:5','ABSORB_UNIT')
+    assert.equal((await snap()).bench.length,1)
+    assert.equal((await snap()).army[0].traits.pierce,1)
+    await act('undo')
+    await p.waitForSelector('body > output',{state:'hidden'})
+    console.log(id, 'touch MOVE_UNIT, FUSE_ALLY, locked rejection, ABSORB_UNIT and undo passed')
+  }
+  await act('bench:0')
+  assert.equal(await p.locator('.game.collapsed').count(),0)
+  assert.equal(await p.locator('.fuseTarget .fuseBadge').count(),6)
+  assert.equal(await p.locator('.dropTarget').count(),3)
+  assert.match(await p.innerText('.gain'), /✦/)
+  await check('selected')
+  await shot('02b-hud-fuse')
+  await act('drawer')
+  await check('dock')
+  if (!full) {
+    await act('battle')
+    await check('battle')
+    await p.close()
+    return
+  }
+  await act('drawer')
+  await p.locator('[data-act="cell:5"]')[phone ? 'tap' : 'click']({position:{x:8,y:8}})
+  assert.equal((await snap()).bench.length,1)
+  assert.equal((await snap()).army[0].xp,2)
+  await act('bench:0')
+  await act('cell:5')
   await p.waitForSelector('.champion')
   await check('awakening')
   await shot('05-awakening')
   await act('promote:bastion_golem')
+  await act('drawer')
   await act('battle')
   await p.waitForFunction(() => JSON.parse(window.render_game_to_text()).tick >= 34)
   await check('battle')
   await shot('03-hud-battle')
   await advance(20000)
   assert.equal((await snap()).wave,2)
+  await p.waitForSelector('.game.prepare .rim:visible')
+  await check('restored')
   await act('shop')
   await act('tile:4')
   assert.equal(await p.locator('.strip button').count(),8)
@@ -162,12 +319,16 @@ async function exercise(lang, width = 844, height = 390, inset = 0) {
 }
 try {
   browser = await chromium.launch().catch(() => chromium.launch({channel:'chrome'}))
-  for (const lang of 'en de zh-Hans zh-Hant ja ko fr es pt-BR it'.split(' ')) {
-    await exercise(lang)
-    await exercise(lang,844,390,59)
+  const locales = 'en de zh-Hans zh-Hant ja ko fr es pt-BR it'.split(' ')
+  const sizes = [[844,390],[932,430],[1280,800],[1366,1024]]
+  for (const lang of locales) {
+    for (const [w,h] of sizes) {
+      await Promise.all([exercise(lang,w,h),exercise(lang,w,h,59)])
+    }
   }
-  for (const [w,h,inset] of [[932,430,59],[1280,800,0],[1366,1024,0]]) await exercise('de',w,h,inset)
-  assert.equal(shots.length,8)
+  assert.equal(measurements.length,80)
+  console.table(measurements.filter(m => m.lang === 'en'))
+  assert.equal(shots.length,9)
   assert.deepEqual(errors,[])
   console.log('M6 passed',shots.sort())
 } finally {

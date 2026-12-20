@@ -29,6 +29,7 @@ import {
   modal,
   result,
   promotion,
+  canFuse,
   unitStats,
   imprintNames,
   fusionPreview,
@@ -99,6 +100,7 @@ function render() {
   if (!isResult()) {
     root.querySelector(ui.home ? '.home' : '.arena')!.prepend(arena.canvas)
     draw()
+    if (ui.bench >= 0 || ui.move >= 0) preview(s.army.findIndex((_, i) => canFuse(i)))
   }
   const content = ui.inspect ? inspect(ui.inspect) : modal()
   dialog.className = ui.inspect
@@ -197,6 +199,7 @@ function run(a: Action) {
     ui.lines = (win.lines as { id: number }[]).map((l) => l.id)
     if (!ui.spinning) payout()
   }
+  if (a.type === 'START_RUN' || s.phase === 'combat') ui.collapsed = false
   if (s.phase === 'combat') {
     ui.react = ''
     arena.load(lockedReplay(s))
@@ -406,17 +409,26 @@ function close() {
   }
   if (s.phase === 'shop') run({ type: 'CLOSE_SHOP' })
 }
+function allyAt(i: number) {
+  return s.army.findIndex((u) => u.col === i % 3 && u.row === Math.floor(i / 3))
+}
 function place(i: number) {
   const col = i % 3,
     row = Math.floor(i / 3),
-    target = s.army.findIndex((u) => u.col === col && u.row === row)
+    target = allyAt(i)
   if (ui.bench >= 0)
     return run(
       target >= 0
         ? { type: 'ABSORB_UNIT', index: ui.bench, target }
         : { type: 'PLACE_UNIT', index: ui.bench, col, row },
     )
-  if (ui.move >= 0 && target < 0) return run({ type: 'MOVE_UNIT', index: ui.move, col, row })
+  if (ui.move >= 0 && target !== ui.move) {
+    if (target < 0) return run({ type: 'MOVE_UNIT', index: ui.move, col, row })
+    if (canFuse(target)) return run({ type: 'FUSE_ALLY', index: ui.move, target })
+    clearSelection()
+    render()
+    return reject()
+  }
   clearSelection()
   if (target >= 0) ui.inspect = 'unit:' + target
   render()
@@ -517,8 +529,9 @@ function action(cmd: string) {
       return run({ type: 'TOGGLE_LOCK_UNIT', index: i })
     case 'feed':
       return run({ type: 'FUSE_ALLY', index: i, target: Number(dir) })
-    case 'fuse':
-      return run({ type: 'ABSORB_UNIT', index: 0, target: i })
+    case 'drawer':
+      ui.collapsed = !ui.collapsed
+      break
     case 'lever':
     case 'spin':
       return run({ type: 'SPIN' })
@@ -540,6 +553,7 @@ function action(cmd: string) {
       }
       break
     case 'move':
+      ui.bench = -1
       ui.move = i
       ui.inspect = ''
       break
@@ -592,101 +606,115 @@ function action(cmd: string) {
       return
   }
   render()
-  if (k === 'bench' && ui.bench >= 0) preview(0)
 }
-function preview(index: number) {
-  const el = root.querySelector<HTMLElement>('.gain')
-  if (!el || ui.bench < 0) return
-  const food = s.bench[ui.bench],
-    old = s.army[index]
-  el.hidden = false
-  if (!old) {
-    el.textContent = t('unit.' + food.unitId) + ' · ' + unitStats(food)
-    return
-  }
-  el.textContent = fusionPreview(ui.bench, index)
-}
-root.addEventListener('pointermove', (e) => {
-  if (e.pointerType !== 'mouse' || e.buttons) return
-  const button = (e.target as Element).closest<HTMLElement>('.fuse')
-  if (!button) return
-  const el = root.querySelector<HTMLElement>('.gain:not(.burstStats)')!
-  if (!el.hidden) return
-  el.textContent = fusionPreview(0, Number(button.dataset.act!.split(':')[1]))
-  el.hidden = false
-})
-root.addEventListener('pointerout', (e) => {
-  if (!(e.target as Element).closest('.fuse')) return
+
+function preview(target: number) {
   const el = root.querySelector<HTMLElement>('.gain:not(.burstStats)')
-  if (el) el.hidden = true
-})
+  if (!el || el.dataset.target === String(target)) return
+  el.dataset.target = String(target)
+  const ally = ui.move >= 0
+  const index = ally ? ui.move : ui.bench
+  const food = ally ? s.army[index] : s.bench[index]
+  if (!food) return
+  el.textContent = canFuse(target)
+    ? fusionPreview(index, target, ally)
+    : t('unit.' + food.unitId) + ' · ' + unitStats(food)
+  el.hidden = false
+}
+
 const ghost = document.createElement('div')
 ghost.id = 'drag'
 ghost.hidden = true
 document.body.append(ghost)
-let gesture: { x: number; y: number; col?: number; bench?: number; pointer: number } | undefined,
-  ignore = 0
+type Gesture = {
+  x: number
+  y: number
+  pointer: number
+  kind: 'column' | 'bench' | 'ally'
+  index: number
+  dragging: boolean
+}
+let gesture: Gesture | undefined
+let ignore = 0
+const actIndex = (el: HTMLElement) => Number(el.dataset.act!.split(':')[1])
+
 document.addEventListener('pointerdown', (e) => {
-  if ((e.target as Element).closest('button:disabled')) sound('reject')
-  if (dialog.open || ui.home || s.phase !== 'prepare' || ui.spinning || !e.isPrimary) return
-  const el = e.target as Element,
-    col = el.closest<HTMLElement>('[data-col]'),
-    bench = el.closest<HTMLElement>('[data-act^="bench:"]')
-  if (col || bench)
-    gesture = {
-      x: e.clientX,
-      y: e.clientY,
-      pointer: e.pointerId,
-      col: col ? Number(col.dataset.col) : undefined,
-      bench: bench ? Number(bench.dataset.act!.split(':')[1]) : undefined,
-    }
+  if (!e.isPrimary || e.button !== 0) return
+  ignore = 0
+  const el = e.target as Element
+  if (el.closest('button:disabled')) sound('reject')
+  if (dialog.open || ui.home || s.phase !== 'prepare' || ui.spinning) return
+  const col = el.closest<HTMLElement>('[data-col]')
+  const bench = el.closest<HTMLElement>('[data-act^="bench:"]')
+  const cell = el.closest<HTMLElement>('.cell[data-act^="cell:"]')
+  const index = col ? Number(col.dataset.col) : bench ? actIndex(bench) : cell ? allyAt(actIndex(cell)) : -1
+  if (index < 0 || (cell && index >= ui.revealed)) return
+  gesture = {
+    x: e.clientX, y: e.clientY, pointer: e.pointerId,
+    kind: col ? 'column' : bench ? 'bench' : 'ally', index, dragging: false,
+  }
 })
 function cellAt(e: PointerEvent) {
   return document
     .elementFromPoint(e.clientX, e.clientY)
     ?.closest<HTMLElement>('.cell[data-act^="cell:"]')
 }
+function hover(cell?: HTMLElement | null) {
+  const previous = root.querySelector('.cell.hover')
+  if (previous !== cell) previous?.classList.remove('hover')
+  const target = cell ? allyAt(actIndex(cell)) : -1
+  if (target < 0 || canFuse(target)) cell?.classList.add('hover')
+  preview(target)
+}
 document.addEventListener('pointermove', (e) => {
-  if (
-    gesture?.bench !== undefined &&
-    Math.hypot(e.clientX - gesture.x, e.clientY - gesture.y) > 9
-  ) {
-    ui.bench = gesture.bench
-    if (ghost.hidden) {
-      ghost.innerHTML = sprite(s.bench[ui.bench].promotionId ?? s.bench[ui.bench].unitId)
-      ghost.hidden = false
-    }
-    ghost.style.transform = 'translate(' + (e.clientX - 30) + 'px,' + (e.clientY - 70) + 'px)'
-    root.querySelectorAll('.slot').forEach((el, i) => el.classList.toggle('picked', i === ui.bench))
+  const g = gesture
+  if (!g) {
+    if (e.pointerType === 'mouse' && !e.buttons && !dialog.open && (ui.bench >= 0 || ui.move >= 0))
+      hover(cellAt(e))
+    return
   }
-  if (ui.bench >= 0) {
-    const cell = cellAt(e),
-      i = Number(cell?.dataset.act?.split(':')[1])
-    root.querySelectorAll('.cell').forEach((el) => el.classList.toggle('hover', cell === el))
-    if (cell) preview(s.army.findIndex((u) => u.col === i % 3 && u.row === Math.floor(i / 3)))
+  if (g.pointer !== e.pointerId || g.kind === 'column' || dialog.open) return
+  if (!g.dragging) {
+    if (Math.hypot(e.clientX - g.x, e.clientY - g.y) <= 9) return
+    // Capture on the persistent root before replacing the original touch target.
+    root.setPointerCapture(e.pointerId)
+    g.dragging = true
+    ui.bench = g.kind === 'bench' ? g.index : -1
+    ui.move = g.kind === 'ally' ? g.index : -1
+    const unit = g.kind === 'bench' ? s.bench[g.index] : s.army[g.index]
+    ghost.innerHTML = sprite(unit.promotionId ?? unit.unitId)
+    ghost.hidden = false
+    render()
   }
+  ghost.style.transform = `translate(${e.clientX - 30}px,${e.clientY - 70}px)`
+  hover(cellAt(e))
 })
-document.addEventListener('pointercancel', () => {
-  if (!ghost.hidden) {
+function cancelGesture() {
+  if (gesture?.dragging) {
     clearSelection()
     ghost.hidden = true
     render()
   }
   gesture = undefined
+}
+document.addEventListener('pointercancel', (e) => {
+  if (gesture?.pointer === e.pointerId) cancelGesture()
 })
+window.addEventListener('blur', cancelGesture)
 document.addEventListener('pointerup', (e) => {
-  ghost.hidden = true
   const g = gesture
+  if (!g || g.pointer !== e.pointerId) return
+  if (dialog.open) return cancelGesture()
   gesture = undefined
-  if (!g || g.pointer !== e.pointerId || dialog.open) return
   const dy = e.clientY - g.y
-  if (g.col !== undefined && Math.abs(dy) > 27) {
+  if (g.kind === 'column' && Math.abs(dy) > 27) {
     ignore = performance.now() + 240
-    action(dy > 0 && !ui.nudge ? 'spin' : 'nudge:' + g.col + ':' + (dy > 0 ? 1 : -1))
-  } else if (g.bench !== undefined && Math.hypot(e.clientX - g.x, dy) > 9) {
+    action(dy > 0 && !ui.nudge ? 'spin' : 'nudge:' + g.index + ':' + (dy > 0 ? 1 : -1))
+  } else if (g.dragging) {
+    ghost.hidden = true
     ignore = performance.now() + 180
     const cell = cellAt(e)
-    if (cell) action(cell.dataset.act!)
+    if (cell && !cell.classList.contains('picked')) place(actIndex(cell))
     else {
       clearSelection()
       render()

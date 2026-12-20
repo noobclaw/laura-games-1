@@ -1,0 +1,29 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "ReelLegion",
+  "version": "1.0.0",
+  "identifier": "com.laura.reellegion",
+  "build": {
+    "frontendDist": "../../dist"
+  },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [{
+      "title": "ReelLegion: Spin & Summon",
+      "width": 1280,
+      "height": 800,
+      "minWidth": 720,
+      "minHeight": 540,
+      "resizable": true
+    }],
+    "security": {
+      "csp": "default-src 'self'; connect-src ipc: http://ipc.localhost; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["app", "dmg", "nsis", "msi", "appimage", "deb"],
+    "icon": ["icons/32x32.png","icons/128x128.png","icons/128x128@2x.png","icons/icon.icns","icons/icon.ico"],
+    "windows": {"webviewInstallMode": {"type": "offlineInstaller"}}
+  }
+}

@@ -1,0 +1,26 @@
+{
+  "name": "reellegion",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "test": "vitest run",
+    "check": "tsc && tsc -p tsconfig.core.json",
+    "sim": "tsx scripts/run-bot-sim.ts",
+    "build": "npm run check && vite build && vite build --mode core",
+    "dev": "vite",
+    "verify:m2": "node scripts/verify-m2.mjs",
+    "check:i18n": "node scripts/check-i18n.mjs",
+    "check:channels": "node scripts/check-channel-purity.mjs",
+    "verify:m3": "node scripts/verify-m3.mjs"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.0",
+    "playwright-core": "^1.56.1",
+    "prettier": "^3.5.3",
+    "tsx": "^4.20.6",
+    "typescript": "~5.7.3",
+    "vite": "^6.4.1",
+    "vitest": "^3.2.6"
+  }
+}

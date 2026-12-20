@@ -1,0 +1,21 @@
+export const cores = {
+  wild_gear: { wild: 0.22 },
+  crossfire: { crossfire: 1, diagonal: 1 },
+  jog: { nudge: 1 },
+  golden_lever: { golden_lever: 0.25 },
+  column_sync: { sync: 0.35 },
+  resonant_anvil: { resonant_anvil: 2, xp: 1 },
+  lucky_interest: { lucky: 0.4 },
+  flywheel: { discount: 1 },
+  mint: { coin: 3 },
+  dyno: { jackpot: 6 },
+  bobbin: { maxNudge: 2 },
+  alloy: { forgeDiscount: 4 },
+  hot_cast: { hot_cast: 3 },
+  axis: { vertical: 1 },
+  horizon: { horizontal: 0.5 },
+  harmonic: { resonance: 0.3 },
+  consolation: { consolation: 1 },
+  clutch: { secondFree: 1 },
+}
+export const corePrice = 10

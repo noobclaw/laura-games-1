@@ -1,0 +1,31 @@
+{
+  "browser": "141.0.7390.37",
+  "results": [
+    {
+      "width": 390,
+      "height": 844,
+      "deviceScaleFactor": 2,
+      "home": 6,
+      "hud": 5,
+      "fps": 60,
+      "result": "victory + endless"
+    },
+    {
+      "width": 1280,
+      "height": 800,
+      "deviceScaleFactor": 1,
+      "home": 6,
+      "hud": 5,
+      "fps": 60,
+      "result": "defeat + restart"
+    },
+    {
+      "width": 2064,
+      "height": 2752,
+      "home": 6,
+      "hud": 5,
+      "locale": "zh-Hans"
+    }
+  ],
+  "errors": []
+}

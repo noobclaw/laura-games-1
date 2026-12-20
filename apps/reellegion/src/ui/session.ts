@@ -1,0 +1,140 @@
+import {
+  createState,
+  applyAction,
+  deserializeAndHealSave,
+  serializeSave,
+  type Action,
+  type BattleReplay,
+} from '../core'
+import { platformBridge } from '../platform/bridge'
+import { shouldReview } from '../platform/review'
+export const key = 'reellegion.v1'
+export const milestones = { installedAt: Date.now(), lastReviewPrompt: 0, bestWave: 1 }
+const started = performance.now()
+const fresh = () => ({ peak: 0, fused: 0, shards: 0, mvp: 0 })
+export let summary = fresh(),
+  state = createState(),
+  storageError = false
+let history: ReturnType<typeof fresh>[] = [],
+  locked = false
+export function restore() {
+  try {
+    const raw = localStorage.getItem(key) || platformBridge.loadMirroredSave()
+    if (raw) {
+      const record = JSON.parse(raw)
+      state = deserializeAndHealSave(raw)
+      for (const k of Object.keys(milestones) as (keyof typeof milestones)[]) {
+        const n = record.meta?.[k]
+        if (Number.isSafeInteger(n) && n > 0) milestones[k] = n
+      }
+      milestones.bestWave = Math.max(milestones.bestWave, state.wave)
+      if (record.report) {
+        for (const k of Object.keys(summary) as (keyof typeof summary)[])
+          if (Number.isSafeInteger(record.report[k])) summary[k] = record.report[k]
+      }
+      if (Array.isArray(record.history))
+        history = record.history.filter(
+          (x: typeof summary) =>
+            x &&
+            Object.keys(fresh()).every((k) => Number.isSafeInteger(x[k as keyof typeof summary])),
+        )
+    } else persist(state, summary, history)
+  } catch (e) {
+    storageError = true
+    locked = e instanceof RangeError
+  }
+}
+function persist(next: typeof state, report: typeof summary, stack: typeof history) {
+  if (locked) throw Error()
+  const save = JSON.parse(serializeSave(next))
+  Object.assign(save.meta, milestones)
+  const raw = JSON.stringify({ ...save, report, history: stack })
+  localStorage.setItem(key, raw)
+  storageError = false
+  try {
+    platformBridge.mirrorSave(raw)
+  } catch {}
+}
+export function dispatch(action: Action) {
+  const previous = state
+  // Home actions may be taken while a tutorial, promotion or combat lock is saved.
+  // Keep the active run frozen and only apply permanent purchases to the profile.
+  const metaOnly = action.type === 'CLAIM_DAILY_CHECKIN' || action.type === 'BUY_META_NODE'
+  const base = metaOnly || action.type === 'START_RUN' ? createState(state.seed, state.meta) : state
+  const result = applyAction(base, action)
+  if (result.nextState === base) return null
+  const events = result.events
+  const nextState = metaOnly
+    ? { ...state, meta: result.nextState.meta, undo: [] }
+    : result.nextState
+  if (nextState.practice || previous.practice) {
+    state = nextState
+    return events
+  }
+  let report = { ...summary },
+    stack = history.slice()
+  if (action.type === 'START_RUN') report = fresh()
+  if (action.type === 'UNDO') report = stack.pop() ?? report
+  else if (nextState.undo.length > previous.undo.length) stack.push(summary)
+  if (!nextState.undo.length) stack = []
+  if (action.type === 'ABSORB_UNIT') report.fused++
+  for (const event of events) {
+    if (event.type === 'payout')
+      report.peak = Math.max(report.peak, (event.lines as unknown[]).length)
+    if (event.type === 'shards') report.shards = Number(event.shards)
+    if (event.type === 'battle') {
+      const replay = event.replay as BattleReplay
+      const damage = replay.damage.slice(0, state.army.length)
+      replay.initial[0].units.forEach((u, i) => {
+        if (u.echoOf !== undefined) damage[u.echoOf] += replay.damage[i]
+      })
+      report.mvp = damage.indexOf(Math.max(...damage))
+    }
+  }
+  milestones.bestWave = Math.max(milestones.bestWave, nextState.wave)
+  const now = Date.now()
+  const prompt = shouldReview(milestones, previous, nextState, now, performance.now() - started)
+  try {
+    persist(nextState, report, stack)
+    if (prompt && platformBridge.requestSystemReview()) {
+      milestones.lastReviewPrompt = now
+      persist(nextState, report, stack)
+    }
+  } catch {
+    storageError = true
+    if (action.type === 'CLAIM_DAILY_CHECKIN' || action.type === 'BUY_META_NODE') return null
+  }
+  state = nextState
+  summary = report
+  history = stack
+  return events
+}
+export function startPractice() {
+  const temp = applyAction(createState(), { type: 'RESTART_TUTORIAL_PRACTICE' }).nextState
+  state = { ...temp, practice: state }
+}
+
+export async function doubleShards() {
+  const current = state
+  if (!summary.shards || !['defeat', 'cleared'].includes(state.phase)) return false
+  return platformBridge.ads?.show(
+    state.meta.runs + '-' + Number(state.endless),
+    state.meta.receipts,
+    (id) => {
+      if (current !== state || state.meta.receipts[id]) return false
+      const next = {
+        ...state,
+        meta: {
+          ...state.meta,
+          shards: state.meta.shards + summary.shards,
+          receipts: { ...state.meta.receipts, [id]: true as const },
+        },
+      }
+      const report = { ...summary, shards: summary.shards * 2 }
+      persist(next, report, history)
+      state = next
+      summary = report
+      return true
+    },
+  )
+}

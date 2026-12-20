@@ -1,0 +1,13 @@
+node_modules/
+dist/
+dist-buyout/
+dist-taptap/
+build/
+ios/WebBundle/
+ios/*.xcodeproj/
+desktop/src-tauri/target/
+desktop/src-tauri/gen/
+qa/m2-shots/
+qa/m3-shots/
+qa/m35-shots/
+__pycache__/

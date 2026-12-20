@@ -1,0 +1,65 @@
+name: ReelLegion CI
+on:
+  push:
+    branches: [game/reellegion]
+    paths: ['apps/reellegion/**', '.github/workflows/reellegion-ci.yml']
+  pull_request:
+    branches: [game/reellegion]
+    paths: ['apps/reellegion/**', '.github/workflows/reellegion-ci.yml']
+  workflow_dispatch:
+env:
+  VITE_APPLE_APP_ID: ${{ vars.REELLEGION_APPLE_APP_ID }}
+permissions:
+  contents: read
+defaults:
+  run:
+    working-directory: apps/reellegion
+jobs:
+  web-and-core-qa:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: apps/reellegion/package-lock.json
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python3 -m pip install Pillow PyYAML
+      - run: npm ci
+      - run: npx playwright-core install --with-deps chromium
+      - run: npm run check
+      - run: npm test
+      - run: npm run check:i18n
+      - run: npm run check:channels
+      - run: python3 apps/reellegion/tests/test_ios_tools.py
+        working-directory: .
+  ios-simulator-gate:
+    runs-on: macos-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: apps/reellegion/package-lock.json
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python3 -m pip install Pillow PyYAML
+      - run: npm ci
+      - name: Boot real iPhone simulator and verify PID and launch image
+        run: bash tools/simulator_gate.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: sim-launch
+          path: apps/reellegion/build/sim-launch.png
+          if-no-files-found: warn

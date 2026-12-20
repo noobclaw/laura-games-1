@@ -1,0 +1,719 @@
+import './ui/style.css'
+import {
+  applyAction,
+  cores,
+  lockedReplay,
+  paylines,
+  windowAt,
+  type Action,
+  type Base,
+  type Promotion,
+} from './core'
+import { sprite, texture, preloadSprites } from './engine/sprites'
+import { Arena } from './engine/battleCanvas'
+import { mix, prefs, sound } from './engine/audio'
+import { t, lang, language } from './i18n'
+import {
+  state as s,
+  dispatch,
+  storageError,
+  startPractice,
+  restore,
+  doubleShards,
+} from './ui/session'
+import {
+  ui,
+  game,
+  home,
+  inspect,
+  modal,
+  result,
+  promotion,
+  unitStats,
+  deployedStats,
+} from './ui/views'
+import { initPlatform, platformBridge } from './platform/bridge'
+import { poster } from './ui/poster'
+const arena = new Arena(),
+  root = document.querySelector('main')!,
+  dialog = document.querySelector('dialog')!,
+  toast = document.querySelector('output')!
+// iOS 15.0–15.3 WebKit predates native dialog support.
+if (typeof dialog.showModal !== 'function') {
+  Object.defineProperty(dialog, 'open', { get: () => dialog.hasAttribute('open') })
+  dialog.showModal = () => {
+    dialog.setAttribute('open', '')
+    root.style.pointerEvents = 'none'
+  }
+  dialog.close = () => {
+    dialog.removeAttribute('open')
+    root.style.pointerEvents = ''
+  }
+  document.documentElement.classList.add('legacy-dialog')
+}
+let tipTimer = 0,
+  spinTime = 0,
+  payoutTime = 0,
+  reactTime = 0,
+  stops = 0
+const isResult = () => !ui.home && ['cleared', 'defeat'].includes(s.phase)
+function flash(text: string) {
+  const out = dialog.open ? dialog.querySelector('output')! : toast
+  out.textContent = text
+  out.hidden = false
+  clearTimeout(tipTimer)
+  tipTimer = window.setTimeout(() => {
+    out.hidden = true
+    toast.hidden = true
+  }, 1750)
+}
+function clearSelection() {
+  ui.bench = ui.move = -1
+  ui.nudge = false
+  ui.inspect = ''
+}
+function react(mood: string) {
+  ui.react = mood
+  reactTime = 1900
+}
+function draw() {
+  if (!isResult()) arena.draw(s, ui.home, ui.bench >= 0 || ui.move >= 0)
+}
+function render() {
+  const scroll = dialog.scrollTop
+  document.documentElement.classList.toggle('low', prefs.reducedMotion)
+  document.documentElement.classList.toggle('dim', prefs.reducedFlash)
+  document.documentElement.lang = lang
+  document.title = t('title') + ' · ' + t('sub')
+  root.innerHTML = ui.home ? home() : isResult() ? result() : game()
+  if (!isResult()) {
+    root.querySelector(ui.home ? '.home' : '.arena')!.prepend(arena.canvas)
+    draw()
+  }
+  const content = ui.inspect ? inspect(ui.inspect) : modal()
+  dialog.className = ui.inspect
+    ? 'inspect'
+    : !ui.home && s.phase === 'shop' && !ui.panel
+      ? 'shop'
+      : ''
+  if (content) {
+    dialog.innerHTML = content + '<output hidden></output>'
+    if (!dialog.open) dialog.showModal()
+    dialog.scrollTop = scroll
+  } else if (dialog.open) dialog.close()
+  const canvas = document.querySelector<HTMLCanvasElement>('main #poster, dialog[open] #poster')
+  if (canvas) {
+    const share = document.querySelector<HTMLButtonElement>(
+      'main [data-act="share"],dialog[open] [data-act="share"]',
+    )!
+    share.disabled = true
+    void poster(canvas, ui.hideSeed).then(() => {
+      share.disabled = false
+    })
+  }
+  if (storageError) flash(t('save'))
+}
+function reject() {
+  sound('reject')
+  flash(t(storageError ? 'save' : 'invalid'))
+}
+function run(a: Action) {
+  const events = dispatch(a)
+  if (!events) {
+    reject()
+    return
+  }
+  clearSelection()
+  ui.lines = []
+  ui.panel = ''
+  if (a.type === 'SPIN') {
+    const rolls = events.filter((e) => e.type === 'payout')
+    if (rolls.length > 1) {
+      ui.firstRoll = rolls[0].cells as ReturnType<typeof windowAt>
+      ui.bonusLines = (rolls[1].lines as { id: number }[]).map((l) => l.id)
+    }
+    const icons = (ui.firstRoll ?? windowAt(s)).map((v) => v.tile.replace(/^gold_/, ''))
+    ui.anticipate = paylines
+      .filter((_, i) => i < 3 || i > 5)
+      .some((line) => {
+        const [a, b] = line
+          .slice()
+          .sort((a, b) => (a % 3) - (b % 3))
+          .map((i) => icons[i])
+        return a === b || a === 'wild_gear' || b === 'wild_gear'
+      })
+    ui.spinning = true
+    spinTime = 0
+    stops = 0
+  }
+  const win = events.find((e) => e.type === 'payout')
+  if (win) {
+    ui.lines = (win.lines as { id: number }[]).map((l) => l.id)
+    if (!ui.spinning) payout()
+  }
+  if (s.phase === 'combat') {
+    ui.react = ''
+    arena.load(lockedReplay(s))
+  } else if (a.type === 'RESOLVE_BATTLE') {
+    const won = arena.replay?.winner === 'left'
+    arena.load()
+    react(won ? 'bravo' : 'ow')
+    sound(won ? 'win' : 'lose')
+    if (s.practice) ui.panel = 'practiceWin'
+  }
+  if (a.type === 'CHOOSE_PROMOTION' || a.type === 'CHOOSE_DECREE') {
+    react('bravo')
+    sound('win')
+  }
+  if (a.type === 'FORGE_REEL_TILE' || a.type === 'CHOOSE_PROMOTION' || a.type === 'ABSORB_UNIT')
+    sound('forge')
+  if (a.type === 'BUY_RELIC' || a.type === 'BUY_CORE' || a.type === 'CLAIM_DAILY_CHECKIN')
+    sound('coin')
+  if (['BUY_META_NODE', 'CLAIM_DAILY_CHECKIN'].includes(a.type)) ui.panel = 'tree'
+  render()
+}
+function payout() {
+  if (!ui.lines.length) return
+  payoutTime = 1550
+  react(ui.lines.length >= 3 ? 'hot' : 'bravo')
+  sound(ui.lines.length >= 3 ? 'jackpot' : ui.lines.length >= 2 ? 'win' : 'coin')
+  if (!prefs.reducedMotion && !prefs.reducedFlash) requestAnimationFrame(flyCoins)
+}
+function flyCoins() {
+  if (
+    !ui.lines.length ||
+    ui.home ||
+    (ui.spinning && !ui.bonusPause) ||
+    prefs.reducedMotion ||
+    prefs.reducedFlash
+  )
+    return
+  const target = root.querySelector('.wallet')?.getBoundingClientRect()
+  const tiles = root.querySelectorAll('.column .tile')
+  if (!target || tiles.length !== 9) return
+  const cells = [...new Set(ui.lines.flatMap((id) => paylines[id]))]
+  const x = target.left + target.width / 2,
+    y = target.top + target.height / 2
+  root.querySelectorAll('.flyingCoin').forEach((el) => el.remove())
+  for (let i = 0; i < (ui.lines.length >= 3 ? 18 : cells.length); i++) {
+    const cell = cells[i % cells.length]
+    const from = tiles[(cell % 3) * 3 + Math.floor(cell / 3)].getBoundingClientRect()
+    const img = texture('coin').cloneNode() as HTMLImageElement
+    img.className = 'flyingCoin'
+    root.append(img)
+    const startX = from.left + from.width / 2,
+      startY = from.top + from.height / 2
+    const frames = Array.from({ length: 25 }, (_, j) => {
+      const p = j / 24,
+        arch = 4 * p * (1 - p)
+      const left = startX + (x - startX) * p + arch * ((i % 5) - 2) * 18
+      const top = startY + (y - startY) * p - arch * 85
+      return {
+        transform: `translate(${left}px,${top}px) rotateY(${p * 720}deg) scale(${1 - 0.47 * p})`,
+        opacity: Math.min(1, 8 * (1 - p)),
+      }
+    })
+    const flight = img.animate(frames, {
+      duration: 680,
+      delay: i * 24,
+      easing: 'ease-in-out',
+      fill: 'both',
+    })
+    flight.onfinish = () => img.remove()
+  }
+}
+function launch(daily = false, confirmed = false) {
+  if (!confirmed && s.meta.runs && !['cleared', 'defeat'].includes(s.phase)) {
+    ui.panel = 'replace'
+    ui.pendingDaily = daily
+    render()
+    return
+  }
+  ui.home = false
+  ui.tile = ui.col = 0
+  ui.react = ''
+  run({
+    type: 'START_RUN',
+    seed: crypto.getRandomValues(new Uint32Array(1))[0],
+    blueprint: ui.bp,
+    ascension: ui.asc,
+    daily: daily ? new Date().toISOString().slice(0, 10) : undefined,
+  })
+}
+function close() {
+  if (ui.inspect) {
+    ui.inspect = ''
+    render()
+    return
+  }
+  if (ui.panel === 'practiceWin') {
+    action('home')
+    return
+  }
+  if (ui.panel) {
+    ui.panel = ''
+    render()
+    return
+  }
+  if (s.phase === 'shop') run({ type: 'CLOSE_SHOP' })
+}
+function place(i: number) {
+  const col = i % 3,
+    row = Math.floor(i / 3),
+    target = s.army.findIndex((u) => u.col === col && u.row === row)
+  if (ui.bench >= 0)
+    return run(
+      target >= 0
+        ? { type: 'ABSORB_UNIT', index: ui.bench, target }
+        : { type: 'PLACE_UNIT', index: ui.bench, col, row },
+    )
+  if (ui.move >= 0 && target < 0) return run({ type: 'MOVE_UNIT', index: ui.move, col, row })
+  clearSelection()
+  if (target >= 0) ui.inspect = 'unit:' + target
+  render()
+}
+function action(cmd: string) {
+  const [k, id, dir] = cmd.split(':'),
+    i = +id
+  if (ui.spinning) return
+  switch (k) {
+    case 'close':
+    case 'resume':
+      return close()
+    case 'play':
+      return launch()
+    case 'daily':
+      return launch(true)
+    case 'again':
+      return launch()
+    case 'confirm':
+      return launch(ui.pendingDaily, true)
+    case 'continue':
+      ui.home = false
+      ui.panel = ''
+      if (s.phase === 'combat') {
+        ui.react = ''
+        arena.load(lockedReplay(s))
+      }
+      break
+    case 'home':
+      if (s.practice) dispatch({ type: 'EXIT_PRACTICE' })
+      ui.home = true
+      ui.panel = ''
+      ui.react = ''
+      clearSelection()
+      arena.load()
+      break
+    case 'practice': {
+      // A locked main battle cannot accept any command but resolve, so practice
+      // always starts in a detached state and points back to the untouched save.
+      ui.home = false
+      ui.panel = ''
+      clearSelection()
+      startPractice()
+      break
+    }
+    case 'pause':
+    case 'tree':
+    case 'card':
+    case 'codex':
+    case 'help':
+    case 'settings':
+    case 'modes':
+    case 'gear':
+      ui.panel = k
+      break
+    case 'bp':
+      ui.bp = i
+      break
+    case 'privacy':
+      return platformBridge.openExternalUrl('https://256btc.com/privacy/?lang=' + lang)
+    case 'feedback':
+      return platformBridge.openExternalUrl('https://256btc.com/support/')
+    case 'rate':
+      return platformBridge.rate()
+    case 'bonus':
+      if (import.meta.env.VITE_CHANNEL === 'taptap_h5')
+        void doubleShards().then((ok) => {
+          render()
+          if (!ok) reject()
+        })
+      return
+    case 'claim':
+      return run({ type: 'CLAIM_DAILY_CHECKIN', timestamp: Date.now() })
+    case 'node':
+      return run({ type: 'BUY_META_NODE', id })
+    case 'tab':
+      ui.tab = i
+      break
+    case 'syn':
+    case 'enemy':
+      ui.inspect = cmd
+      break
+    case 'inspect':
+      ui.inspect = id
+      break
+    case 'speed':
+      ui.speed = (ui.speed % 3) + 1
+      break
+    case 'toggle':
+      ui.nudge = !ui.nudge
+      break
+    case 'spin':
+      return run({ type: 'SPIN' })
+    case 'battle':
+      return run({ type: 'START_BATTLE' })
+    case 'nudge':
+      return run({ type: 'NUDGE', col: i, direction: +dir === 1 ? 1 : -1 })
+    case 'bench':
+      if (s.phase === 'combat') {
+        ui.inspect = 'recruit:' + i
+        break
+      }
+      if (ui.bench === i) {
+        ui.inspect = 'recruit:' + i
+        ui.bench = -1
+      } else {
+        ui.bench = i
+        ui.move = -1
+      }
+      break
+    case 'move':
+      ui.move = i
+      ui.inspect = ''
+      break
+    case 'cell':
+      return place(i)
+    case 'undo':
+      return run({ type: 'UNDO' })
+    case 'shop':
+      ui.col = ui.tile = 0
+      return run({ type: 'OPEN_SHOP' })
+    case 'next':
+      return run({ type: 'CLOSE_SHOP' })
+    case 'col':
+      ui.col = i
+      ui.tile = 0
+      break
+    case 'tile':
+      ui.tile = i
+      break
+    case 'forge':
+      return run({
+        type: 'FORGE_REEL_TILE',
+        pricing: 'sunforge',
+        col: ui.col,
+        index: ui.tile,
+        symbol: ui.target,
+      })
+    case 'buy':
+      return run({ type: s.offers.includes(id) && id in cores ? 'BUY_CORE' : 'BUY_RELIC', id })
+    case 'more': {
+      const cards = dialog.querySelector('.cards')!
+      cards.scrollLeft = cards.scrollLeft > 0 ? 0 : cards.scrollWidth
+      return
+    }
+    case 'reroll':
+      return run({ type: 'REROLL_SHOP', pricing: 'sunforge' })
+    case 'promote':
+      return run({ type: 'CHOOSE_PROMOTION', index: promotion(), promotionId: id as Promotion })
+    case 'decree':
+      return run({ type: 'CHOOSE_DECREE', id })
+    case 'endless':
+      return run({ type: 'ENTER_ENDLESS' })
+    case 'share':
+      void platformBridge
+        .shareCard(
+          document
+            .querySelector<HTMLCanvasElement>('main #poster, dialog[open] #poster')!
+            .toDataURL('image/png'),
+        )
+        .catch(reject)
+      return
+  }
+  render()
+  if (k === 'bench' && ui.bench >= 0) preview(0)
+}
+function preview(index: number) {
+  const el = root.querySelector<HTMLElement>('.gain')
+  if (!el || ui.bench < 0) return
+  const food = s.bench[ui.bench],
+    old = s.army[index]
+  el.hidden = false
+  if (!old) {
+    el.textContent = t('unit.' + food.unitId) + ' · ' + unitStats(food)
+    return
+  }
+  const after = applyAction(s, { type: 'ABSORB_UNIT', index: ui.bench, target: index }).nextState
+  const next = after.army[index]
+  const a = deployedStats(old, s),
+    b = deployedStats(next, after)
+  el.textContent =
+    t('unit.' + food.unitId) +
+    ' → ' +
+    t('hp') +
+    ' +' +
+    Math.round(b.hp - a.hp) +
+    ' · ' +
+    t('atk') +
+    ' +' +
+    Math.round(b.atk - a.atk) +
+    ' · ' +
+    t('xp') +
+    ' +' +
+    (next.xp - old.xp) +
+    ' ↑ ' +
+    t('level', { n: next.level })
+}
+const ghost = document.createElement('div')
+ghost.id = 'drag'
+ghost.hidden = true
+document.body.append(ghost)
+let gesture: { x: number; y: number; col?: number; bench?: number; pointer: number } | undefined,
+  ignore = 0
+document.addEventListener('pointerdown', (e) => {
+  if ((e.target as Element).closest('button:disabled')) sound('reject')
+  if (dialog.open || ui.home || s.phase !== 'prepare' || ui.spinning || !e.isPrimary) return
+  const el = e.target as Element,
+    col = el.closest<HTMLElement>('[data-col]'),
+    bench = el.closest<HTMLElement>('[data-act^="bench:"]')
+  if (col || bench)
+    gesture = {
+      x: e.clientX,
+      y: e.clientY,
+      pointer: e.pointerId,
+      col: col ? Number(col.dataset.col) : undefined,
+      bench: bench ? Number(bench.dataset.act!.split(':')[1]) : undefined,
+    }
+})
+function cellAt(e: PointerEvent) {
+  return document
+    .elementFromPoint(e.clientX, e.clientY)
+    ?.closest<HTMLElement>('.cell[data-act^="cell:"]')
+}
+document.addEventListener('pointermove', (e) => {
+  if (
+    gesture?.bench !== undefined &&
+    Math.hypot(e.clientX - gesture.x, e.clientY - gesture.y) > 9
+  ) {
+    ui.bench = gesture.bench
+    if (ghost.hidden) {
+      ghost.innerHTML = sprite(s.bench[ui.bench].unitId)
+      ghost.hidden = false
+    }
+    ghost.style.transform = 'translate(' + (e.clientX - 30) + 'px,' + (e.clientY - 70) + 'px)'
+    root.querySelectorAll('.slot').forEach((el, i) => el.classList.toggle('picked', i === ui.bench))
+  }
+  if (ui.bench >= 0) {
+    const cell = cellAt(e),
+      i = Number(cell?.dataset.act?.split(':')[1])
+    root.querySelectorAll('.cell').forEach((el) => el.classList.toggle('hover', cell === el))
+    if (cell) preview(s.army.findIndex((u) => u.col === i % 3 && u.row === Math.floor(i / 3)))
+  }
+})
+document.addEventListener('pointercancel', () => {
+  if (!ghost.hidden) {
+    clearSelection()
+    ghost.hidden = true
+    render()
+  }
+  gesture = undefined
+})
+document.addEventListener('pointerup', (e) => {
+  ghost.hidden = true
+  const g = gesture
+  gesture = undefined
+  if (!g || g.pointer !== e.pointerId || dialog.open) return
+  const dy = e.clientY - g.y
+  if (g.col !== undefined && Math.abs(dy) > 27) {
+    ignore = performance.now() + 240
+    action(
+      dy > 0 && !ui.nudge && s.tutorial !== 'nudge'
+        ? 'spin'
+        : 'nudge:' + g.col + ':' + (dy > 0 ? 1 : -1),
+    )
+  } else if (g.bench !== undefined && Math.hypot(e.clientX - g.x, dy) > 9) {
+    ignore = performance.now() + 180
+    const cell = cellAt(e)
+    if (cell) action(cell.dataset.act!)
+    else {
+      clearSelection()
+      render()
+    }
+  }
+})
+document.addEventListener('click', (e) => {
+  const el = (e.target as Element).closest<HTMLButtonElement>('button')
+  if (!el || el.disabled || performance.now() < ignore) return
+  sound('tap')
+  platformBridge.haptic()
+  action(el.dataset.act!)
+})
+dialog.addEventListener('cancel', (e) => {
+  e.preventDefault()
+  close()
+})
+dialog.addEventListener('input', (e) => {
+  const el = e.target as HTMLInputElement,
+    k = el.dataset.pref
+  if (k) {
+    Object.assign(prefs, { [k]: el.type === 'checkbox' ? el.checked : Number(el.value) })
+    mix()
+    try {
+      localStorage.setItem('rl.preferences', JSON.stringify(prefs))
+    } catch {
+      flash(t('save'))
+    }
+    if (el.type === 'checkbox') {
+      sound('tap')
+      render()
+    }
+  }
+})
+dialog.addEventListener('change', (e) => {
+  const el = e.target as HTMLSelectElement
+  if (el.id === 'language') {
+    language(el.value)
+    toast.hidden = true
+    render()
+  }
+  if (el.id === 'asc') ui.asc = +el.value
+  if (el.id === 'target') {
+    ui.target = el.value as Base | 'wild_gear'
+    render()
+  }
+})
+document.addEventListener('keydown', (e) => {
+  if (dialog.open || e.repeat) return
+  if (e.code === 'KeyF') {
+    if (document.fullscreenElement) void document.exitFullscreen()
+    else void document.documentElement.requestFullscreen?.()
+    return
+  }
+  if (ui.home || isResult()) return
+  const k = (
+    { Space: 'spin', Enter: 'battle', KeyZ: 'undo', KeyS: 'shop', Escape: 'pause' } as Record<
+      string,
+      string
+    >
+  )[e.code]
+  if (k) {
+    e.preventDefault()
+    root.querySelector<HTMLButtonElement>('[data-act="' + k + '"]')?.click()
+  }
+})
+document.addEventListener('change', (e) => {
+  const el = e.target as HTMLInputElement
+  if (el.id === 'hideSeed') {
+    ui.hideSeed = el.checked
+    render()
+  }
+})
+let background = false
+window.addEventListener('reellegion-phase', (e) => {
+  background = (e as CustomEvent).detail !== 'active'
+})
+function update(dt: number) {
+  if (background) return
+  if (document.hidden || ui.panel === 'pause') return
+  if (!ui.home && s.phase === 'combat' && dialog.open) return
+  if (arena.step(dt, ui.speed)) {
+    run({ type: 'RESOLVE_BATTLE' })
+    return
+  }
+  if (ui.home || isResult()) return
+  if (ui.spinning) {
+    spinTime += prefs.reducedMotion ? dt * 6 : dt
+    if (ui.bonusPause && ui.bonusLines) {
+      if (spinTime < 620) return
+      ui.lines = ui.bonusLines
+      ui.firstRoll = null
+      ui.bonusLines = null
+      ui.bonusPause = false
+      stops = 0
+      spinTime = 0
+      ui.anticipate = false
+      render()
+      return
+    }
+    if (stops < 3 && spinTime >= [420, 635, ui.anticipate ? 1110 : 850][stops]) {
+      stops++
+      sound('tick', stops - 1)
+      if (stops === 2 && ui.anticipate) sound('rise')
+    }
+    if (stops === 3 && spinTime > (ui.anticipate ? 1360 : 1100)) {
+      ui.bonusPause = !!ui.bonusLines
+      ui.spinning = ui.bonusPause
+      ui.anticipate = false
+      spinTime = 0
+      payout()
+      render()
+    }
+  } else if (payoutTime > 0 && (payoutTime -= dt) <= 0) {
+    ui.lines = []
+    root.querySelectorAll('.beams,.banner,.burst,.winFrame').forEach((el) => el.remove())
+  }
+  if (reactTime > 0 && (reactTime -= dt) <= 0) {
+    ui.react = ''
+    root.querySelector('.owl small')?.remove()
+  }
+}
+let last = performance.now()
+function loop(now: number) {
+  requestAnimationFrame(loop)
+  const dt = Math.max(0, Math.min(85, now - last))
+  last = now
+  try {
+    update(dt)
+    if (!background && !document.hidden && !isResult() && ui.panel !== 'pause') draw()
+  } catch (error) {
+    console.error(error)
+  }
+}
+Object.assign(window, {
+  render_game_to_text: () =>
+    JSON.stringify({
+      mode: ui.home ? 'home' : s.phase,
+      dialog: ui.panel,
+      wave: s.wave,
+      hearts: s.hearts,
+      gold: s.gold,
+      tutorial: s.tutorial,
+      army: s.army,
+      bench: s.bench,
+      grid: ui.firstRoll ?? windowAt(s),
+      pity: s.pity,
+      castProgress: s.castProgress,
+      magnetStacks: s.magnetStacks,
+      nudges: s.nudges,
+      spinning: ui.spinning,
+      tick: arena.tick,
+      hp: arena.hp,
+      particles: arena.particles.length,
+      coordinates: 'column,row from upper left, x right, y down',
+    }),
+  advanceTime: (ms: number) => {
+    for (let n = 0; n < ms; n += 1000 / 60) update(Math.min(1000 / 60, ms - n))
+    draw()
+    last = performance.now()
+  },
+})
+async function boot() {
+  await initPlatform()
+  restore()
+  // Keep the home screen usable on slow storage, but never signal ready with vector art.
+  const preview = setTimeout(render, 250)
+  try {
+    await preloadSprites()
+  } finally {
+    clearTimeout(preview)
+  }
+  render()
+  requestAnimationFrame(loop)
+  requestAnimationFrame(() => platformBridge.notifyReady())
+}
+void boot().catch((error) => {
+  console.error(error)
+  render()
+  requestAnimationFrame(loop)
+})

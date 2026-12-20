@@ -1,0 +1,470 @@
+import {
+  achievements,
+  armySnapshot,
+  type Run,
+  attributes,
+  bases,
+  blueprints,
+  branches,
+  computeNudgePreviews,
+  cores,
+  corePrice,
+  decrees,
+  metaTree,
+  paylines,
+  relicPrice,
+  relics,
+  spinCost,
+  units,
+  windowAt,
+  waveArmy,
+  forgeCost,
+  type Base,
+  type Placement,
+} from '../core'
+import { effects } from '../core/data/effects'
+import { rerollCost } from '../core'
+import { grid, bossKey } from '../engine/battleCanvas'
+import { sprite as art } from '../engine/sprites'
+import { prefs } from '../engine/audio'
+import { t, lang, names } from '../i18n'
+import { platformBridge } from '../platform/bridge'
+import { state as s, summary } from './session'
+export const ui = {
+  home: true,
+  hideSeed: false,
+  panel: '',
+  inspect: '',
+  bench: -1,
+  move: -1,
+  nudge: false,
+  speed: 1,
+  bonusPause: false,
+  bonusLines: null as number[] | null,
+  firstRoll: null as ReturnType<typeof windowAt> | null,
+  lines: [] as number[],
+  spinning: false,
+  anticipate: false,
+  col: 0,
+  tile: 0,
+  target: 'wild_gear' as Base | 'wild_gear',
+  bp: 0,
+  asc: 0,
+  tab: 0,
+  react: '',
+  pendingDaily: false,
+}
+export const button = (cmd: string, label: string, cls = '', off = false, name = '') =>
+  `<button data-act="${cmd}" class="${cls}" ${off ? 'disabled' : ''} ${name ? 'aria-label="' + name + '"' : ''}>${label}</button>`
+const b = button,
+  price = (n: number) => t('currency', { n }),
+  seq = (n: number, fn: (i: number) => string) =>
+    Array.from({ length: n }, (_, i) => fn(i)).join('')
+const active = () => s.meta.runs > 0 && !['cleared', 'defeat'].includes(s.phase)
+const canClaim = () =>
+  !s.meta.receipts['daily/' + Math.floor(Date.now() / 86400000)] &&
+  Date.now() > s.meta.lastTimestamp
+export const unlocked = (i: number) =>
+  !i ||
+  metaTree.some(([id, , p]) => 'blueprint' in p && p.blueprint === i && s.meta.nodes.includes(id))
+export const promotion = () => s.army.findIndex((u) => u.level === 3 && !u.promotionId)
+const owl = (mood = '') =>
+  `<aside class="owl ${mood}">${mood ? '<small>' + t(mood) + '</small>' : ''}${art('owl')}</aside>`
+const tile = (id: string) =>
+  `<i class="tile ${id.startsWith('gold_') ? 'gild' : ''}">${art(id)}</i>`
+const mini = () =>
+  `<div class="mini">${[...bases.slice(0, 3), 'coin', 'coin', 'coin', ...bases.slice(3)].map(tile).join('')}</div>`
+export function home() {
+  return `<div class="home"><div class="corners">${b('help', '?', 'round', false, t('help'))}${b('settings', art('gear'), 'round', false, t('settings'))}</div>
+ <div class="emblem"><h1>${t('title')}</h1><strong>✦　${t('sub')}　✦</strong></div>
+ <div class="hero"><img src="./assets/icon-1024.png" alt="">${mini()}${owl()}</div>
+ <div class="start">${b('play', '▶　' + t('play'), 'gold play')}${active() ? b('continue', t('continue') + ' · ' + t('wave', { n: s.wave }), 'continue') : ''}</div>
+ <nav>${['tree', 'codex', 'modes'].map((id, i) => b(id, art(['hammer', 'book', 'clock'][i]) + t(id), i === 0 && canClaim() ? 'dot' : '')).join('')}</nav></div>`
+}
+export const items: Record<string, Record<string, number>> = { ...relics, ...cores, ...decrees }
+function picture(id: string) {
+  if (id in units || id === 'crown') return art(id)
+  if (id in decrees) return art('book')
+  if (id in cores) return art('wild_gear')
+  const stat = Object.keys(items[id])[0]
+  const group = Object.entries({
+    shard: ['ruby', 'comet', 'wild', 'critDamage', 'crit', 'star', 'diagonal'],
+    coin: ['interest', 'interestCap', 'discount', 'coin', 'jackpot', 'bounty'],
+    shield: ['thorn', 'armor', 'reflect', 'shield'],
+    heart: ['fang', 'magnet', 'bell', 'heal', 'drain', 'regen', 'hp', 'absorb'],
+
+    hammer: ['shatter', 'forgeDiscount', 'reroll'],
+    clock: ['move', 'speed', 'maxNudge'],
+  }).find(([, values]) => values.includes(stat))
+  return art(group?.[0] ?? 'sword')
+}
+function description(id: string) {
+  // Triggered effects have a full localized rule keyed by their item ID.
+  return id in items[id] ? t('stat.' + id) : stat(items[id])
+}
+function stat(values: Record<string, number>) {
+  return Object.entries(values)
+    .map(([k, v]) =>
+      k === 'blueprint'
+        ? t('bp' + v)
+        : k === 'secondFree'
+          ? t('free')
+          : t('stat.' + k) +
+            ' ' +
+            (v >= 0 ? '+' : '') +
+            ((!Number.isInteger(v) && k !== 'range') ||
+            ['diagonal', 'vertical', 'horizontal'].includes(k)
+              ? Math.round(v * 1000) / 10 + '%'
+              : v),
+    )
+    .join(' · ')
+}
+export function deployedStats(u: Placement, run: Run) {
+  const base = attributes(u)
+  const mods = effects(armySnapshot(run))
+  return {
+    hp: Math.max(1, Math.round(base.hp * (1 + (mods.hp || 0)))),
+    atk: Math.max(1, Math.round(base.atk * (1 + (mods.atk || 0)))),
+    range: base.range + (mods.range || 0),
+  }
+}
+export function unitStats(u: Placement) {
+  const a = deployedStats(u, s)
+  return `${t('hp')} ${Math.round(a.hp)} · ${t('atk')} ${Math.round(a.atk)} · ${t('range')} ${a.range}`
+}
+export const factions = ['ironwall', 'ember', 'zephyr', 'mythril'] as const
+export const counts = () =>
+  factions.map((f) => s.army.filter((u) => attributes(u).factions.includes(f)).length)
+const synIcons = ['shield', 'heart', 'sword', 'shard']
+function hud() {
+  return `<header><strong>${art('heart')}${s.hearts}</strong><div class="progress">${t('wave', { n: s.wave })}${s.wave <= 20 ? ' / 20' : ' ∞'}<div>${seq(20, (i) => `<i class="${s.wave > i ? 'lit' : ''}">${(i + 1) % 5 === 0 ? art('crown') : ''}</i>`)}</div></div><strong class="wallet">${art('coin')}${price(s.gold)}</strong>${b('speed', ui.speed + '×', '', false, t('speed'))}${b('pause', 'Ⅱ', '', false, t('pause'))}</header>`
+}
+function targets() {
+  const enemy = waveArmy(s.wave, s.ascension)
+  return [false, true]
+    .map((right) =>
+      seq(9, (j) => {
+        const col = j % 3,
+          row = Math.floor(j / 3),
+          p = grid(col, row, right),
+          i = (right ? enemy.units : s.army).findIndex((u) => u.col === col && u.row === row)
+        if (right && i < 0) return ''
+        const u = (right ? enemy.units : s.army)[i]
+        const hint = !right && i === 0 && s.tutorial === 'absorb' && ui.bench >= 0
+        return `<button style="left:${p.x * 100}%;top:${p.y * 100}%" class="cell ${hint ? 'guide' : ''} ${!right && ui.move === i && i >= 0 ? 'picked' : ''}" data-act="${right ? 'enemy:' + i : 'cell:' + j}" aria-label="${u ? t('unit.' + (u.promotionId ?? u.unitId)) : t('cell')}"></button>`
+      }),
+    )
+    .join('')
+}
+function bench() {
+  const list = seq(Math.max(5, s.bench.length), (i) => {
+    const u = s.bench[i]
+    return u
+      ? b(
+          'bench:' + i,
+          art(u.unitId) + (u.starTier ? '<small>' + '★'.repeat(u.starTier) + '</small>' : ''),
+          'slot ' +
+            (ui.bench === i
+              ? 'picked'
+              : i === 0 && s.tutorial === 'absorb' && ui.bench < 0
+                ? 'guide'
+                : ''),
+          false,
+          t('unit.' + u.unitId),
+        )
+      : '<i class="slot">+</i>'
+  })
+  return `<section class="roster"><div class="synergy">${counts()
+    .map((n, i) =>
+      b(
+        'syn:' + i,
+        art(synIcons[i]) + n + '/' + Math.min(6, 2 + Math.floor(n / 2) * 2),
+        n >= 2 ? 'on' : '',
+        false,
+        t(factions[i]),
+      ),
+    )
+    .join(
+      '',
+    )}${b('gear', art('book'), 'inventory', false, t('gear'))}</div><div class="bench">${list}</div></section>`
+}
+function beams() {
+  if (!ui.lines.length || (ui.spinning && !ui.bonusPause)) return ''
+  return `<svg class="beams ${ui.lines.length >= 3 ? 'overdrive' : ''}" viewBox="0 0 300 300" preserveAspectRatio="none">${ui.lines.map((id) => `<polyline pathLength="100" points="${paylines[id].map((i) => [50 + 100 * (i % 3), 50 + 100 * Math.floor(i / 3)].join(',')).join(' ')}"/>`).join('')}</svg><i class="winFrame"></i><strong class="banner">${t(ui.lines.length >= 3 ? 'big' : 'line', { n: ui.lines.length })}</strong>${seq(20, (i) => `<i class="burst" style="--a:${i * 18}deg"></i>`)}`
+}
+function machine() {
+  const cost = spinCost(s.spins, s),
+    tutorial = s.tutorial,
+    can = s.phase === 'prepare' && !ui.spinning
+  const nudge = ui.nudge || tutorial === 'nudge',
+    previews = computeNudgePreviews(s)
+  function arrows(direction: number) {
+    return `<div class="arrows ${nudge && !ui.spinning ? 'show' : ''}">${previews
+      .filter((p) => p.direction === direction)
+      .map((p) => {
+        const guide = tutorial === 'nudge' && p.col === 1 && direction === -1
+        return b(
+          'nudge:' + p.col + ':' + direction,
+          (direction < 0 ? '↑' : '↓') + ' ' + p.lines.length + '×',
+          (guide ? 'guide ' : '') + (p.lines.length ? 'on' : ''),
+          !can || !s.spins || !s.nudges || (!!tutorial && !guide),
+        )
+      })
+      .join('')}</div>`
+  }
+  const cells = ui.firstRoll ?? windowAt(s)
+  const columns = seq(
+    3,
+    (i) =>
+      `<div data-col="${i}" class="column ${ui.spinning && !ui.bonusPause ? 'rolling' : ''} ${ui.anticipate && i === 2 ? 'hot' : ''}" style="--ms:${420 + i * 215 + (ui.anticipate && i === 2 ? 260 : 0)}ms">${seq(3, (j) => tile(cells[i + j * 3].tile))}</div>`,
+  )
+  const charge = s.pity
+    ? `<small class="charge" title="${t('item.consolation')}">⚡${s.pity} · ×2</small>`
+    : ''
+  const mood = ui.react || (s.wave % 5 === 0 ? 'boss' : '')
+  return `<section class="machine"><div class="rim">${charge}${owl(mood)}${b('toggle', '↕ ' + t('nudge') + ' · ' + s.nudges, nudge ? 'on' : '', !can || !!tutorial || !s.spins || !s.nudges)}</div>
+ <div class="cabinet">${arrows(-1)}<div class="reels">${columns}${beams()}</div>${arrows(1)}</div>
+ <div class="actions">${b('shop', art('hammer'), '', !can || !!tutorial, t('shop'))}${b('spin', t('spin') + ' · ' + price(cost), 'gold ' + (tutorial === 'spin' ? 'guide' : ''), !can || s.gold < cost || (!!tutorial && tutorial !== 'spin'))}${b('battle', t('battle'), 'mint ' + (tutorial === 'battle' ? 'guide' : ''), !can || (!!tutorial && tutorial !== 'battle'))}${b('undo', '↶', '', !can || !s.undo.length || !!tutorial, t('undo'))}</div><footer>${t('keys')}</footer></section>`
+}
+export function game() {
+  const tip = s.tutorial === 'absorb' && ui.bench >= 0 ? 'place' : s.tutorial
+  const enemy = waveArmy(s.wave, s.ascension)
+  return `<div class="game ${s.phase}"><div class="right">${hud()}<div class="arena">${s.phase === 'prepare' ? targets() : ''}
+ ${tip ? '<strong class="hint">' + t('tip' + tip) + '</strong>' : enemy.boss !== null ? '<strong class="hint">' + t('boss' + enemy.boss) + '</strong>' : ''}
+ <div class="gain" hidden></div></div>${bench()}</div>${machine()}</div>`
+}
+export function shop() {
+  const costs = forgeCost(s, ui.target === 'wild_gear', 'sunforge'),
+    roll = rerollCost(s, 'sunforge')
+  const strip = s.strips[ui.col],
+    target = ui.target === 'wild_gear' ? ui.target : 'gold_' + ui.target
+  const source = strip[ui.tile]
+  const cards = s.offers
+    .map((id) => {
+      const cost = id in cores ? corePrice : relicPrice
+      return `<article>${b('inspect:' + id, picture(id) + '<strong>' + t('item.' + id) + '</strong><em>' + description(id) + '</em>', 'detail')}${b('buy:' + id, price(cost), 'gold', s.gold < cost)}</article>`
+    })
+    .join('')
+  return `<div class="shopTop"><b>${price(s.gold)}</b><h2>${t('shop')}</h2>${close()}</div>
+ <div class="cards">${cards || t('sold')}</div>${s.offers.length > 3 ? b('more', t('cores') + '　⇄　' + t('relics'), 'more') : ''}<div class="smith"><h3>✦ ${t('strip')} ✦</h3>
+ <div class="row">${seq(3, (i) => b('col:' + i, t('column', { n: i + 1 }), i === ui.col ? 'on' : ''))}</div>
+ <div class="row strip">${strip.map((id, i) => b('tile:' + i, tile(id), i === ui.tile ? 'picked' : '', false, String(i + 1))).join('')}</div>
+ <div class="transform">${tile(source)}<b>➜</b>${art('hammer')}<b>➜</b>${tile(target)}</div>
+ <select aria-label="${t('forge')}" id="target">${['wild_gear', ...bases].map((id) => `<option value="${id}" ${id === ui.target ? 'selected' : ''}>${id === 'wild_gear' ? t('wild') : t('gild') + ' · ' + t('unit.' + id)}</option>`).join('')}</select>
+ ${b('forge', s.forged ? '✓ ' + t('done') : t('forge') + ' · ' + price(costs), 'gold wide', s.forged || source === target || s.gold < costs)}</div>
+ <div class="row">${b('reroll', t('reroll') + ' · ' + price(roll), '', s.gold < roll)}${b('next', t('next') + ' ›', 'mint')}</div>`
+}
+const close = () => b('close', '×', 'x', false, t('close'))
+function shell(key: string, body: string, required = false) {
+  return `<div class="bar"><h2>${t(key)}</h2>${required ? '' : close()}</div>${body}`
+}
+export function inspect(id: string) {
+  const [kind, num] = id.split(':'),
+    i = +num
+  if (kind === 'syn')
+    return shell(
+      factions[i],
+      `${art(synIcons[i])}<h3>${counts()[i]} · ${t('syn' + factions[i])}</h3>${t('syn')}`,
+    )
+  if (kind === 'enemy' || kind === 'unit' || kind === 'recruit') {
+    const enemy = waveArmy(s.wave, s.ascension),
+      right = kind === 'enemy',
+      u = right ? enemy.units[i] : kind === 'unit' ? s.army[i] : s.bench[i]
+    const form = u.promotionId ?? u.unitId,
+      boss = right && bossKey(enemy.boss, i)
+    return shell(
+      boss || 'unit.' + form,
+      art(boss || form, right) +
+        `<h3>${t('level', { n: u.level })} ${'★'.repeat(u.starTier)} ${'xp' in u ? t('xp') + ' ' + u.xp : ''}</h3>${right ? t('armyTotal') + ' · ' + t('hp') + ' ' + enemy.budget![0] + ' · ' + t('atk') + ' ' + enemy.budget![1] : unitStats(u)}
+ <p>${
+   boss
+     ? ''
+     : t('skill.' + form) +
+       ' · ' +
+       attributes(u)
+         .factions.map((f) => t(f))
+         .join(' / ')
+ }</p>${kind === 'unit' && !s.tutorial ? b('move:' + i, t('moveUnit'), 'mint wide') : ''}`,
+    )
+  }
+  if (id in units)
+    return shell(
+      'unit.' + id,
+      art(id) +
+        '<h3>' +
+        t('skill.' + id) +
+        '</h3>' +
+        stat(
+          Object.fromEntries(
+            Object.entries(units[id as keyof typeof units]).filter(([k]) =>
+              ['hp', 'atk', 'range'].includes(k),
+            ),
+          ) as Record<string, number>,
+        ),
+    )
+  return shell(
+    'item.' + id,
+    picture(id) +
+      '<h3>' +
+      t(id in cores ? 'cores' : id in relics ? 'relics' : 'decrees') +
+      '</h3>' +
+      description(id),
+  )
+}
+function tree() {
+  const day = s.meta.checkins % 7,
+    available = canClaim()
+  return shell(
+    'tree',
+    `<h3>◆ ${s.meta.shards} ${t('shards')}</h3>${t('supply')}
+ <div class="row days">${seq(7, (i) => `<span class="${(available ? day : (day + 6) % 7) === i ? 'on' : ''}">${i + 1}<br>${i < (day || (!available ? 7 : 0)) ? '✓' : '◆'}</span>`)}</div>
+ ${b('claim', available ? t('claim', { n: day + 1 }) : '✓ ' + t('claimed'), 'gold wide', !available)}
+ <div class="list">${metaTree.map(([id, cost, p]) => b('node:' + id, t('node.' + id) + '<em>' + stat(p) + '</em>' + (s.meta.nodes.includes(id) ? '✓' : '◆ ' + cost), '', s.meta.nodes.includes(id) || cost > s.meta.shards)).join('')}</div>`,
+  )
+}
+function codex() {
+  const tabs = ['units', 'relics', 'cores', 'decrees', 'achievements'],
+    ids = [
+      Object.keys(units),
+      Object.keys(relics),
+      Object.keys(cores),
+      Object.keys(decrees),
+      achievements,
+    ][ui.tab]
+  return shell(
+    'codex',
+    `${b('card', t('share'), 'gold wide')}<div class="tabs">${tabs.map((tab, i) => b('tab:' + i, t(tab), i === ui.tab ? 'on' : '')).join('')}</div><h3>${ids.filter((id) => (ui.tab === 4 ? s.meta.achievements : s.meta.codex).includes(id)).length} / ${ids.length}</h3><div class="list">${ids.map((id) => (ui.tab === 4 ? '<p>' + (s.meta.achievements.includes(id) ? '✓ ' : '◇ ') + t('feat.' + id) + '</p>' : b('inspect:' + id, picture(id) + t((ui.tab ? 'item.' : 'unit.') + id) + (s.meta.codex.includes(id) ? ' ✓' : '')))).join('')}</div>`,
+  )
+}
+export function modal() {
+  switch (ui.panel) {
+    case 'settings':
+    case 'pause':
+      return shell(
+        ui.panel,
+        `<label>${t('lang')}<select id="language">${Object.entries(names)
+          .map(
+            ([id, name]) =>
+              `<option lang="${id}" value="${id}" ${lang === id ? 'selected' : ''}>${name}</option>`,
+          )
+          .join('')}</select></label>` +
+          b('privacy', t('privacy') + ' ↗', 'wide') +
+          Object.entries(prefs)
+            .map(
+              ([id, value]) =>
+                `<label>${t(id)}<input data-pref="${id}" ${typeof value === 'boolean' ? 'type="checkbox" ' + (value ? 'checked' : '') : 'type="range" min="0" max="1" step=".01" value="' + value + '"'}></label>`,
+            )
+            .join('') +
+          '<div class="row">' +
+          b('rate', t('rate') + ' ↗') +
+          b('feedback', t('feedback') + ' ↗') +
+          '</div>' +
+          (ui.home
+            ? ''
+            : b('resume', t('resume'), 'mint wide') +
+              b('home', t(s.practice ? 'leave' : 'home'), 'wide')),
+      )
+    case 'help':
+      return shell(
+        'help',
+        [mini(), '<strong>↑ 2×</strong>', art('aegis_pawn')]
+          .map((a, i) => `<article class="rule">${a}<p>${t('rule' + (i + 1))}</p></article>`)
+          .join('') + b('practice', t('practice'), 'gold wide'),
+      )
+    case 'tree':
+      return tree()
+    case 'modes':
+      return shell(
+        'modes',
+        b('daily', t('daily') + ' · ' + new Date().toISOString().slice(0, 10), 'mint wide') +
+          '<h3>' +
+          t('blueprint') +
+          '</h3><div class="list">' +
+          blueprints
+            .map((g, i) =>
+              b(
+                'bp:' + i,
+                art(g.starter) +
+                  t('bp' + i) +
+                  '<em>' +
+                  (unlocked(i) ? stat(g.passive) : t('lock')) +
+                  '</em>',
+                ui.bp === i ? 'on' : '',
+                !unlocked(i),
+              ),
+            )
+            .join('') +
+          '</div><label>' +
+          t('ascend') +
+          '<select id="asc">' +
+          seq(11, (i) => `<option ${ui.asc === i ? 'selected' : ''}>${i}</option>`) +
+          '</select></label>' +
+          b('play', t('play'), 'gold wide'),
+      )
+    case 'card':
+      return shell(
+        'share',
+        '<canvas id="poster"></canvas>' + privacyToggle() + b('share', t('share'), 'gold wide'),
+      )
+    case 'codex':
+      return codex()
+    case 'replace':
+      return shell('replace', b('confirm', t('confirm'), 'gold wide'))
+    case 'practiceWin':
+      return shell('practiceWin', art('owl') + b('home', t('home'), 'mint wide'), true)
+    case 'gear':
+      return shell(
+        'gear',
+        [...s.relicIds, ...s.coreIds, ...s.decreeIds]
+          .map((id) => b('inspect:' + id, picture(id) + t('item.' + id), 'wide'))
+          .join('') || t('empty'),
+      )
+  }
+  if (ui.home) return ''
+  if (s.phase === 'shop') return shop()
+  if (s.phase === 'decree')
+    return shell(
+      'decree',
+      s.choices
+        .map((id) =>
+          b(
+            'decree:' + id,
+            picture(id) + t('item.' + id) + '<em>' + description(id) + '</em>',
+            'wide choice',
+          ),
+        )
+        .join(''),
+      true,
+    )
+  if (promotion() >= 0) {
+    const u = s.army[promotion()]
+    return shell(
+      'promote',
+      branches[u.unitId]
+        .map((id) =>
+          b(
+            'promote:' + id,
+            art(id) +
+              t('unit.' + id) +
+              '<em>' +
+              t('skill.' + id) +
+              '</em>' +
+              unitStats({ ...u, promotionId: id }),
+            'wide choice',
+          ),
+        )
+        .join(''),
+      true,
+    )
+  }
+  return ''
+}
+const privacyToggle = () =>
+  `<label class="privacy-toggle">${t('hide')}<input type="checkbox" id="hideSeed" ${ui.hideSeed ? 'checked' : ''}></label>`
+export function result() {
+  return `<div class="result">${b('home', '⌂', 'round', false, t('home'))}<canvas id="poster"></canvas>
+ <strong>◆ +${summary.shards} ${t('shards')}</strong>
+ ${privacyToggle()}
+ ${import.meta.env.VITE_CHANNEL === 'taptap_h5' && platformBridge.isRewardedAdsEnabled() && summary.shards && !Object.keys(s.meta.receipts).some((k) => k.startsWith('video/') && k.endsWith('/' + s.meta.runs + '-' + Number(s.endless))) ? b('bonus', t('video'), 'wide') : ''}
+ <div class="row">${b('share', t('share'))}${s.phase === 'cleared' ? b('endless', t('endless'), 'mint') : ''}</div>${b('again', t('again'), 'gold wide')}</div>`
+}

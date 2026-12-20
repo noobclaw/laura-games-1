@@ -1,0 +1,433 @@
+import { attributes } from './data/units'
+import { effects } from './data/effects'
+import { bosses } from './data/waves'
+import { createRng, seedFromString } from './prng'
+import type { ArmySnapshot } from './state'
+
+export type BattleRules = { damageCap?: number; shieldShredCap?: number }
+export type BattleEvent = {
+  tick: number
+  type: string
+  source: number
+  target: number
+  value: number
+}
+type Frame = { tick: number; units: number[][] }
+export type BattleReplay = {
+  initial: ArmySnapshot[]
+  keyframes: Frame[]
+  events: BattleEvent[]
+  ticks: number
+  winner: 'left' | 'right' | 'draw'
+  survivingHp: number[]
+  damage: number[]
+  gold: number[]
+  replayHash: string
+}
+export const TICKS_PER_SECOND = 30
+// Echoes exist in replay space only. Originals retain their indices and faction counts.
+function withEchoes(team: ArmySnapshot): ArmySnapshot {
+  if (!team.relicIds.includes('ruby') || team.boss !== null) return team
+  if (team.units.some((u) => u.echoOf !== undefined)) return team
+  const echoes: ArmySnapshot['units'] = []
+  team.units.forEach((u, i) => {
+    if (u.level >= 3 && u.promotionId)
+      echoes.push({ ...u, echoOf: i, col: u.col - 0.42, row: u.row + (u.row === 2 ? -0.32 : 0.32) })
+  })
+  return { ...team, units: [...team.units, ...echoes] }
+}
+function deploy(snapshot: ArmySnapshot, side: number, offset: number) {
+  const mod = effects(snapshot)
+  const { ironwall, zephyr, ember } = snapshot.synergies
+  return snapshot.units.map((u, i) => {
+    const stats = attributes(u),
+      form = u.promotionId ?? u.unitId
+    const buff = u.echoOf === undefined ? 1 : mod.ruby
+    const chief = snapshot.boss !== null && (i === 0 || snapshot.boss === 1)
+    const weight =
+      chief && snapshot.boss !== 1 && snapshot.units.length > 1
+        ? 0.46
+        : snapshot.boss !== null && snapshot.boss !== 1 && snapshot.units.length > 1
+          ? 0.54 / (snapshot.units.length - 1)
+          : 1 / snapshot.units.length
+    const max = Math.max(
+      1,
+      Math.round(
+        (snapshot.budget ? snapshot.budget[0] * weight : stats.hp) * buff * (1 + (mod.hp || 0)),
+      ),
+    )
+    const atk = Math.max(
+      1,
+      Math.round(
+        (snapshot.budget ? snapshot.budget[1] * weight : stats.atk) * buff * (1 + (mod.atk || 0)),
+      ),
+    )
+    return {
+      id: offset + i,
+      side,
+      form,
+      mod,
+      max,
+      hp: max,
+      atk,
+      chief,
+      boss: chief ? bosses[snapshot.boss!] : null,
+      x: side ? 10 - u.col : u.col,
+      y: u.row,
+      range: stats.range + (mod.range || 0),
+      step: 0.065 * (1 + zephyr * 0.13 + (mod.move || 0)),
+      stacks: 0,
+      speed: 1 + zephyr * 0.12 + (mod.speed || 0),
+      period: stats.cooldown,
+      ready: 0,
+      shield: Math.round(max * (ironwall * 0.11 + (mod.shield || 0))),
+      armor: ironwall * 0.045 + (mod.armor || 0),
+      crit: 0.04 + zephyr * 0.06 + (mod.crit || 0) + (form === 'star_cannon' ? 0.32 : 0),
+      ember,
+      burn: 0,
+      burningUntil: 0,
+      burner: -1,
+      broken: 0,
+      hurt: 0,
+      stripped: 0,
+      barrel: form === 'boom_sapper',
+    }
+  })
+}
+type Unit = ReturnType<typeof deploy>[number]
+const distance = (a: Unit, b: Unit) => (a.x - b.x) ** 2 + (a.y - b.y) ** 2
+export function simulateBattle(
+  seed: number,
+  leftArmy: ArmySnapshot,
+  rightArmy: ArmySnapshot,
+  rules: BattleRules = {},
+): BattleReplay {
+  const rng = createRng(seed)
+  leftArmy = withEchoes(leftArmy)
+  rightArmy = withEchoes(rightArmy)
+  const left = deploy(leftArmy, 0, 0),
+    right = deploy(rightArmy, 1, left.length)
+  const all = left.concat(right),
+    teams = [left, right]
+  const events: BattleEvent[] = [],
+    keyframes: Frame[] = [],
+    gold = [0, 0],
+    damage = all.map(() => 0)
+  const missiles: { a: Unit; b: Unit; due: number; power: number }[] = []
+  let tick = 0
+  function emit(type: string, a: Unit, b: Unit, value = 0) {
+    events.push({ tick, type, source: a.id, target: b.id, value })
+  }
+  function frame() {
+    keyframes.push({
+      tick,
+      units: all.map((u) => [Math.round(u.x * 100), Math.round(u.y * 100), u.hp, u.shield]),
+    })
+  }
+  function empower(b: Unit) {
+    if (!b.mod.bell || b.stacks >= 5) return
+    b.stacks++
+    b.speed += b.mod.bell
+    emit('haste', b, b, b.stacks)
+  }
+  function nearest(origin: Unit, radius = Infinity) {
+    let best: Unit | undefined
+    for (const c of teams[origin.side]) {
+      if (!c.hp || c === origin) continue
+      const d = distance(origin, c)
+      if (d <= radius && (!best || d < radius)) {
+        best = c
+        radius = d
+      }
+    }
+    return best
+  }
+  function heal(a: Unit, b: Unit, value: number) {
+    if (!b.hp || tick >= 1200) return
+    const amount = Math.min(b.max - b.hp, Math.round(value * (1 + (a.mod.heal || 0))))
+    if (amount > 0) {
+      b.hp += amount
+      emit('heal', a, b, amount)
+      empower(b)
+    }
+  }
+  function shield(a: Unit, b: Unit, amount: number) {
+    if (!b.hp || tick >= 1200) return
+    const gain = Math.min(Math.ceil(b.max * 0.65) - b.shield, Math.round(amount))
+    if (gain > 0) {
+      b.shield += gain
+      emit('shield', a, b, gain)
+      empower(b)
+    }
+  }
+  function explode(a: Unit) {
+    const barrel = a.barrel
+    a.barrel = false
+    emit(barrel ? 'barrel' : 'fire_ring', a, a)
+    for (const b of teams[1 - a.side])
+      if (distance(a, b) <= 9) hit(a, b, a.atk * (barrel ? 2.8 : a.ember * 0.55), 'blast')
+  }
+  function hit(a: Unit, b: Unit, power: number, type = 'hit') {
+    if (!b.hp) return
+    const defense = b.armor - (b.broken > tick ? 0.25 : 0) - (a.mod.pierce || 0)
+    const raw = Math.max(
+      1,
+      Math.round(
+        power *
+          (1 - Math.min(0.8, defense)) *
+          (1 + (b.chief ? a.mod.boss || 0 : 0)) *
+          (1 + (b.hp < b.max * 0.3 ? a.mod.execute || 0 : 0)),
+      ),
+    )
+    const shatter = 1 + (a.mod.shatter || 0)
+    const blocked = Math.max(
+      0,
+      Math.min(
+        b.shield,
+        Math.ceil(raw * shatter),
+        Math.ceil(b.max * (rules.shieldShredCap ?? 0.4)) - b.stripped,
+      ),
+    )
+    b.shield -= blocked
+    b.stripped += blocked
+    if (blocked) emit('block', a, b, blocked)
+    const dealt = Math.max(
+      0,
+      Math.min(
+        b.hp,
+        raw - Math.floor(blocked / shatter),
+        Math.ceil(b.max * (rules.damageCap ?? 0.52)) - b.hurt,
+      ),
+    )
+    // Apply damage before a nested retaliation can trigger another death or block.
+    b.hp -= dealt
+    b.hurt += dealt
+    damage[a.id] += dealt
+    if (dealt) emit(type, a, b, dealt)
+    const killed = dealt > 0 && !b.hp
+    if (blocked && !b.shield && b.mod.thorn) {
+      emit('nova', b, b)
+      for (const c of teams[1 - b.side]) if (c.hp && distance(b, c) <= 9) hit(b, c, b.atk, 'spike')
+    }
+    if (!dealt) return 0
+    if (killed) {
+      emit('death', a, b)
+      if (a.mod.fang) {
+        heal(a, a, a.max * a.mod.fang)
+        const ally = nearest(a)
+        if (ally) heal(a, ally, ally.max * a.mod.fang)
+      }
+      if (a.form === 'twin_reaper') {
+        a.ready = tick + 1
+        a.speed += 0.25
+        emit('reset', a, a)
+      }
+      if (b.barrel || b.ember) explode(b)
+    }
+    if (type === 'hit' || type === 'crit') {
+      const reflect = (b.mod.reflect || 0) + (b.form === 'bastion_golem' ? 0.23 : 0)
+      if (reflect) hit(b, a, dealt * reflect, 'reflect')
+      const drain = (a.mod.drain || 0) + (a.form === 'cinder_zealot' ? 0.22 : 0)
+      if (drain) heal(a, a, dealt * drain)
+    }
+    return dealt
+  }
+  function burn(a: Unit, b: Unit, rate: number) {
+    if (rate > 0 && b.hp) {
+      b.burner = a.id
+      b.burningUntil = tick + 90
+      b.burn = Math.min(b.max * 0.25, b.burn + a.atk * rate)
+    }
+  }
+  function strike(a: Unit, b: Unit, power: number) {
+    if (!b.hp) return
+    const crit = rng.next() < a.crit
+    if (a.form === 'star_cannon') b.broken = tick + 100
+    const dealt = hit(
+      a,
+      b,
+      power * (crit ? 1.7 + (a.mod.critDamage || 0) : 1),
+      crit ? 'crit' : 'hit',
+    )
+    if (crit && a.mod.comet) {
+      burn(a, b, 0.12)
+      const next = nearest(b, 9)
+      if (next && dealt) {
+        emit('chain', b, next)
+        hit(a, next, dealt * a.mod.comet, 'spark')
+      }
+    }
+    burn(a, b, a.ember * 0.045 + (a.mod.burn || 0))
+    if (a.form === 'nova_archmage' || a.form === 'volt_lancer') {
+      const nova = a.form === 'nova_archmage'
+      emit(nova ? 'meteor' : 'chain', a, b)
+      let links = 0,
+        previous = b
+      for (const c of teams[1 - a.side])
+        if (c.hp && distance(b, c) <= 5) {
+          if (nova) burn(a, c, 0.18)
+          if (c !== b && (nova || links++ < 2)) {
+            if (!nova) emit('chain', previous, c)
+            previous = c
+            hit(a, c, power * 0.55, 'splash')
+          }
+        }
+    }
+  }
+  function target(a: Unit, back = false) {
+    let best: Unit | undefined,
+      score = Infinity
+    for (const b of teams[1 - a.side])
+      if (b.hp) {
+        const value = back ? (a.side ? b.x : -b.x) : distance(a, b)
+        if (value < score) {
+          best = b
+          score = value
+        }
+      }
+    return best
+  }
+  function skill(a: Unit, b: Unit) {
+    const kind = a.boss!.skill
+    emit('boss_skill', a, b, a.boss!.period)
+    if (kind === 'ram') {
+      b.x += a.side ? -1 : 1
+      hit(a, b, a.atk * 1.65, 'ram')
+    } else
+      for (const c of teams[1 - a.side])
+        if (c.hp) {
+          if (kind === 'eruption') burn(a, c, 0.15)
+          if (kind === 'snare') c.ready = Math.max(tick, c.ready) + 18
+          hit(a, c, a.atk * (kind === 'eclipse' ? 0.55 : 0.35), kind)
+        }
+    if (kind === 'eclipse') shield(a, a, a.max * 0.06)
+  }
+  frame()
+  for (const a of all) if (a.shield) empower(a)
+  for (const team of teams) {
+    const source = team[0]
+    if (!source?.mod.flame) continue
+    for (const b of teams[1 - source.side]) {
+      emit('flame_wave', source, b)
+      burn(source, b, 0.15)
+      hit(source, b, source.atk * 0.5, 'scorch')
+    }
+  }
+  for (const a of all) {
+    if (!a.hp) continue
+    const b = target(a, a.form === 'shade_blink')
+    if (!b) continue
+    if (a.form === 'shade_blink') {
+      a.x = b.x + (a.side ? -0.6 : 0.6)
+      a.y = b.y
+      emit('blink', a, b)
+    }
+    if (a.form === 'vanguard_charger') {
+      a.x = b.x + (a.side ? 1 : -1)
+      a.y = b.y
+      b.x += a.side ? -1 : 1
+      emit('charge', a, b)
+      hit(a, b, a.atk * 1.4)
+    }
+    if (a.form === 'bastion_golem') for (const c of teams[a.side]) shield(a, c, a.max * 0.15)
+  }
+  const alive = (u: Unit) => u.hp > 0
+  while (tick < 1800 && left.some(alive) && right.some(alive)) {
+    ++tick
+    if (tick % 30 === 1)
+      for (const a of all) {
+        a.hurt = 0
+        a.stripped = 0
+      }
+    for (let i = missiles.length - 1; i >= 0; i--) {
+      const m = missiles[i]
+      if (m.due <= tick) {
+        missiles.splice(i, 1)
+        strike(m.a, m.b, m.power)
+      }
+    }
+    // Alternate initiative deterministically to avoid a persistent first-side advantage.
+    const start = rng.int(all.length)
+    for (let i = 0; i < all.length; i++) {
+      const a = all[(i + start) % all.length]
+      if (!a.hp) continue
+      if (tick % 30 === 0) {
+        if (tick > 1200) {
+          const loss = Math.min(a.hp, Math.ceil((a.max * (tick - 1200)) / 3000))
+          a.hp -= loss
+          emit('overtime', a, a, loss)
+          if (!a.hp) {
+            emit('death', a, a)
+            continue
+          }
+        }
+        if (a.burn && tick <= a.burningUntil) hit(all[a.burner], a, a.burn, 'burn')
+        else a.burn = 0
+        if (a.mod.regen) heal(a, a, a.max * a.mod.regen)
+      }
+      if (!a.hp) continue
+      if (tick === 135 && a.barrel) explode(a)
+      const b = target(a)
+      if (!b) continue
+      if (a.boss) {
+        if ((tick + 24) % a.boss.period === 0) emit('warning', a, b)
+        if (tick % a.boss.period === 0) skill(a, b)
+      }
+      if (!a.hp || !b.hp) continue
+      const dist = Math.sqrt(distance(a, b))
+      if (dist > a.range) {
+        const step = Math.min(dist, a.step) / dist
+        a.x += (b.x - a.x) * step
+        a.y += (b.y - a.y) * step
+        continue
+      }
+      if (a.ready > tick) continue
+      const frenzy = a.form === 'cinder_zealot' && a.hp < a.max * 0.45
+      const speed =
+        a.speed + (frenzy ? 0.85 : 0) + (a.chief && a.hp < a.max * 0.5 ? a.mod.rage || 0 : 0)
+      a.ready = tick + Math.max(4, Math.round(a.period / speed))
+      emit('attack', a, b)
+      if (a.form === 'sun_cleric')
+        for (const c of teams[a.side]) {
+          heal(a, c, a.atk * 0.42)
+          shield(a, c, a.atk * 0.15)
+        }
+      if (a.form === 'gilded_forger' && gold[a.side] < 6) {
+        gold[a.side]++
+        emit('gold', a, a, 1)
+      }
+      const power = a.atk * (frenzy ? 1.4 : 1)
+      if (a.range < 3) {
+        strike(a, b, power)
+        continue
+      }
+      const volley = a.form === 'gale_volley'
+      for (let shot = 0; shot < (volley ? 3 : 1); shot++) {
+        for (const c of teams[1 - a.side])
+          if (
+            c.hp &&
+            (c === b || (volley && Math.abs(c.y - b.y) < 0.7 && (c.x - b.x) * (b.x - a.x) >= 0))
+          ) {
+            const delay = Math.ceil(Math.sqrt(distance(a, c)) * 3) + shot * 3
+            emit('projectile', a, c, delay)
+            missiles.push({ a, b: c, due: tick + delay, power: power * (volley ? 0.53 : 1) })
+          }
+      }
+    }
+    if (tick % 15 === 0) frame()
+  }
+  if (tick % 15) frame()
+  const survivingHp = teams.map((t) => t.reduce((sum, u) => sum + u.hp, 0))
+  const winner = survivingHp[0] === survivingHp[1] ? 'draw' : survivingHp[0] ? 'left' : 'right'
+  const result: Omit<BattleReplay, 'replayHash'> = {
+    initial: [leftArmy, rightArmy],
+    keyframes,
+    events,
+    ticks: tick,
+    winner,
+    damage,
+    gold,
+    survivingHp,
+  }
+  return { ...result, replayHash: seedFromString(JSON.stringify(result)).toString(16) }
+}

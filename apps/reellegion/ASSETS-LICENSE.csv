@@ -1,0 +1,29 @@
+文件名,来源/工具,原文件名,作者,授权(原创/CC0/CC-BY),改动说明,是否署名
+public/assets/icon-1024.png,项目提供 / Gemini / Pillow,reellegion_icon_1024_1797748042159.jpg,ReelLegion 项目组,原创,1024×1024 转 1024×1024,否
+public/favicon.png,项目提供 / Gemini / Pillow,reellegion_icon_1024_1797748042159.jpg,ReelLegion 项目组,原创,1024×1024 转 1024×1024,否
+public/assets/arena-bg.webp,项目提供 / Gemini / Pillow,reellegion_arena_bg_1797748039865.jpg,ReelLegion 项目组,原创,1344×756 转 1600×900,否
+public/assets/shop-bg.webp,项目提供 / Gemini / Pillow,reellegion_shop_bg_1797748038401.jpg,ReelLegion 项目组,原创,756×1344 转 900×1600,否
+src/engine/sprites.ts,SVG 程序绘制,无,Codex,原创,界面图标与预加载时的角色和徽章后备图形,否
+src/engine/battleCanvas.ts,Canvas 2D,无,Codex,原创,火焰及粒子和战斗特效,否
+src/engine/combatArt.ts,Canvas 2D,无,Codex,原创,斩击和箭矢及技能特效,否
+src/engine/audio.ts,Web Audio,无,Codex,原创,时钟配乐与界面及战斗合成音效,否
+public/assets/sprites/ally_aegis_pawn.webp,项目提供 / Gemini / Pillow,reellegion_sprites_allies_6_1797752767601.jpg,ReelLegion 项目组,原创,按格裁切与边缘去白和无损透明编码,否
+public/assets/sprites/ally_bolt_marksman.webp,项目提供 / Gemini / Pillow,reellegion_sprites_allies_6_1797752767601.jpg,ReelLegion 项目组,原创,按格裁切与边缘去白和无损透明编码,否
+public/assets/sprites/ally_lance_rider.webp,项目提供 / Gemini / Pillow,reellegion_sprites_allies_6_1797752767601.jpg,ReelLegion 项目组,原创,按格裁切与边缘去白和无损透明编码,否
+public/assets/sprites/ally_ember_weaver.webp,项目提供 / Gemini / Pillow,reellegion_sprites_allies_6_1797752767601.jpg,ReelLegion 项目组,原创,按格裁切与边缘去白和无损透明编码,否
+public/assets/sprites/ally_clockwork_blade.webp,项目提供 / Gemini / Pillow,reellegion_sprites_allies_6_1797752767601.jpg,ReelLegion 项目组,原创,按格裁切与边缘去白和无损透明编码,否
+public/assets/sprites/ally_alch_tinker.webp,项目提供 / Gemini / Pillow,reellegion_sprites_allies_6_1797752767601.jpg,ReelLegion 项目组,原创,按格裁切与边缘去白和无损透明编码,否
+public/assets/sprites/enemy_aegis_pawn.webp,项目提供 / Gemini / Pillow,reellegion_sprites_enemies_6_1797752818398.jpg,ReelLegion 项目组,原创,按格裁切与边缘去白和无损透明编码,否
+public/assets/sprites/enemy_bolt_marksman.webp,项目提供 / Gemini / Pillow,reellegion_sprites_enemies_6_1797752818398.jpg,ReelLegion 项目组,原创,按格裁切与边缘去白和无损透明编码,否
+public/assets/sprites/enemy_lance_rider.webp,项目提供 / Gemini / Pillow,reellegion_sprites_enemies_6_1797752818398.jpg,ReelLegion 项目组,原创,按格裁切与边缘去白和无损透明编码,否
+public/assets/sprites/enemy_ember_weaver.webp,项目提供 / Gemini / Pillow,reellegion_sprites_enemies_6_1797752818398.jpg,ReelLegion 项目组,原创,按格裁切与边缘去白和无损透明编码,否
+public/assets/sprites/enemy_clockwork_blade.webp,项目提供 / Gemini / Pillow,reellegion_sprites_enemies_6_1797752818398.jpg,ReelLegion 项目组,原创,按格裁切与边缘去白和无损透明编码,否
+public/assets/sprites/enemy_alch_tinker.webp,项目提供 / Gemini / Pillow,reellegion_sprites_enemies_6_1797752818398.jpg,ReelLegion 项目组,原创,按格裁切与边缘去白和无损透明编码,否
+public/assets/sprites/boss_ram.webp,项目提供 / Gemini / Pillow,reellegion_sprites_bosses_4_1797752778058.jpg,ReelLegion 项目组,原创,按格裁切与边缘去白和无损透明编码,否
+public/assets/sprites/boss_furnace.webp,项目提供 / Gemini / Pillow,reellegion_sprites_bosses_4_1797752778058.jpg,ReelLegion 项目组,原创,按格裁切与边缘去白和无损透明编码,否
+public/assets/sprites/boss_weaver.webp,项目提供 / Gemini / Pillow,reellegion_sprites_bosses_4_1797752778058.jpg,ReelLegion 项目组,原创,按格裁切与边缘去白和无损透明编码,否
+public/assets/sprites/boss_sovereign.webp,项目提供 / Gemini / Pillow,reellegion_sprites_bosses_4_1797752778058.jpg,ReelLegion 项目组,原创,按格裁切与边缘去白和无损透明编码,否
+public/assets/sprites/sir_rivet.webp,项目提供 / Gemini / Pillow,reellegion_sprites_emblems_4_1797752909073.jpg,ReelLegion 项目组,原创,按格裁切与边缘去白和无损透明编码,否
+public/assets/sprites/coin.webp,项目提供 / Gemini / Pillow,reellegion_sprites_emblems_4_1797752909073.jpg,ReelLegion 项目组,原创,按格裁切与边缘去白和无损透明编码,否
+public/assets/sprites/wild_gear.webp,项目提供 / Gemini / Pillow,reellegion_sprites_emblems_4_1797752909073.jpg,ReelLegion 项目组,原创,按格裁切与边缘去白和无损透明编码,否
+public/assets/sprites/crown.webp,项目提供 / Gemini / Pillow,reellegion_sprites_emblems_4_1797752909073.jpg,ReelLegion 项目组,原创,按格裁切与边缘去白和无损透明编码,否

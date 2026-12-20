@@ -20,7 +20,7 @@ targets:
       - path: App
         excludes:
           - Info.plist
-      - path: ../../dist/ios/hexvial
+      - path: ../../dist/ios/www
         type: folder
         buildPhase: resources
     settings:

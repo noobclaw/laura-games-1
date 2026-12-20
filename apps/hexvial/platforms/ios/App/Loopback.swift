@@ -5,7 +5,7 @@ final class Loopback {
     static let port: UInt16 = 49173
     private let queue = DispatchQueue(label: "com.laura.hexvial.loopback")
     private var listener: NWListener?
-    private let root = Bundle.main.resourceURL!.appendingPathComponent("hexvial", isDirectory: true).standardizedFileURL
+    private let root = Bundle.main.resourceURL!.appendingPathComponent("www", isDirectory: true).standardizedFileURL
 
     func start(_ ready: @escaping () -> Void) throws {
         let parameters = NWParameters.tcp

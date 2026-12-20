@@ -1,5 +1,8 @@
 import {
   simulateBattle,
+  traitLimit,
+  traitIds,
+  unpackTraits,
   bases,
   branches,
   synergies,
@@ -153,6 +156,16 @@ function valid(s: ArmySnapshot) {
     Array.isArray(s.units) &&
     s.units.length > 0 &&
     s.units.length <= 9 &&
+    (s.traits === undefined ||
+      (Array.isArray(s.traits) &&
+        s.traits.length === s.units.length &&
+        s.traits.every(
+          (bits) =>
+            Number.isInteger(bits) &&
+            bits >= 0 &&
+            bits < 4 ** traitIds.length &&
+            Object.keys(unpackTraits(bits)).length <= traitLimit,
+        ))) &&
     s.units.every(
       (u) =>
         bases.includes(u.unitId) &&

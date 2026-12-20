@@ -1,0 +1,235 @@
+import { expect, it } from 'vitest'
+import {
+  applyAction,
+  armySnapshot,
+  attributes,
+  computeStateHash,
+  cores,
+  createState,
+  decrees,
+  deserializeAndHealSave,
+  emptyMeta,
+  fighter,
+  metaTree,
+  relics,
+  serializeSave,
+  simulateBattle,
+  unpackTraits,
+  type Base,
+  type Fighter,
+  type TraitId,
+} from '../src/core'
+
+const signatures: [Base, TraitId][] = [
+  ['aegis_pawn', 'bulwark'],
+  ['bolt_marksman', 'pierce'],
+  ['lance_rider', 'swift'],
+  ['ember_weaver', 'scorch'],
+  ['clockwork_blade', 'lethal'],
+  ['alch_tinker', 'midas'],
+  ['wild_jester', 'chaos'],
+]
+const absorb = { type: 'ABSORB_UNIT', index: 0, target: 0 } as const
+it.each(signatures)('imprints %s as %s up to three times', (base, trait) => {
+  let s = createState()
+  s.army[0] = { ...s.army[0], level: 3, xp: 3, promotionId: 'bastion_golem', locked: true }
+  s.bench = Array.from({ length: 4 }, () => fighter(base))
+  for (let i = 1; i <= 4; i++) {
+    const { nextState, events } = applyAction(s, absorb)
+    expect(nextState.army[0].traits).toEqual({ [trait]: Math.min(i, 3) })
+    expect(events.filter((e) => e.type === 'imprint')).toEqual(
+      i > 3 ? [] : [{ type: 'imprint', target: 0, trait, stacks: i }],
+    )
+    s = nextState
+  }
+})
+it('protects a locked donor, accepts a locked recipient and undoes both actions exactly', () => {
+  const s = createState()
+  s.army = [
+    {
+      ...fighter('bolt_marksman'),
+      level: 3,
+      promotionId: 'star_cannon',
+      xp: 3,
+      traits: { pierce: 1, lethal: 2, chaos: 2 },
+      bonusAtk: 50,
+      col: 0,
+    },
+    {
+      ...fighter('aegis_pawn'),
+      level: 2,
+      xp: 2,
+      traits: { lethal: 2, midas: 1, swift: 1, scorch: 2 },
+    },
+  ]
+  const before = computeStateHash(s)
+  const lock = { type: 'TOGGLE_LOCK_UNIT', index: 1 } as const
+  const locked = applyAction(s, lock).nextState
+  expect(applyAction(locked, lock).nextState.army[1].locked).toBe(false)
+  const hash = computeStateHash(locked)
+  for (const [index, target] of [
+    [1, 0],
+    [0, 0],
+    [-1, 1],
+    [0, 2],
+  ]) {
+    const rejected = applyAction(locked, { type: 'FUSE_ALLY', index, target })
+    expect(rejected.nextState).toBe(locked)
+    expect(rejected.events).toEqual([])
+  }
+  const { nextState, events } = applyAction(locked, { type: 'FUSE_ALLY', index: 0, target: 1 })
+  expect(computeStateHash(locked)).toBe(hash)
+  expect(nextState.army).toHaveLength(1)
+  expect(nextState.army[0]).toMatchObject({ locked: true, xp: 3, level: 3 })
+  expect(nextState.army[0].traits).toEqual({ lethal: 3, midas: 1, swift: 1, scorch: 2, pierce: 2 })
+  expect(nextState.army[0].bonusAtk).toBeCloseTo(attributes(s.army[0]).atk * 0.65)
+  expect(events).toContainEqual(expect.objectContaining({ type: 'promotion', index: 0 }))
+  expect(events.filter((e) => e.type === 'imprint')).toEqual([
+    { type: 'imprint', target: 0, trait: 'pierce', stacks: 2 },
+    { type: 'imprint', target: 0, trait: 'lethal', stacks: 3 },
+  ])
+  const restored = applyAction(deserializeAndHealSave(serializeSave(nextState)), {
+    type: 'UNDO',
+  }).nextState
+  expect(computeStateHash(restored)).toBe(hash)
+  expect(computeStateHash(applyAction(restored, { type: 'UNDO' }).nextState)).toBe(before)
+})
+it('keeps existing traits stackable at five without emitting a false imprint', () => {
+  const s = createState()
+  s.army[0].traits = { lethal: 1, chaos: 1, midas: 3, scorch: 1, swift: 1 }
+  s.bench = [fighter('aegis_pawn'), fighter('wild_jester')]
+  const result = applyAction(s, absorb)
+  expect(result.events.some((e) => e.type === 'imprint')).toBe(false)
+  expect(result.nextState.army[0].traits).toEqual(s.army[0].traits)
+  expect(applyAction(result.nextState, absorb).nextState.army[0].traits?.chaos).toBe(2)
+})
+it('repairs malformed traits and lock flags, and preserves legacy and valid units', () => {
+  const s = createState()
+  const traits = {
+    fake: 1,
+    swift: NaN,
+    scorch: 99,
+    pierce: 1.9,
+    lethal: 2,
+    chaos: 3,
+    midas: 2,
+    bulwark: 2,
+  }
+  const healed = deserializeAndHealSave({
+    ...s,
+    army: [{ ...s.army[0], locked: 'true', traits }],
+    bench: [{ ...fighter('lance_rider'), traits: { chaos: -5, lethal: null }, locked: 1 }],
+  })
+  expect(healed.army[0].traits).toEqual({ bulwark: 2, pierce: 1, scorch: 3, lethal: 2, midas: 2 })
+  expect(healed.army[0].locked).toBeUndefined()
+  expect(healed.bench[0]).toEqual(fighter('lance_rider'))
+  expect(deserializeAndHealSave(serializeSave(s))).toEqual(s)
+  expect(armySnapshot(s).traits).toBeUndefined()
+})
+it('packs eight fully geared, locked and imprinted heroes below 2048 bytes', () => {
+  const s = createState(1, { ...emptyMeta(), nodes: metaTree.map((t) => t[0]) }, 1)
+  s.army = Array.from({ length: 8 }, (_, i) => ({
+    ...fighter('clockwork_blade', 2),
+    level: 3,
+    xp: 100,
+    promotionId: 'twin_reaper',
+    bonusHp: 99999998.99,
+    bonusAtk: 99999998.99,
+    locked: true,
+    col: i % 3,
+    row: Math.floor(i / 3),
+    traits: { swift: 3, scorch: 3, lethal: 3, midas: 3, chaos: 3 },
+  }))
+  s.magnetStacks = 37
+  s.crownReady = s.flameReady = true
+  s.coreIds = Object.keys(cores)
+  s.relicIds = Object.keys(relics)
+  s.decreeIds = Object.keys(decrees)
+  const json = JSON.stringify(armySnapshot(s))
+  expect(Buffer.byteLength(json)).toBeLessThan(2048)
+  for (const bits of JSON.parse(json).traits) expect(unpackTraits(bits)).toEqual(s.army[0].traits)
+})
+const team = (...army: Fighter[]) => armySnapshot({ ...createState(), army })
+it('triggers all seven imprints in 50 byte-identical replays after a JSON round trip', () => {
+  const left = team(
+    {
+      ...fighter('bolt_marksman'),
+      bonusHp: 10000,
+      traits: { bulwark: 2, pierce: 2, swift: 3, scorch: 2, lethal: 3 },
+    },
+    { ...fighter('clockwork_blade'), bonusHp: 5000, row: 0, traits: { chaos: 2, midas: 3 } },
+  )
+  const right = team(
+    { ...fighter('aegis_pawn'), bonusHp: 30000, bonusAtk: 150 },
+    { ...fighter('bolt_marksman'), col: 0, bonusHp: 30000, bonusAtk: 80 },
+  )
+  const replay = () => simulateBattle(1, JSON.parse(JSON.stringify(left)), right)
+  const r = replay()
+  const events = (source: number, type: string) =>
+    r.events.filter((e) => e.source === source && e.type === type)
+  const opening = r.keyframes[0].units[0]
+  expect(opening[3]).toBe(Math.round(opening[2] * 0.24))
+  expect(events(0, 'pierce')[0]).toMatchObject({ target: 3, value: 11 })
+  expect(events(0, 'burn').length).toBeGreaterThan(0)
+  expect(events(0, 'crit')[0].value).toBe(Math.round(21 * 2.45))
+  expect(events(0, 'double').length).toBeGreaterThan(0)
+  const attacks = events(0, 'attack')
+  expect(attacks[1].tick - attacks[0].tick).toBe(Math.round(28 / 1.54))
+  expect(r.gold[0]).toBeGreaterThan(0)
+  expect(events(1, 'gold')).toHaveLength(r.gold[0])
+  const thirds = events(1, 'attack')
+    .filter((_, i) => i % 3 === 2)
+    .map((e) => e.tick)
+  for (const kind of ['shield', 'heal', 'spark']) {
+    expect(events(1, kind).length).toBeGreaterThan(0)
+    for (const e of events(1, kind)) expect(thirds).toContain(e.tick)
+  }
+  const bytes = JSON.stringify(r)
+  for (let i = 0; i < 50; i++) expect(JSON.stringify(replay())).toBe(bytes)
+})
+it('pierces a fraction of armor and splashes only the nearest unit behind in either direction', () => {
+  const archer = team({ ...fighter('bolt_marksman'), bonusAtk: 79, traits: { pierce: 2 } })
+  archer.passive = { crit: -1, range: 5 }
+  const targets = team(
+    ...[2, 1, 0].map((col) => ({ ...fighter('bolt_marksman'), col, bonusHp: 1500 })),
+  )
+  targets.passive = { armor: 0.5, range: 5 }
+  for (const right of [false, true]) {
+    const r = right ? simulateBattle(9, targets, archer) : simulateBattle(9, archer, targets)
+    const hits = r.events.filter(
+      (e) => e.source === (right ? 3 : 0) && ['hit', 'pierce'].includes(e.type),
+    )
+    const first = right ? 0 : 1
+    expect(hits[0]).toMatchObject({ target: first, value: 68 })
+    expect(hits[1]).toMatchObject({ type: 'pierce', target: first + 1, value: 34 })
+    expect(hits[2].tick).toBeGreaterThan(hits[0].tick)
+  }
+})
+it('shares life and shield limits across all trait damage within each second', () => {
+  const attack = team({
+    ...fighter('bolt_marksman'),
+    bonusAtk: 10000,
+    bonusHp: 50000,
+    traits: { swift: 3, scorch: 3, lethal: 3, pierce: 3, chaos: 3 },
+  })
+  const defend = team(
+    ...[2, 0].map((col) => ({ ...fighter('aegis_pawn'), col, traits: { bulwark: 3 } })),
+  )
+  defend.passive = {}
+  const r = simulateBattle(1, attack, defend, { damageCap: 0.1, shieldShredCap: 0.2 })
+  const totals = new Map<string, number>()
+  for (const e of r.events) {
+    if (
+      e.source ||
+      e.tick > 1200 ||
+      !['block', 'hit', 'crit', 'pierce', 'burn', 'spark'].includes(e.type)
+    )
+      continue
+    const shield = e.type === 'block'
+    const key = [e.target, Math.ceil(e.tick / 30), shield].join('/')
+    const total = (totals.get(key) ?? 0) + e.value
+    totals.set(key, total)
+    expect(total).toBeLessThanOrEqual(shield ? 36 : 18)
+  }
+  expect(totals.size).toBeGreaterThan(10)
+})

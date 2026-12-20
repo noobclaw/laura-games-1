@@ -1579,27 +1579,13 @@ dialog .shrine button {
 }
 .gain.burstStats {
   font-weight: 900;
-  font-size: 1.1em;
-  top: 4%;
   z-index: 6;
-  animation: stats 1.6s both;
-}
-@keyframes stats {
-  0% {
-    scale: 0.6;
-  }
-  16% {
-    scale: 1.16;
-  }
-  32% {
-    scale: 1;
-  }
-  80% {
-    opacity: 1;
-  }
-  100% {
-    opacity: 0;
-  }
+  line-height: 1.35;
+  border-radius: 12px;
+  font-size: 0.95em;
+  border-color: #ffcb54;
+  box-shadow: 0 0 12px #ffb0427a;
+  animation: imprintRise 1.6s ease-out both;
 }
 .levelGain {
   display: block;
@@ -1617,4 +1603,96 @@ dialog .shrine button {
 .dim .rolling.hot:after {
   box-shadow: none;
   border-color: #ffc337;
+}
+
+/* M5 · formation markers and inspect */
+.badge strong {
+  position: absolute;
+  right: 0;
+  bottom: 100%;
+  padding: 1px 3px;
+  font-size: 1.25em;
+  background: #100f29ed;
+  color: #ffda67;
+  text-shadow: 0 0 6px #ff9000;
+  border-radius: 5px 5px 0 0;
+}
+.inspect .bar h2 {
+  max-width: calc(100% - 84px);
+  font-size: 1.16em;
+  overflow-wrap: anywhere;
+}
+.inspect:has(.unitActions) {
+  font-size: clamp(15px, 4.2vmin, 19px);
+}
+.inspect .traits {
+  padding: 0.65em 0.85em;
+  border-radius: 12px;
+  background: #0d112aab;
+  border: 1px solid #665687;
+  text-align: left;
+}
+.traits h3 {
+  margin: 0 0 0.3em;
+}
+.traits div {
+  display: grid;
+  grid-template-columns: 34% 1fr;
+  align-items: center;
+  padding: 0.5em 0;
+  gap: 0.6em;
+  font-size: 0.91em;
+  overflow-wrap: anywhere;
+  border-top: 1px solid #ffffff21;
+}
+.traits strong {
+  color: #93f8ef;
+}
+.traits span {
+  color: #e2e4ff;
+  font-weight: 550;
+}
+.unitActions {
+  margin-top: 14px;
+  gap: 8px;
+}
+.unitActions button:first-child {
+  flex: 1.6;
+}
+.feedTargets summary {
+  cursor: pointer;
+  padding: 14px 0 4px;
+  color: #ffdd83;
+}
+.wide.feed {
+  font-size: 0.91em;
+  padding: 9px;
+  overflow-wrap: anywhere;
+}
+.feed small {
+  display: block;
+  color: #99fff6;
+  margin-top: 5px;
+}
+.burstStats strong,
+.levelGain span {
+  display: block;
+  color: #ffde78;
+  text-shadow: 0 1px 3px #7a3503;
+  font-size: 1.16em;
+  text-transform: uppercase;
+}
+@keyframes imprintRise {
+  from {
+    transform: translateY(10px) scale(0.88);
+  }
+  16%,
+  76% {
+    transform: translateY(0);
+    opacity: 1;
+  }
+  to {
+    transform: translateY(-10px);
+    opacity: 0;
+  }
 }

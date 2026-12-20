@@ -18,6 +18,7 @@ import {
   spinCost,
   windowAt,
 } from './reel'
+import { imprint } from './data/traits'
 import { attributes, branches, bases, synergies } from './data/units'
 
 import { cores, corePrice } from './data/cores'
@@ -121,6 +122,10 @@ function resolve(s: GameState, events: GameEvent[], rng: ReturnType<typeof creat
   }
 }
 const valid = (i: number, n: number) => Number.isInteger(i) && i >= 0 && i < n
+// Events and previews address the recipient after removal of the donor.
+export function recipientIndex(action: Extract<Action, { target: number }>) {
+  return action.target - Number(action.type === 'FUSE_ALLY' && action.index < action.target)
+}
 export function applyAction(
   state: GameState,
   a: Action,
@@ -333,31 +338,44 @@ export function applyAction(
       }
       break
     }
+    case 'TOGGLE_LOCK_UNIT':
+      if (!prep || !valid(index, s.army.length)) return reject()
+      s.army[index] = { ...unit, locked: !unit.locked }
+      break
+    case 'FUSE_ALLY':
     case 'ABSORB_UNIT': {
+      const ally = a.type === 'FUSE_ALLY'
+      const source = ally ? s.army : s.bench
+      if (!prep || !valid(index, source.length) || !valid(a.target, s.army.length)) return reject()
+      const donorUnit = source[index]
+      if (ally && (index === a.target || donorUnit.locked)) return reject()
       const target = s.army[a.target]
-      if (!prep || !food || !target || !Number.isInteger(index) || !Number.isInteger(a.target))
-        return reject()
+      const { traits, changed } = imprint(target, donorUnit, ally)
       if (mod.magnet) s.magnetStacks++
       if (mod.resonant_anvil) s.gold += mod.resonant_anvil
-      const donor = attributes(food),
+      const donor = attributes(donorUnit),
         ratio = 0.65 + (mod.absorb || 0),
         xp =
           target.xp +
           1 +
           (mod.xp || 0) +
-          Number(s.tutorial && target.xp === 0 && food.starTier === 2)
+          Number(s.tutorial && target.xp === 0 && donorUnit.starTier === 2)
       const level = levelAt(xp)
-      s.bench.splice(index, 1)
+      source.splice(index, 1)
+      const recipient = recipientIndex(a)
       const gain = (v: number) => Math.round(v * ratio * 100) / 100
-      s.army[a.target] = {
+      s.army[recipient] = {
         ...target,
+        traits,
         level,
         xp,
         bonusHp: Math.round((gain(donor.hp) + target.bonusHp) * 100) / 100,
         bonusAtk: Math.round((gain(donor.atk) + target.bonusAtk) * 100) / 100,
       }
+      for (const trait of changed)
+        events.push({ type: 'imprint', target: recipient, trait, stacks: traits[trait] })
       if (level === 3 && !target.promotionId)
-        events.push({ type: 'promotion', index: a.target, options: branches[target.unitId] })
+        events.push({ type: 'promotion', index: recipient, options: branches[target.unitId] })
       if (s.tutorial) s.tutorial = 'battle'
       unlock(s, 'absorb')
       break

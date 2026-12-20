@@ -7,6 +7,7 @@ import {
   type GameState,
 } from './state'
 import { shrineAt } from './data/events'
+import { traitIds, traitLimit, type Traits } from './data/traits'
 import { bases, branches, type Base } from './data/units'
 import { blueprints, type Tile } from './data/blueprints'
 import { cores } from './data/cores'
@@ -126,6 +127,13 @@ function healSnapshot(raw: Dict): Snapshot {
         level === 3 ? (branches[id].find((p) => p === u.promotionId) ?? null) : null
       const bonus = (v: unknown) =>
         typeof v === 'number' && Number.isFinite(v) ? Math.min(99999999, Math.max(0, v)) : 0
+      const traits: Traits = {}
+      const saved = obj(u.traits)
+      for (const key of traitIds) {
+        const stacks = num(saved[key], 0, 3)
+        if (stacks) traits[key] = stacks
+        if (Object.keys(traits).length === traitLimit) break
+      }
       out.push({
         ...fighter(id, num(u.starTier, 0, 2)),
         col,
@@ -135,6 +143,8 @@ function healSnapshot(raw: Dict): Snapshot {
         promotionId,
         bonusHp: bonus(u.bonusHp),
         bonusAtk: bonus(u.bonusAtk),
+        ...(Object.keys(traits).length ? { traits } : {}),
+        ...(typeof u.locked === 'boolean' ? { locked: u.locked } : {}),
       })
     }
     return out

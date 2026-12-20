@@ -1,7 +1,7 @@
 import './ui/style.css'
 import {
-  applyAction,
   cores,
+  recipientIndex,
   lockedReplay,
   paylines,
   windowAt,
@@ -30,6 +30,9 @@ import {
   result,
   promotion,
   unitStats,
+  imprintNames,
+  fusionPreview,
+  statChange,
   deployedStats,
 } from './ui/views'
 import { initPlatform, platformBridge } from './platform/bridge'
@@ -173,6 +176,7 @@ function run(a: Action) {
       batches[batches.length - 1].push({ index: Number(e.index), line: Number(e.line) })
   }
   ui.panel = ''
+  if (a.type === 'TOGGLE_LOCK_UNIT') ui.inspect = 'unit:' + a.index
   if (a.type === 'SPIN') {
     const rolls = events.filter((e) => e.type === 'payout')
     if (rolls.length > 1) {
@@ -206,36 +210,52 @@ function run(a: Action) {
     react('bravo')
     sound(a.type === 'CHOOSE_PROMOTION' ? 'evolve' : 'win')
   }
-  if (a.type === 'FORGE_REEL_TILE' || a.type === 'CHOOSE_PROMOTION' || a.type === 'ABSORB_UNIT')
-    sound('forge')
+  const fusion = a.type === 'ABSORB_UNIT' || a.type === 'FUSE_ALLY'
+  if (a.type === 'FORGE_REEL_TILE' || a.type === 'CHOOSE_PROMOTION' || fusion) sound('forge')
   if (a.type === 'BUY_RELIC' || a.type === 'BUY_CORE' || a.type === 'CLAIM_DAILY_CHECKIN')
     sound('coin')
   if (['BUY_META_NODE', 'CLAIM_DAILY_CHECKIN'].includes(a.type)) ui.panel = 'tree'
   render()
-  if (a.type === 'ABSORB_UNIT') {
+  if (fusion) {
+    const recipient = recipientIndex(a)
+    const names = imprintNames(events)
+    const burst = names ? t('imprintToast', { traits: names }) : ''
     const old = deployedStats(before.army[a.target], before)
-    const next = deployedStats(s.army[a.target], s)
-    const label =
-      '+' +
-      (next.hp - old.hp) +
-      ' ' +
-      t('hp') +
-      ' · +' +
-      (next.atk - old.atk) +
-      ' ' +
-      t('atk') +
-      '!'
+    const next = deployedStats(s.army[recipient], s)
+    const label = statChange(old, next) + '!'
     if (dialog.open) {
       const gain = document.createElement('strong')
       gain.className = 'levelGain'
       gain.textContent = label
+      if (burst) {
+        const line = document.createElement('span')
+        line.textContent = burst
+        gain.append(line)
+      }
       dialog.querySelector('.bar')?.after(gain)
     } else {
-      const el = root.querySelector<HTMLElement>('.gain')!
+      const u = s.army[recipient]
+      const cell = root.querySelector<HTMLElement>(`[data-act="cell:${u.row * 3 + u.col}"]`)!
+      const el = document.createElement('div')
+      el.className = 'gain burstStats'
       el.textContent = label
-      el.hidden = false
-      el.classList.add('burstStats')
-      setTimeout(() => el.remove(), 1600)
+      cell.parentElement!.append(el)
+      if (burst) {
+        const line = document.createElement('strong')
+        line.textContent = burst
+        el.prepend(line)
+      }
+      const arenaWidth = cell.parentElement!.clientWidth
+      const half = el.offsetWidth / 2 + 5
+      el.style.left = Math.min(arenaWidth - half, Math.max(half, cell.offsetLeft)) + 'px'
+      const clearance = cell.offsetHeight * (u.promotionId ? 1.1 : 0.75)
+      el.style.top = Math.max(2, cell.offsetTop - clearance - el.offsetHeight) + 'px'
+      const hint = root.querySelector<HTMLElement>('.hint')
+      if (hint && hint.offsetTop + hint.offsetHeight > el.offsetTop) hint.hidden = true
+      setTimeout(() => {
+        el.remove()
+        if (hint) hint.hidden = false
+      }, 1600)
     }
   }
   if (a.type === 'VISIT_SHRINE') {
@@ -491,6 +511,10 @@ function action(cmd: string) {
       break
     case 'shrine':
       return run({ type: 'VISIT_SHRINE', choice: i })
+    case 'lock':
+      return run({ type: 'TOGGLE_LOCK_UNIT', index: i })
+    case 'feed':
+      return run({ type: 'FUSE_ALLY', index: i, target: Number(dir) })
     case 'fuse':
       return run({ type: 'ABSORB_UNIT', index: 0, target: i })
     case 'spin':
@@ -578,27 +602,22 @@ function preview(index: number) {
     el.textContent = t('unit.' + food.unitId) + ' · ' + unitStats(food)
     return
   }
-  const after = applyAction(s, { type: 'ABSORB_UNIT', index: ui.bench, target: index }).nextState
-  const next = after.army[index]
-  const a = deployedStats(old, s),
-    b = deployedStats(next, after)
-  el.textContent =
-    t('unit.' + food.unitId) +
-    ' → ' +
-    t('hp') +
-    ' +' +
-    Math.round(b.hp - a.hp) +
-    ' · ' +
-    t('atk') +
-    ' +' +
-    Math.round(b.atk - a.atk) +
-    ' · ' +
-    t('xp') +
-    ' +' +
-    (next.xp - old.xp) +
-    ' ↑ ' +
-    t('level', { n: next.level })
+  el.textContent = fusionPreview(ui.bench, index)
 }
+root.addEventListener('pointermove', (e) => {
+  if (e.pointerType !== 'mouse' || e.buttons) return
+  const button = (e.target as Element).closest<HTMLElement>('.fuse')
+  if (!button) return
+  const el = root.querySelector<HTMLElement>('.gain:not(.burstStats)')!
+  if (!el.hidden) return
+  el.textContent = fusionPreview(0, Number(button.dataset.act!.split(':')[1]))
+  el.hidden = false
+})
+root.addEventListener('pointerout', (e) => {
+  if (!(e.target as Element).closest('.fuse')) return
+  const el = root.querySelector<HTMLElement>('.gain:not(.burstStats)')
+  if (el) el.hidden = true
+})
 const ghost = document.createElement('div')
 ghost.id = 'drag'
 ghost.hidden = true
@@ -814,7 +833,7 @@ Object.assign(window, {
   render_game_to_text: () =>
     JSON.stringify({
       mode: ui.home ? 'home' : s.phase,
-      dialog: ui.panel,
+      dialog: ui.inspect || ui.panel,
       wave: s.wave,
       hearts: s.hearts,
       gold: s.gold,

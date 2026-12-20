@@ -1,3 +1,5 @@
+import type { Traits } from './traits'
+
 export const branches = {
   aegis_pawn: ['bastion_golem', 'cinder_zealot'],
   bolt_marksman: ['gale_volley', 'star_cannon'],
@@ -39,6 +41,8 @@ export const units = {
   gilded_forger: stats(169, 24, 4, 26, 'ember', 'mythril'),
 }
 export type Placement = {
+  traits?: Traits
+  locked?: boolean
   echoOf?: number
   col: number
   row: number

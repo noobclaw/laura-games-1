@@ -1,10 +1,12 @@
 import { createRng, seedFromString, type RngState } from './prng'
 import { blueprints, type Tile } from './data/blueprints'
 import { permanent, type Gear } from './data/effects'
+import { packTraits } from './data/traits'
 import { recruit, synergies, type Placement, type Promotion, type Base } from './data/units'
 
 export type ArmySnapshot = Gear & {
   units: Placement[]
+  traits?: number[]
   synergies: ReturnType<typeof synergies>
   boss: number | null
   budget?: number[]
@@ -78,7 +80,8 @@ export type Action =
   | { type: 'VISIT_SHRINE'; choice: number }
   | { type: 'NUDGE'; col: number; direction: 1 | -1 }
   | { type: 'PLACE_UNIT' | 'MOVE_UNIT'; index: number; col: number; row: number }
-  | { type: 'ABSORB_UNIT'; index: number; target: number }
+  | { type: 'TOGGLE_LOCK_UNIT'; index: number }
+  | { type: 'ABSORB_UNIT' | 'FUSE_ALLY'; index: number; target: number }
   | { type: 'CHOOSE_PROMOTION'; index: number; promotionId: Promotion }
   | { type: 'BUY_CORE' | 'BUY_RELIC' | 'BUY_META_NODE' | 'CHOOSE_DECREE'; id: string }
   | { type: 'REROLL_SHOP'; pricing?: 'sunforge' }
@@ -161,8 +164,10 @@ export function armySnapshot(s: Run): ArmySnapshot {
   }
   if (s.crownReady) combat.shield = (combat.shield || 0) + 0.18
   if (s.flameReady) combat.flame = 1
+  const packed = army.map((u) => packTraits(u.traits))
   return {
-    units: army.map(({ xp, ...u }) => u),
+    units: army.map(({ xp, traits, locked, ...u }) => u),
+    ...(packed.some(Boolean) ? { traits: packed } : {}),
     synergies: synergies(army),
     passive: combat,
     relicIds: [...relicIds],

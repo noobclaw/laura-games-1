@@ -1,5 +1,11 @@
 import {
   achievements,
+  applyAction,
+  traitIds,
+  traitLimit,
+  type GameEvent,
+  traitRates,
+  recipientIndex,
   shrineAt,
   shrineOptions,
   armySnapshot,
@@ -151,7 +157,9 @@ function badge(i: number) {
   const pips = Math.min(3, u.xp)
   const compact = (n: number) =>
     n >= 10000 ? Math.round(n / 1000) + 'k' : n >= 1000 ? Math.round(n / 100) / 10 + 'k' : n
-  return `<span class="badge" title="${unitStats(u)}"><b>${t('badgeLevel', { n: u.level })} ${'★'.repeat(u.starTier)} <i>${'●'.repeat(pips) + '○'.repeat(3 - pips)}</i></b><span>⚔${compact(atk)} ♥${compact(hp)}</span></span>`
+  const count = Object.keys(u.traits ?? {}).length
+  const mark = (u.locked ? '🔒' : '') + (count ? '✦' + count : '')
+  return `<span class="badge" title="${unitStats(u)}">${mark ? `<strong>${mark}</strong>` : ''}<b>${t('badgeLevel', { n: u.level })} ${'★'.repeat(u.starTier)} <i>${'●'.repeat(pips) + '○'.repeat(3 - pips)}</i></b><span>⚔${compact(atk)} ♥${compact(hp)}</span></span>`
 }
 function targets() {
   const enemy = waveArmy(s.wave, s.ascension)
@@ -288,6 +296,80 @@ const close = () => b('close', '×', 'x', false, t('close'))
 function shell(key: string, body: string, required = false) {
   return `<div class="bar"><h2>${t(key)}</h2>${required ? '' : close()}</div>${body}`
 }
+function traitName(trait: string, stacks: number) {
+  return t('trait.' + trait) + ' ' + 'I'.repeat(stacks)
+}
+export function imprintNames(events: GameEvent[]) {
+  return events
+    .filter((e) => e.type === 'imprint')
+    .map((e) => traitName(String(e.trait), Number(e.stacks)))
+    .join(' · ')
+}
+export function statChange(
+  old: ReturnType<typeof deployedStats>,
+  next: ReturnType<typeof deployedStats>,
+) {
+  const signed = (n: number) => (n >= 0 ? '+' : '') + n
+  return (
+    signed(next.hp - old.hp) + ' ' + t('hp') + ' · ' + signed(next.atk - old.atk) + ' ' + t('atk')
+  )
+}
+export function fusionPreview(index: number, target: number, ally = false) {
+  const action = { type: ally ? 'FUSE_ALLY' : 'ABSORB_UNIT', index, target } as const
+  const { nextState, events } = applyAction(s, action)
+  if (nextState === s) return ''
+  const unit = s.army[target]
+  const next = nextState.army[recipientIndex(action)]
+  const old = deployedStats(unit, s),
+    stats = deployedStats(next, nextState)
+  const names = imprintNames(events)
+  return (
+    `${statChange(old, stats)} · +${next.xp - unit.xp} ${t('xp')}` +
+    (next.level > unit.level ? ' ↑ ' + t('badgeLevel', { n: next.level }) : '') +
+    (names ? ' · ✦ ' + names : '')
+  )
+}
+
+function traitList(u: Placement) {
+  const ids = traitIds.filter((id) => u.traits?.[id])
+  if (!ids.length) return ''
+  return (
+    `<section class="traits"><h3>✦ ${t('imprints')} · ${ids.length}/${traitLimit}</h3>` +
+    ids
+      .map((id) => {
+        const n = u.traits![id]!
+        const [a, b, c] = traitRates[id].map((v) => Math.round(100 * v * n))
+        return `<div><strong>${traitName(id, n)}</strong><span>${t('bonus.' + id, { a, b, c })}</span></div>`
+      })
+      .join('') +
+    '</section>'
+  )
+}
+function unitActions(index: number) {
+  const u = s.army[index]
+  const lock = u.locked ? '🔓 ' + t('unlockCarry') : '🔒 ' + t('lockCarry')
+  const controls = `<div class="row unitActions">${b('lock:' + index, lock, 'gold')}${b('move:' + index, t('moveUnit'), 'mint')}</div>`
+  if (u.locked || s.army.length < 2) return controls
+  const carry = s.army.findIndex((v) => v.locked)
+  function feed(target: number) {
+    const v = s.army[target]
+    const label =
+      (v.locked ? '🔒 ' + t('feedCarry') + ' · ' : '') + t('unit.' + (v.promotionId ?? v.unitId))
+    return b(
+      'feed:' + index + ':' + target,
+      `${label} · ${t('badgeLevel', { n: v.level })} 〔${v.col + 1},${v.row + 1}〕<small>${fusionPreview(index, target, true)}</small>`,
+      'wide feed',
+    )
+  }
+  const others = s.army.map((_, i) => (i === index || i === carry ? '' : feed(i))).join('')
+  return (
+    controls +
+    (carry >= 0 ? feed(carry) : '') +
+    (others
+      ? `<details class="feedTargets"><summary>${t('feedAlly')}</summary>${others}</details>`
+      : '')
+  )
+}
 export function inspect(id: string) {
   const [kind, num] = id.split(':'),
     i = +num
@@ -314,7 +396,7 @@ export function inspect(id: string) {
        attributes(u)
          .factions.map((f) => t(f))
          .join(' / ')
- }</p>${kind === 'unit' ? b('move:' + i, t('moveUnit'), 'mint wide') : ''}`,
+ }</p>${traitList(u)}${kind === 'unit' ? unitActions(i) : ''}`,
     )
   }
   if (id in units)

@@ -33,3 +33,10 @@ Original prompt: Read and execute task-m2-ui-engine.md strictly.
 - python3 tools/slice_sprites.py 与 python3 tools/gen_audio.py 生成 36 张透明 WebP、18 个单声道 PCM WAV。精灵四角透明，完全不透明像素占 25.9%–70.9%。音频共 2,390,008 字节，两次生成逐文件校验一致。抽听机械音和跨循环点的音乐片段。Chromium 验证解码、静音零输出、两轮后台恢复、单一配乐实例和模拟解码失败后的合成回退。iOS 静态服务器允许 audio/wav 并通过 swiftc -typecheck，原有 ambient 混音保持不变。
 - 本地执行 npm run check、npm test、npm run check:i18n、npm run check:channels、npm run build、python3 tests/test_ios_tools.py。9 个 Vitest 文件 76 项通过，含 1,000 次撤销哈希和 50 次逐字节回放，10 语言各 362 键，双渠道与 8 项 iOS 工具测试通过。CI 直接调用锁文件已安装的 playwright-core 1.56.1。未触发远端 Ubuntu CI，未做 iOS 真机、扬声器和十语言母语审校。
 - 构建后在应用目录依次运行 node scripts/verify-m2.mjs、node scripts/verify-m3.mjs、node scripts/verify-m35.mjs、node scripts/verify-m4.mjs。M4 的前六张截图从新局实际点击取得，后四张使用独立存档展示进阶阵容、神殿和空转。另逐个检查 14 个分支在觉醒弹窗、战斗、图鉴和 1080×1350 分享卡使用各自的 WebP。结果在 qa/m4-report.json，10 张截图按既有惯例留在本地 qa/m4-shots/。没有重启 5199 或提交推送。
+
+## M5 · 2026-12-20
+
+- 执行 task-m5-imprint.md。候补融合和场上融合共用属性与经验规则。职业签名优先，再按固定词条顺序继承场上供体的铭刻。同一词条只报告最终层数。快照按阵容下标用 14 位记录七种层数，锁定只保存在本地。锁定、场上融合纳入 1,000 次撤销测试。
+- 首次 500 组配对模拟贪心第 20 波 80%，随机 2%。保留前三波预算、机器人和门槛，将后续二次增长系数从 30 调至 48。复测为 63.2% 和 0.6%，教学 500/500，详见 qa/SIMULATION.md。
+- 备战详情页支持一键锁定、指定场上接收者和喂给锁定主力。多名主力时首位锁定者显示快捷入口，其余在展开列表中。悬停、拖放和详情预览共用实际融合逻辑。战斗中连击、点金和混沌按攻击次数判定，不按多发弹数重复触发。混沌治疗优先生命比例最低的受伤队友，无受伤队友时回到自身。
+- 完整本地验收通过。两套 TypeScript 检查、90 项 Vitest（新增 14 项）、10 种语言各 382 键、双渠道纯度、生产和内核构建、8 项 iOS 工具测试。满配八人快照实测 2019 字节，含词条的 50 次回放逐字节一致。运行 npm run build 后用 node scripts/verify-m5.mjs 可复验。qa/m5-shots/ 三张图均来自同一局真实教学操作，另用独立存档检查十语言 320×568 五词条排版和操作。未做真机或母语审校，模拟不覆盖主动合并场上单位的策略。

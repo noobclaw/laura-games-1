@@ -22,6 +22,10 @@ for (const id of locales) {
 const check = (k) => {
   if (!en[k]) errors.push('missing source ' + k)
 }
+for (const id of core.traitIds) {
+  check('trait.' + id)
+  check('bonus.' + id)
+}
 for (const id of core.shrines)
   for (const suffix of ['', '.0', '.1', '.2']) check('shrine.' + id + suffix)
 for (const id in core.units) {

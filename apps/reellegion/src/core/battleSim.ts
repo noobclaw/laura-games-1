@@ -1,3 +1,4 @@
+import { traitRates, unpackTraits } from './data/traits'
 import { attributes } from './data/units'
 import { effects } from './data/effects'
 import { bosses } from './data/waves'
@@ -40,6 +41,7 @@ function deploy(snapshot: ArmySnapshot, side: number, offset: number) {
   const mod = effects(snapshot)
   const { ironwall, zephyr, ember } = snapshot.synergies
   return snapshot.units.map((u, i) => {
+    const traits = unpackTraits(snapshot.traits?.[u.echoOf ?? i])
     const stats = attributes(u),
       form = u.promotionId ?? u.unitId
     const buff = u.echoOf === undefined ? 1 : mod.ruby
@@ -70,6 +72,8 @@ function deploy(snapshot: ArmySnapshot, side: number, offset: number) {
       id: offset + i,
       side,
       form,
+      traits,
+      attacks: 0,
       mod,
       max,
       hp: max,
@@ -81,12 +85,19 @@ function deploy(snapshot: ArmySnapshot, side: number, offset: number) {
       range: stats.range + (mod.range || 0),
       step: 0.065 * (1 + zephyr * 0.13 + (mod.move || 0)),
       stacks: 0,
-      speed: 1 + zephyr * 0.12 + (mod.speed || 0),
+      speed: 1 + zephyr * 0.12 + (traits.swift ?? 0) * traitRates.swift[0] + (mod.speed || 0),
       period: stats.cooldown,
       ready: 0,
-      shield: Math.round(max * (ironwall * 0.11 + (mod.shield || 0))),
+      shield: Math.round(
+        max * (ironwall * 0.11 + (traits.bulwark ?? 0) * traitRates.bulwark[0] + (mod.shield || 0)),
+      ),
       armor: ironwall * 0.045 + (mod.armor || 0),
-      crit: 0.04 + zephyr * 0.06 + (mod.crit || 0) + (form === 'star_cannon' ? 0.32 : 0),
+      crit:
+        0.04 +
+        (traits.lethal ?? 0) * traitRates.lethal[0] +
+        zephyr * 0.06 +
+        (mod.crit || 0) +
+        (form === 'star_cannon' ? 0.32 : 0),
       ember,
       burn: 0,
       burningUntil: 0,
@@ -116,6 +127,7 @@ export function simulateBattle(
   const events: BattleEvent[] = [],
     keyframes: Frame[] = [],
     gold = [0, 0],
+    bonusGold = [0, 0],
     damage = all.map(() => 0)
   const missiles: { a: Unit; b: Unit; due: number; power: number }[] = []
   let tick = 0
@@ -173,7 +185,11 @@ export function simulateBattle(
   }
   function hit(a: Unit, b: Unit, power: number, type = 'hit') {
     if (!b.hp) return
-    const defense = b.armor - (b.broken > tick ? 0.25 : 0) - (a.mod.pierce || 0)
+    const defense =
+      b.armor -
+      Math.max(0, b.armor) * (a.traits.pierce ?? 0) * traitRates.pierce[0] -
+      (b.broken > tick ? 0.25 : 0) -
+      (a.mod.pierce || 0)
     const raw = Math.max(
       1,
       Math.round(
@@ -267,7 +283,8 @@ export function simulateBattle(
     const dealt = hit(
       a,
       b,
-      power * (crit ? 1.7 + (a.mod.critDamage || 0) : 1),
+      power *
+        (crit ? 1.7 + (a.mod.critDamage || 0) + (a.traits.lethal ?? 0) * traitRates.lethal[1] : 1),
       crit ? 'crit' : 'hit',
     )
     if (crit && a.mod.comet) {
@@ -278,7 +295,16 @@ export function simulateBattle(
         hit(a, next, dealt * a.mod.comet, 'spark')
       }
     }
-    burn(a, b, a.ember * 0.045 + (a.mod.burn || 0))
+    burn(a, b, a.ember * 0.045 + (a.mod.burn || 0) + (a.traits.scorch ?? 0) * traitRates.scorch[0])
+    if (a.traits.pierce) {
+      // Closest living enemy farther into the opposing formation, mirrored for the right team.
+      let behind: Unit | undefined
+      for (const c of teams[b.side]) {
+        if (!c.hp || (c.x - b.x) * (a.side ? -1 : 1) <= 0) continue
+        if (!behind || distance(b, c) < distance(b, behind)) behind = c
+      }
+      if (behind) hit(a, behind, power * traitRates.pierce[1] * a.traits.pierce, 'pierce')
+    }
     if (a.form === 'nova_archmage' || a.form === 'volt_lancer') {
       const nova = a.form === 'nova_archmage'
       emit(nova ? 'meteor' : 'chain', a, b)
@@ -293,6 +319,33 @@ export function simulateBattle(
             hit(a, c, power * 0.55, 'splash')
           }
         }
+    }
+  }
+  // Roll once per attack, even for volleys. Bonus strikes cannot recursively proc.
+  function attackTraits(a: Unit, b: Unit, power: number) {
+    const { midas, chaos, swift } = a.traits
+    if (midas && rng.next() < midas * traitRates.midas[0]) {
+      bonusGold[a.side]++
+      emit('gold', a, a, 1)
+    }
+    if (chaos && ++a.attacks % 3 === 0) {
+      const burst = rng.int(3)
+      if (burst === 0) {
+        emit('chain', a, b)
+        hit(a, b, a.atk * traitRates.chaos[0] * chaos, 'spark')
+      } else if (burst === 1) {
+        let ally: Unit | undefined
+        for (const c of teams[a.side]) {
+          if (!c.hp || c === a || c.hp === c.max) continue
+          if (!ally || c.hp / c.max < ally.hp / ally.max) ally = c
+        }
+        const recipient = ally ?? a
+        heal(a, recipient, recipient.max * traitRates.chaos[1] * chaos)
+      } else shield(a, a, a.max * traitRates.chaos[2] * chaos)
+    }
+    if (swift && a.hp && b.hp && rng.next() < swift * traitRates.swift[1]) {
+      emit('double', a, b)
+      strike(a, b, power)
     }
   }
   function target(a: Unit, back = false) {
@@ -427,6 +480,8 @@ export function simulateBattle(
         emit('gold', a, a, 1)
       }
       const power = a.atk * (frenzy ? 1.4 : 1)
+      attackTraits(a, b, power)
+      if (!a.hp || !b.hp) continue
       if (a.range < 3) {
         strike(a, b, power)
         continue
@@ -457,7 +512,7 @@ export function simulateBattle(
     ticks: tick,
     winner,
     damage,
-    gold,
+    gold: gold.map((n, side) => n + bonusGold[side]),
     survivingHp,
   }
   return { ...result, replayHash: seedFromString(JSON.stringify(result)).toString(16) }

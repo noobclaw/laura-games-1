@@ -60,7 +60,7 @@ export function waveArmy(wave: number, ascension = 0): ArmySnapshot {
     for (const [k, v] of Object.entries(mod)) passive[k] = (passive[k] || 0) + v
   // Preserve the opening threat budget. Later waves offset compound growth from fusions.
   const scale =
-    (1 + 30 * Math.min(1, Math.max(0, (wave - 3) / 17)) ** 2) * (1 + Math.max(0, wave - 20) * 0.11)
+    (1 + 48 * Math.min(1, Math.max(0, (wave - 3) / 17)) ** 2) * (1 + Math.max(0, wave - 20) * 0.11)
   const soldiers = formation
     .split('')
     .map((id, i) => recruit(bases[+id], 2 - Math.floor(i / 3), (i + 1) % 3))

@@ -31,6 +31,7 @@ const gold = '#ffbd35',
   cyan = '#38f2e6',
   red = '#ff5555',
   violet = '#c484ff'
+type LabelBox = { x: number; y: number; half: number; size: number }
 const clamp = (x: number) => Math.max(0, Math.min(1, x))
 type Effect = { e: BattleEvent; start: number; life: number }
 type Spark = {
@@ -170,7 +171,7 @@ export class Arena {
         }
       }
     }
-    if (k === 'attack') {
+    if (k === 'attack' || k === 'double') {
       this.attacks[a] = this.clock
       if (attributes(this.roster[a]).range < 3 && !prefs.reducedMotion)
         this.list.push({ e, start: this.clock, life: 195 })
@@ -274,7 +275,7 @@ export class Arena {
     c.fillStyle = col
     c.fillText(str, x, y)
   }
-  effects(s: number) {
+  effects(s: number, placed: LabelBox[]) {
     const c = this.c,
       now = this.clock
     const darkBoss = (this.replay!.initial[1].boss ?? 0) > 1
@@ -305,7 +306,7 @@ export class Arena {
         p = prefs.reducedMotion ? 0.36 : elapsed
       c.globalAlpha =
         (prefs.reducedFlash ? 0.74 : 1) * (k === 'projectile' ? 1 : clamp((1 - elapsed) * 2))
-      if (k === 'attack') {
+      if (k === 'attack' || k === 'double') {
         slash(c, x, y, s, p, e.source >= this.replay!.initial[0].units.length)
         continue
       }
@@ -430,7 +431,6 @@ export class Arena {
         c.fillRect(x, y, 5, 3)
       }
     }
-    const placed: { x: number; y: number; half: number; size: number }[] = []
     for (const [target, { kind, value, age }] of readouts) {
       const point = this.pos(target)
       const crit = kind === 'crit',
@@ -550,6 +550,7 @@ export class Arena {
     }
     c.globalAlpha = 1
     const allies = r?.initial[0].units ?? state.army
+    const placed: LabelBox[] = []
     const actors: {
       u: Placement
       i: number
@@ -665,8 +666,26 @@ export class Arena {
           (size * 0.8 - 2) * clamp(this.hp[i] / r.keyframes[0].units[i][2]),
           5,
         )
+        if (!right && !echo) {
+          const hero = state.army[i]
+          const count = Object.keys(hero?.traits ?? {}).length
+          const mark = (hero?.locked ? '🔒' : '') + (count ? '✦' + count : '')
+          if (mark) {
+            const font = Math.max(11, Math.round(s * 0.23))
+            c.save()
+            c.font = '900 ' + font + 'px system-ui'
+            const half = c.measureText(mark).width / 2 + 3
+            const x = Math.max(half, px - size * 0.4 - half)
+            const y = barY + font * 0.65
+            c.fillStyle = '#100f29ed'
+            c.fillRect(x - half, y - font, half * 2, font + 3)
+            this.label(mark, x, y, font, '#ffdd69')
+            placed.push({ x, y, half, size: font })
+            c.restore()
+          }
+        }
       }
     }
-    if (r) this.effects(s)
+    if (r) this.effects(s, placed)
   }
 }

@@ -23,7 +23,7 @@ try {
   browser = await chromium.launch().catch(() => chromium.launch({ channel: 'chrome' }))
   async function open(state) {
     const p = await browser.newPage({
-      viewport: { width: 390, height: 844 },
+      viewport: { width: 844, height: 390 },
       deviceScaleFactor: 2,
       locale: 'zh-CN',
     })

@@ -14,7 +14,8 @@ try {
   browser = await chromium.launch().catch(() => chromium.launch({ channel: 'chrome' }))
   for (const lang of languages) {
     const p = await browser.newPage({
-      viewport: { width: 390, height: 844 },
+      viewport: { width: 844, height: 390 },
+      deviceScaleFactor: 2,
       locale: lang === 'en' ? 'it-IT' : 'en-US',
       isMobile: true,
       hasTouch: true,
@@ -62,7 +63,7 @@ try {
           )
             continue
           const rect = el.getBoundingClientRect()
-          const scroller = el.matches('.bench,.cards')
+          const scroller = el.matches('.bench')
           const style = getComputedStyle(el)
           // Decorative shadows and positioned ornaments may extend into visible padding.
           if (
@@ -89,8 +90,8 @@ try {
                 r.right > box.right + 2 ||
                 r.top < box.top - 3 ||
                 r.bottom > box.bottom + 3 ||
-                (!card && (r.left < 0 || r.right > 390)) ||
-                (!base.matches('dialog') && (r.top < 0 || r.bottom > 844))
+                (!card && (r.left < 0 || r.right > innerWidth)) ||
+                (!base.matches('dialog') && (r.top < 0 || r.bottom > innerHeight))
               )
                 bad.push([
                   n.textContent.slice(0, 42),
@@ -184,6 +185,8 @@ try {
     )
     assert.equal(arrows.filter(Boolean).length, 6)
     assert((await p.locator('.arrows.show .on').count()) > 0)
+    const hud = await p.locator('header > *:visible').allTextContents()
+    assert(hud.length && hud.filter((text) => text.trim()).length <= 5)
     await audit('hud', '.game')
     await shot('hud-' + lang)
     if (lang === 'en') await shot('hud-nudge-fixed')
@@ -207,6 +210,8 @@ try {
     await shot('shop-' + lang)
     await click('more')
     await audit('shop-more', 'dialog')
+    assert.equal(await p.locator('.cards article').count(), 2)
+    await click('more')
     if (lang === 'en') await click('buy:plates')
     await click('next')
     if (lang === 'en') {
@@ -269,7 +274,8 @@ try {
   const native = await browser.newPage({
     locale: 'zh-TW',
     reducedMotion: 'reduce',
-    viewport: { width: 390, height: 844 },
+    viewport: { width: 844, height: 390 },
+      deviceScaleFactor: 2,
   })
   native.on('pageerror', (e) => errors.push(['native-mock', 'page', e.message]))
   native.on('console', (m) => {
@@ -339,7 +345,7 @@ try {
   const report = {
     nativeBridgeMock: [...new Set(sent.map(([k]) => k))],
     browser: browser.version(),
-    viewport: [390, 844],
+    viewport: [844, 390],
     checks,
     errors,
     overflow,

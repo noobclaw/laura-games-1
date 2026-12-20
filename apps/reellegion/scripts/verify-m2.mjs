@@ -133,17 +133,17 @@ try {
     return chromium.launch({ executablePath: chrome })
   })
   for (const [width, height, deviceScaleFactor] of [
-    [390, 844, 2],
+    [844, 390, 2],
     [1280, 800, 1],
-    [2064, 2752, 1],
+    [1366, 1024, 1],
   ]) {
-    const portrait = width === 390,
-      tablet = width === 2064
+    const phone = width === 844,
+      tablet = width === 1366
     const p = await browser.newPage({
       viewport: { width, height },
       deviceScaleFactor,
-      hasTouch: portrait || tablet,
-      isMobile: portrait || tablet,
+      hasTouch: phone || tablet,
+      isMobile: phone || tablet,
       locale: 'en-US',
     })
     p.setDefaultTimeout(10000)
@@ -175,7 +175,7 @@ try {
     }
     const home = await p.locator('.home :is(button,a,input,select,[role=button]):visible').count()
     assert(home > 0 && home <= 10)
-    if (portrait) await shot('01-home-portrait')
+    if (phone) await shot('01-home-phone')
     await click('play')
     const hud = await p.evaluate(
       () => [...document.querySelectorAll('header > *')].filter((e) => e.textContent.trim()).length,
@@ -250,14 +250,14 @@ try {
       results.push({ width, height, home, hud, locale: 'zh-Hans' })
       continue
     }
-    if (!portrait) await shot('06-hud-landscape')
+    if (!phone) await shot('06-hud-landscape')
     await click('spin')
     await p.waitForFunction(() => !JSON.parse(window.render_game_to_text()).spinning)
     assert.equal((await snapshot()).tutorial, 'nudge')
-    if (portrait) await shot('02-hud-prep-portrait')
+    if (phone) await shot('02-hud-prep-phone')
     await click('nudge:1:-1')
     assert.equal((await snapshot()).bench.length, 2)
-    if (portrait) {
+    if (phone) {
       await click('bench:0')
       await click('cell:5')
     } else {
@@ -271,9 +271,9 @@ try {
       for (let j = 0; j < 22; j++) frames.push(await new Promise(requestAnimationFrame))
       return Math.round(21000 / (frames.at(-1) - frames[0]))
     })
-    if (portrait) {
+    if (phone) {
       await p.waitForFunction(() => JSON.parse(window.render_game_to_text()).tick >= 43)
-      await shot('03-hud-battle-portrait')
+      await shot('03-hud-battle-phone')
     } else {
       await click('pause')
       const tick = (await snapshot()).tick
@@ -287,13 +287,13 @@ try {
     assert.equal((await snapshot()).wave, 2)
     await click('shop')
     await click('tile:4')
-    if (portrait) await shot('04-shop-portrait')
+    if (phone) await shot('04-shop-phone')
     const originalGold = (await save()).gold
     await click('forge')
     assert.equal((await save()).gold, originalGold - 10)
     assert.equal((await save()).strips[0][4], 'wild_gear')
     await click('next')
-    if (portrait) {
+    if (phone) {
       // Compare the remaining decisions with the deterministic plan from the production core.
       const actions = sim(1).slice(9)
       for (const [type, a] of actions) {
@@ -327,6 +327,7 @@ try {
             break
           case 'BUY_RELIC':
           case 'BUY_CORE':
+            if (!(await el('buy:' + a.id).count())) await click('more')
             await click('buy:' + a.id)
             break
           case 'CLOSE_SHOP':
@@ -349,7 +350,7 @@ try {
         }
       }
       assert.equal((await snapshot()).mode, 'cleared')
-      await shot('05-result-portrait')
+      await shot('05-result-phone')
       const [download] = await Promise.all([p.waitForEvent('download'), click('share')])
       const { readFile } = await import('node:fs/promises')
       const buffer = await readFile(await download.path())
@@ -404,7 +405,7 @@ try {
       home,
       hud,
       fps,
-      result: portrait ? 'victory + endless' : 'defeat + restart',
+      result: phone ? 'victory + endless' : 'defeat + restart',
     })
     await p.close()
   }

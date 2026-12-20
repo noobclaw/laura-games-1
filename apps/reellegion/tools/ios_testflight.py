@@ -33,6 +33,12 @@ def verify(app, project=False):
             and any(x['NSPrivacyAccessedAPIType'] == 'NSPrivacyAccessedAPICategoryUserDefaults'
                     and 'CA92.1' in x['NSPrivacyAccessedAPITypeReasons']
                     for x in privacy['NSPrivacyAccessedAPITypes']), 'PrivacyInfo.xcprivacy')
+    require(info.get('UIRequiresFullScreen') is True, 'UIRequiresFullScreen')
+    for key in ('UISupportedInterfaceOrientations', 'UISupportedInterfaceOrientations~ipad'):
+        orientations = info.get(key)
+        require(isinstance(orientations, list) and len(orientations) == 2 and
+                set(orientations) == {'UIInterfaceOrientationLandscapeLeft',
+                                      'UIInterfaceOrientationLandscapeRight'}, key)
     resources = app
     if project:
         import yaml
@@ -43,8 +49,6 @@ def verify(app, project=False):
                 and settings['TARGETED_DEVICE_FAMILY'] == '1,2' and settings['DEVELOPMENT_TEAM'] == '5D7Q94WC2A',
                 'project.yml')
         require(info['CFBundleIdentifier'] == '$(PRODUCT_BUNDLE_IDENTIFIER)', 'Bundle ID')
-        require(info['UIRequiresFullScreen'] is False and len(info['UISupportedInterfaceOrientations']) == 1
-                and len(info['UISupportedInterfaceOrientations~ipad']) >= 3, 'orientation')
         resources /= 'Resources'
     else:
         require(info.get('CFBundleIdentifier') == BUNDLE, 'Bundle ID')

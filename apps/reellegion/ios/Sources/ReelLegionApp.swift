@@ -1,8 +1,17 @@
 import SwiftUI
+import UIKit
 import AVFoundation
+
+final class AppDelegate: NSObject, UIApplicationDelegate {
+    func application(_ application: UIApplication,
+                     supportedInterfaceOrientationsFor window: UIWindow?) -> UIInterfaceOrientationMask {
+        .landscape
+    }
+}
 
 @main
 struct ReelLegionApp: App {
+    @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @Environment(\.scenePhase) private var phase
     @StateObject private var host = GameHost()
 
@@ -29,8 +38,20 @@ struct ReelLegionApp: App {
                     }
                 }
             }.ignoresSafeArea()
+             .statusBar(hidden: true)
+             .hideGameOverlays()
              .onAppear { host.start() }
              .onChange(of: phase) { host.setActive($0 == .active) }
+        }
+    }
+}
+
+private extension View {
+    @ViewBuilder func hideGameOverlays() -> some View {
+        if #available(iOS 16.0, *) {
+            self.persistentSystemOverlays(.hidden)
+        } else {
+            self
         }
     }
 }

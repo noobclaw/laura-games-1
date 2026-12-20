@@ -88,7 +88,9 @@ function draw() {
     )
 }
 function render() {
-  const scroll = dialog.scrollTop
+  const panel = ui.inspect || ui.panel || s.phase
+  const scroll = dialog.open && dialog.dataset.panel === panel ? dialog.scrollTop : 0
+  dialog.dataset.panel = panel
   document.documentElement.classList.toggle('low', prefs.reducedMotion)
   document.documentElement.classList.toggle('dim', prefs.reducedFlash)
   document.documentElement.lang = lang
@@ -315,13 +317,13 @@ function flySummons(summons: Summon[]) {
           (from.x + from.width / 2) * (1 - p) +
           (to.x + to.width / 2) * p +
           arch * (i % 2 ? 38 : -38)
-        const y = (from.y + from.height / 2) * (1 - p) + (to.y + to.height / 2) * p - arch * 88
+        const y = (from.y + from.height / 2) * (1 - p) + (to.y + to.height / 2) * p - arch * Math.min(88, from.top - 8, to.top - 8)
         return {
           transform: `translate(${x}px,${y}px) scale(${0.8 + 0.5 * arch})`,
           opacity: Math.min(1, (1 - p) * 8),
         }
       }),
-      { duration: 530, delay: i * 50, easing: 'ease-out' },
+      { duration: 530, delay: i * 50, fill: 'both', easing: 'ease-out' },
     )
     animation.onfinish = () => image.remove()
   })
@@ -354,7 +356,7 @@ function flyCoins() {
       const p = j / 24,
         arch = 4 * p * (1 - p)
       const left = startX + (x - startX) * p + arch * ((i % 5) - 2) * 18
-      const top = startY + (y - startY) * p - arch * 85
+      const top = startY + (y - startY) * p - arch * Math.min(85, y * 0.9 + (startY - y) * 0.34)
       return {
         transform: `translate(${left}px,${top}px) rotateY(${p * 720}deg) scale(${1 - 0.47 * p})`,
         opacity: Math.min(1, 8 * (1 - p)),
@@ -517,6 +519,7 @@ function action(cmd: string) {
       return run({ type: 'FUSE_ALLY', index: i, target: Number(dir) })
     case 'fuse':
       return run({ type: 'ABSORB_UNIT', index: 0, target: i })
+    case 'lever':
     case 'spin':
       return run({ type: 'SPIN' })
     case 'battle':
@@ -545,6 +548,7 @@ function action(cmd: string) {
     case 'undo':
       return run({ type: 'UNDO' })
     case 'shop':
+      ui.showCores = false
       ui.col = ui.tile = 0
       return run({ type: 'OPEN_SHOP' })
     case 'next':
@@ -566,11 +570,9 @@ function action(cmd: string) {
       })
     case 'buy':
       return run({ type: s.offers.includes(id) && id in cores ? 'BUY_CORE' : 'BUY_RELIC', id })
-    case 'more': {
-      const cards = dialog.querySelector('.cards')!
-      cards.scrollLeft = cards.scrollLeft > 0 ? 0 : cards.scrollWidth
-      return
-    }
+    case 'more':
+      ui.showCores = !ui.showCores
+      break
     case 'reroll':
       return run({ type: 'REROLL_SHOP', pricing: 'sunforge' })
     case 'promote':

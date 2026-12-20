@@ -1,5 +1,6 @@
 #!/bin/bash
 set -euo pipefail
+xcrun --find simctl >/dev/null
 mkdir -p build
 python3 tools/prepare_ios.py
 brew list xcodegen >/dev/null 2>&1 || brew install xcodegen
@@ -15,7 +16,7 @@ bundle=com.laura.reellegion
 python3 tools/ios_testflight.py verify "$app"
 xcrun simctl install "$udid" "$app"
 cache="$(xcrun simctl get_app_container "$udid" "$bundle" data)/Library/Caches"
-rm -f "$cache/reellegion-ready"
+rm -f "$cache/reellegion-ready" "$cache/reellegion-viewport"
 capture() {
   xcrun simctl io "$udid" screenshot build/sim-launch.png
   if [[ -f "$cache/reellegion-diag.log" ]]; then tail -40 "$cache/reellegion-diag.log"; fi
@@ -28,7 +29,7 @@ for i in {1..110}; do
     sleep 2
     capture
     trap - EXIT
-    python3 tools/check_sim_launch.py build/sim-launch.png
+    python3 tools/check_sim_launch.py build/sim-launch.png --viewport "$(cat "$cache/reellegion-viewport")"
     python3 tools/ios_testflight.py verify-project
     exit 0
   fi

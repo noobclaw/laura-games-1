@@ -106,10 +106,13 @@ final class GameHost: NSObject, ObservableObject, WKNavigationDelegate {
             ready = true
             retries = 0
             setActive(active)
+            let viewport = "\(Int(web.bounds.width))x\(Int(web.bounds.height))"
+            Self.log("ready viewport=\(viewport)")
             do {
+                try viewport.write(
+                    to: Self.cache.appendingPathComponent("reellegion-viewport"), atomically: true, encoding: .utf8)
                 try String(ProcessInfo.processInfo.processIdentifier).write(
                     to: Self.cache.appendingPathComponent("reellegion-ready"), atomically: true, encoding: .utf8)
-                Self.log("ready")
             } catch { Self.log("marker failed") }
         case "haptic": UIImpactFeedbackGenerator(style: .light).impactOccurred()
         case "requestReview":

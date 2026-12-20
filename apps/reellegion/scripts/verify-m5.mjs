@@ -13,7 +13,7 @@ let browser
 try {
   browser = await chromium.launch().catch(() => chromium.launch({ channel: 'chrome' }))
   const page = await browser.newPage({
-    viewport: { width: 390, height: 844 },
+    viewport: { width: 844, height: 390 },
     deviceScaleFactor: 2,
     locale: 'zh-CN',
     hasTouch: true,
@@ -87,12 +87,11 @@ try {
   await tap('undo')
   assert.equal((await snap()).army.length, 5)
 
-  // Independent narrow-screen fixtures exercise long translations and five traits.
+  // Independent landscape fixtures exercise long translations and five traits.
   const s = createState()
   s.meta.runs = 1
   s.army[0].traits = { bulwark: 1, swift: 2, chaos: 3, lethal: 1, midas: 2 }
   s.army.push({ ...fighter('bolt_marksman'), col: 0, locked: true })
-  await page.setViewportSize({ width: 320, height: 568 })
   for (const id of 'zh-Hans zh-Hant en ja ko fr de es pt-BR it'.split(' ')) {
     await page.evaluate(
       ([lang, save]) => {
@@ -114,7 +113,7 @@ try {
     assert.equal((await snap()).army.length, 1)
   }
   assert.deepEqual(errors, [])
-  console.log('M5 tutorial, lock, fusion, undo, reload, battle and 10 narrow-screen locales passed')
+  console.log('M5 tutorial, lock, fusion, undo, reload, battle and 10 landscape locales passed')
 } finally {
   await browser?.close()
   server.httpServer.close()

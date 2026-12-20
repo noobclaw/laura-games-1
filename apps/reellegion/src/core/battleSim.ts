@@ -109,6 +109,10 @@ function deploy(snapshot: ArmySnapshot, side: number, offset: number) {
     }
   })
 }
+// The HUD needs the same per-enemy share of the wave budget as combat, including twin bosses.
+export function enemyStats(snapshot: ArmySnapshot) {
+  return deploy(snapshot, 1, 0).map(({ hp, atk }) => ({ hp, atk }))
+}
 type Unit = ReturnType<typeof deploy>[number]
 const distance = (a: Unit, b: Unit) => (a.x - b.x) ** 2 + (a.y - b.y) ** 2
 export function simulateBattle(

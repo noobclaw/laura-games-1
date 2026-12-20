@@ -58,7 +58,7 @@
       "name": "06-wave1",
       "mode": "combat",
       "wave": 1,
-      "tick": 35.00100000000001,
+      "tick": 36,
       "units": 6
     },
     {
@@ -72,7 +72,7 @@
       "name": "08-evolved-battle",
       "mode": "combat",
       "wave": 8,
-      "tick": 36.23400000000002,
+      "tick": 36.06299999928476,
       "units": 6
     },
     {

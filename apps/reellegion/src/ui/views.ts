@@ -26,6 +26,7 @@ import {
   units,
   windowAt,
   waveArmy,
+  enemyStats,
   forgeCost,
   type Base,
   type Placement,
@@ -56,6 +57,7 @@ export const ui = {
   miss: false,
   callout: '',
   anticipate: false,
+  showCores: false,
   col: 0,
   tile: 0,
   target: 'wild_gear' as Base | 'wild_gear',
@@ -150,19 +152,24 @@ const synIcons = ['shield', 'heart', 'sword', 'shard']
 function hud() {
   return `<header><strong>${art('heart')}${s.hearts}</strong><div class="progress">${t('wave', { n: s.wave })}${s.wave <= 20 ? ' / 20' : ' ∞'}<div>${seq(20, (i) => `<i class="${s.wave > i ? 'lit' : ''}">${(i + 1) % 5 === 0 ? art('crown') : ''}</i>`)}</div></div><strong class="wallet">${art('coin')}${price(s.gold)}</strong>${b('speed', ui.speed + '×', '', false, t('speed'))}${b('pause', 'Ⅱ', '', false, t('pause'))}</header>`
 }
+function compact(n: number) {
+  if (n >= 1000000) return Math.round(n / 1000000) + 'M'
+  return n >= 10000 ? Math.round(n / 1000) + 'k' : n >= 1000 ? Math.round(n / 100) / 10 + 'k' : n
+}
+function power({ atk, hp }: { atk: number; hp: number }) {
+  return `<span>⚔${compact(atk)} ♥${compact(hp)}</span>`
+}
 function badge(i: number) {
   const u = s.army[i]
   if (!u || i >= ui.revealed) return ''
   const { hp, atk } = deployedStats(u, s)
   const pips = Math.min(3, u.xp)
-  const compact = (n: number) =>
-    n >= 10000 ? Math.round(n / 1000) + 'k' : n >= 1000 ? Math.round(n / 100) / 10 + 'k' : n
   const count = Object.keys(u.traits ?? {}).length
   const mark = (u.locked ? '🔒' : '') + (count ? '✦' + count : '')
-  return `<span class="badge" title="${unitStats(u)}">${mark ? `<strong>${mark}</strong>` : ''}<b>${t('badgeLevel', { n: u.level })} ${'★'.repeat(u.starTier)} <i>${'●'.repeat(pips) + '○'.repeat(3 - pips)}</i></b><span>⚔${compact(atk)} ♥${compact(hp)}</span></span>`
+  return `<span class="badge" title="${unitStats(u)}">${mark ? `<strong>${mark}</strong>` : ''}<b>${t('badgeLevel', { n: u.level })} ${'★'.repeat(u.starTier)} <i>${'●'.repeat(pips) + '○'.repeat(3 - pips)}</i></b>${power({atk,hp})}</span>`
 }
-function targets() {
-  const enemy = waveArmy(s.wave, s.ascension)
+function targets(enemy: ReturnType<typeof waveArmy>) {
+  const stats = enemyStats(enemy)
   return [false, true]
     .map((right) =>
       seq(9, (j) => {
@@ -183,7 +190,7 @@ function targets() {
           ui.move < 0
             ? `<button class="fuse" style="left:${p.x * 100}%;top:${p.y * 100}%" data-act="fuse:${i}">↑ ${t('fuse')}</button>`
             : ''
-        return `<button style="left:${p.x * 100}%;top:${p.y * 100}%" class="cell ${hint ? 'guide' : ''} ${!right && ui.move === i && i >= 0 ? 'picked' : ''}" data-act="${right ? 'enemy:' + i : 'cell:' + j}" aria-label="${u ? t('unit.' + (u.promotionId ?? u.unitId)) : t('cell')}">${right ? '' : badge(i)}</button>${fuse}`
+        return `<button style="left:${p.x * 100}%;top:${p.y * 100}%" class="cell ${hint ? 'guide' : ''} ${!right && ui.move === i && i >= 0 ? 'picked' : ''}" data-act="${right ? 'enemy:' + i : 'cell:' + j}" aria-label="${u ? t('unit.' + (u.promotionId ?? u.unitId)) : t('cell')}">${right ? `<span class="enemyStats">${t('badgeLevel', { n: u.level })}${power(stats[i])}</span>` : badge(i)}</button>${fuse}`
       }),
     )
     .join('')
@@ -260,14 +267,15 @@ function machine() {
     ? `<small class="charge" title="${t('item.consolation')}">⚡${s.pity} · ×2</small>`
     : ''
   const mood = ui.react || (s.wave % 5 === 0 ? 'boss' : '')
+  const leverIcon = ui.spinning && !ui.bonusPause ? '<i class="lever pull"></i>' : '<i class="lever"></i>'
   return `<section class="machine"><div class="rim">${charge}${owl(mood)}${b('toggle', '↕ ' + t('nudge') + ' · ' + s.nudges, nudge ? 'on' : '', !can || !s.spins || !s.nudges)}</div>
- <div class="cabinet"><i class="lever ${ui.spinning && !ui.bonusPause ? 'pull' : ''}"></i>${arrows(-1)}<div class="reels">${columns}${beams()}</div>${arrows(1)}</div>
- <div class="actions">${b('shop', art('hammer'), '', !can, t('shop'))}${b('spin', t('spin') + ' · ' + price(cost), 'gold ' + (tutorial === 'spin' ? 'guide' : ''), !can || s.gold < cost)}${b('battle', t('battle'), 'mint ' + (tutorial === 'battle' ? 'guide' : ''), !can)}${b('undo', '↶', '', !can || !s.undo.length, t('undo'))}</div><footer>${t('keys')}</footer></section>`
+ <div class="cabinet">${b('lever', leverIcon, 'handle', !can || s.gold < cost, t('spin'))}${arrows(-1)}<div class="reels">${columns}${beams()}</div>${arrows(1)}</div>
+ <div class="actions">${b('shop', art('hammer'), '', !can, t('shop'))}${b('spin', t('spin') + ' <span>· ' + price(cost) + '</span>', 'gold ' + (tutorial === 'spin' ? 'guide' : ''), !can || s.gold < cost)}${b('battle', t('battle'), 'mint ' + (tutorial === 'battle' ? 'guide' : ''), !can)}${b('undo', '↶', '', !can || !s.undo.length, t('undo'))}</div><footer>${t('keys')}</footer></section>`
 }
 export function game() {
   const tip = ui.spinning ? null : s.tutorial === 'absorb' && ui.bench >= 0 ? 'place' : s.tutorial
   const enemy = waveArmy(s.wave, s.ascension)
-  return `<div class="game ${s.phase}"><div class="right">${hud()}<div class="arena">${s.phase === 'prepare' ? targets() : ''}
+  return `<div class="game ${s.phase}"><div class="right">${hud()}<div class="arena">${s.phase === 'prepare' ? targets(enemy) : ''}
  ${tip ? '<strong class="hint">' + t('tip' + tip) + '</strong>' : enemy.boss !== null ? '<strong class="hint">' + t('boss' + enemy.boss) + '</strong>' : ''}
  <div class="gain" hidden></div></div>${bench()}</div>${machine()}</div>`
 }
@@ -277,20 +285,23 @@ export function shop() {
   const strip = s.strips[ui.col],
     target = ui.target === 'wild_gear' ? ui.target : 'gold_' + ui.target
   const source = strip[ui.tile]
-  const cards = s.offers
+  const relicOffers = s.offers.filter((id) => id in relics)
+  const coreOffers = s.offers.filter((id) => id in cores)
+  const corePage = !relicOffers.length || (ui.showCores && coreOffers.length > 0)
+  const cards = (corePage ? coreOffers : relicOffers)
     .map((id) => {
       const cost = id in cores ? corePrice : relicPrice
       return `<article>${b('inspect:' + id, picture(id) + '<strong>' + t('item.' + id) + '</strong><em>' + description(id) + '</em>', 'detail')}${b('buy:' + id, price(cost), 'gold', s.gold < cost)}</article>`
     })
     .join('')
   return `<div class="shopTop"><b>${price(s.gold)}</b><h2>${t('shop')}</h2>${close()}</div>
- <div class="cards">${cards || t('sold')}</div>${s.offers.length > 3 ? b('more', t('cores') + '　⇄　' + t('relics'), 'more') : ''}<div class="smith"><h3>✦ ${t('strip')} ✦</h3>
+ <div class="cards">${cards || t('sold')}</div>${relicOffers.length && coreOffers.length ? b('more', t('cores') + ' ⇄ ' + t('relics'), 'more' + (corePage ? ' on' : '')) : ''}<div class="smith"><h3>✦ ${t('strip')} ✦</h3>
  <div class="row">${seq(3, (i) => b('col:' + i, t('column', { n: i + 1 }), i === ui.col ? 'on' : ''))}</div>
  <div class="row strip">${strip.map((id, i) => b('tile:' + i, tile(id), i === ui.tile ? 'picked' : '', false, String(i + 1))).join('')}</div>
  <div class="transform">${tile(source)}<b>➜</b>${art('hammer')}<b>➜</b>${tile(target)}</div>
  <select aria-label="${t('forge')}" id="target">${['wild_gear', ...bases].map((id) => `<option value="${id}" ${id === ui.target ? 'selected' : ''}>${id === 'wild_gear' ? t('wild') : t('gild') + ' · ' + t('unit.' + id)}</option>`).join('')}</select>
  ${b('forge', s.forged ? '✓ ' + t('done') : t('forge') + ' · ' + price(costs), 'gold wide', s.forged || source === target || s.gold < costs)}</div>
- <div class="row">${b('reroll', t('reroll') + ' · ' + price(roll), '', s.gold < roll)}${b('next', t('next') + ' ›', 'mint')}</div>`
+ <div class="row shopActions">${b('reroll', t('reroll') + ' · ' + price(roll), '', s.gold < roll)}${b('next', t('next') + ' ›', 'mint')}</div>`
 }
 const close = () => b('close', '×', 'x', false, t('close'))
 function shell(key: string, body: string, required = false) {
@@ -386,7 +397,7 @@ export function inspect(id: string) {
       boss = right && bossKey(enemy.boss, i)
     return shell(
       boss || 'unit.' + form,
-      art(boss || form, right) +
+      '<div class="unitInfo">' + art(boss || form, right) +
         `<h3>${t('level', { n: u.level })} ${'★'.repeat(u.starTier)} ${'xp' in u ? t('xp') + ' ' + u.xp : ''}</h3>${right ? t('armyTotal') + ' · ' + t('hp') + ' ' + enemy.budget![0] + ' · ' + t('atk') + ' ' + enemy.budget![1] : unitStats(u)}
  <p>${
    boss
@@ -396,7 +407,7 @@ export function inspect(id: string) {
        attributes(u)
          .factions.map((f) => t(f))
          .join(' / ')
- }</p>${traitList(u)}${kind === 'unit' ? unitActions(i) : ''}`,
+ }</p></div><div class="unitTools">${traitList(u)}${kind === 'unit' ? unitActions(i) : ''}</div>`,
     )
   }
   if (id in units)
@@ -569,12 +580,11 @@ export function modal() {
           b(
             'promote:' + id,
             art(id) +
-              t('unit.' + id) +
-              '<em>' +
+              '<strong>' + t('unit.' + id) + '</strong><em>' +
               t('skill.' + id) +
               '</em>' +
-              unitStats({ ...u, promotionId: id }),
-            'wide choice',
+              '<span>' + unitStats({ ...u, promotionId: id }) + '</span>',
+            'wide choice champion',
           ),
         )
         .join(''),
@@ -587,8 +597,9 @@ const privacyToggle = () =>
   `<label class="privacy-toggle">${t('hide')}<input type="checkbox" id="hideSeed" ${ui.hideSeed ? 'checked' : ''}></label>`
 export function result() {
   return `<div class="result">${b('home', '⌂', 'round', false, t('home'))}<canvas id="poster"></canvas>
+ <section class="rewards"><h2>${t(s.phase === 'cleared' ? 'victory' : 'defeat')}</h2>
  <strong>◆ +${summary.shards} ${t('shards')}</strong>
  ${privacyToggle()}
  ${import.meta.env.VITE_CHANNEL === 'taptap_h5' && platformBridge.isRewardedAdsEnabled() && summary.shards && !Object.keys(s.meta.receipts).some((k) => k.startsWith('video/') && k.endsWith('/' + s.meta.runs + '-' + Number(s.endless))) ? b('bonus', t('video'), 'wide') : ''}
- <div class="row">${b('share', t('share'))}${s.phase === 'cleared' ? b('endless', t('endless'), 'mint') : ''}</div>${b('again', t('again'), 'gold wide')}</div>`
+ <div class="row">${b('share', t('share'))}${s.phase === 'cleared' ? b('endless', t('endless'), 'mint') : ''}</div>${b('again', t('again'), 'gold wide')}</section></div>`
 }

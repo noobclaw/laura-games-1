@@ -18,15 +18,37 @@ class LaunchTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / 'test.png'
             for color in ('white', 'black', 'red'):
-                Image.new('RGB', (390, 844), color).save(path)
+                Image.new('RGB', (844, 390), color).save(path)
                 with self.assertRaises(ValueError):
                     sim.measure(path)
+                with self.assertRaisesRegex(ValueError, 'Launch image failed'):
+                    sim.measure(path, viewport='844x390')
 
-    def test_m2(self):
-        sample = ROOT / 'qa/m2-shots/01-home-portrait.png'
-        if not sample.exists():
-            sample = ROOT / 'public/assets/icon-1024.png'
-        self.assertGreater(sim.measure(sample)['rgbStd'], 18)
+    def test_png_landscape(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'launch.png'
+            with Image.open(ROOT / 'public/assets/arena-bg.webp') as scene:
+                scene.save(path)
+                self.assertGreater(sim.measure(path)['rgbStd'], 18)
+                scene.transpose(Image.Transpose.ROTATE_90).save(path)
+                with self.assertRaisesRegex(ValueError, 'landscape'):
+                    sim.measure(path)
+
+    def test_viewport_overrides_framebuffer_orientation(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'launch.png'
+            with Image.open(ROOT / 'public/assets/arena-bg.webp') as scene:
+                scene.save(path)
+                for viewport in ('390x844', '390x390'):
+                    with self.subTest(viewport=viewport), self.assertRaisesRegex(ValueError, 'landscape'):
+                        sim.measure(path, viewport=viewport)
+                for viewport in ('', '844x0', '844x390px'):
+                    with self.subTest(viewport=viewport), self.assertRaisesRegex(ValueError, 'WxH'):
+                        sim.measure(path, viewport=viewport)
+                scene.transpose(Image.Transpose.ROTATE_90).save(path)
+                stats = sim.measure(path, viewport='844x390')
+                self.assertEqual(stats['viewport'], '844x390')
+                self.assertLess(stats['width'], stats['height'])
 
     def test_simulators(self):
         def device(n, state='Shutdown'):
@@ -56,7 +78,12 @@ class BundleTests(unittest.TestCase):
 
     def test_bad_info(self):
         info = plistlib.loads(self.info.read_bytes())
-        for key, value in [('CFBundleIdentifier', 'wrong'), ('ITSAppUsesNonExemptEncryption', True),
+        for key, value in [('UIRequiresFullScreen', False),
+                           ('UISupportedInterfaceOrientations', ['UIInterfaceOrientationPortrait']),
+                           ('UISupportedInterfaceOrientations~ipad',
+                            info['UISupportedInterfaceOrientations~ipad'] + ['UIInterfaceOrientationPortrait']),
+                           ('UISupportedInterfaceOrientations', ['UIInterfaceOrientationLandscapeLeft'] * 2),
+                           ('CFBundleIdentifier', 'wrong'), ('ITSAppUsesNonExemptEncryption', True),
                            ('NSAppTransportSecurity', {'NSAllowsLocalNetworking': False})]:
             self.info.write_bytes(plistlib.dumps({**info, key: value}))
             with self.assertRaises(ValueError):

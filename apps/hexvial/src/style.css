@@ -6,10 +6,20 @@ button:active{transform:scale(.94)}
 button:focus-visible,a:focus-visible{outline:2px solid #74ffdd}
 button:disabled{cursor:default}
 button:not(:disabled):hover{filter:brightness(1.16)}
-#stage{position:absolute;inset:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);display:grid;place-items:center}
+#stage{position:absolute;inset:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);display:grid;grid-template:minmax(0,1fr)/minmax(0,1fr);place-items:center;overflow:hidden}
 main{width:390rem;height:844rem;position:relative;font-size:16rem;text-shadow:0 2rem 4rem #000}
 main:before{content:'';position:absolute;inset:0;background-position:center;background-size:100% 100%;z-index:-1}
 body{isolation:isolate}
+body[data-scene="title"]{--scene-art:url(art/title.png)}
+body[data-scene="victory"]{--scene-art:url(art/victory.png)}
+body[data-scene="title"],body[data-scene="victory"]{
+  background:radial-gradient(ellipse at center,#06141266,#050e13dc),var(--scene-art) center/cover no-repeat
+}
+.title:before,.victory:before{
+  --edges:linear-gradient(transparent,#000 4%,#000 96%,transparent),linear-gradient(90deg,transparent,#000 var(--fade,5%),#000 calc(100% - var(--fade,5%)),transparent);
+  -webkit-mask-image:var(--edges);-webkit-mask-composite:source-in;
+  mask-image:var(--edges);mask-composite:intersect
+}
 .title:before{background-image:url(art/title.png)}
 .victory:before{background-image:url(art/victory.png)}
 .round,.medal{width:46rem;height:46rem;background:radial-gradient(ellipse at 40% 25%,#27353c,#09111a 70%);border:2rem solid var(--gold);border-radius:50%;box-shadow:0 0 0 2rem #341b11,inset 0 0 0 2rem #241515,inset 0 0 0 3rem #bb7939,0 4rem 7rem #000}
@@ -181,4 +191,4 @@ h3,h2,p{margin:0}
 .wide .notice.intro{top:450rem}
 .wide .notice.steal{top:auto;bottom:232rem}
 .wide .panel{width:430rem}
-.wide .title:before,.wide .victory:before{mask-image:linear-gradient(90deg,transparent,#000 8%,#000 92%,transparent);-webkit-mask-image:linear-gradient(90deg,transparent,#000 8%,#000 92%,transparent)}
+.wide{--fade:8%}

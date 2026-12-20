@@ -3,7 +3,7 @@ from pathlib import Path
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from threading import Thread
-import tempfile, zipfile
+import base64, os, runpy, shlex, subprocess, sys, tempfile, zipfile
 from PIL import Image,ImageStat
 from playwright.sync_api import sync_playwright
 
@@ -32,6 +32,64 @@ def phase(p,name):
 def shot(p,name):
     p.wait_for_timeout(240)
     p.screenshot(path=OUT/(name+'.png'))
+
+def signing_bom():
+    def wrapped(value):
+        return '\ufeff \t'+value+'\r\n'
+    def encoded(data):
+        text=base64.b64encode(data).decode('ascii')
+        return text[:8]+'\r\n'+text[8:]
+    cert=b'\x00\xffsynthetic-certificate\x00'
+    pem='-----BEGIN PRIVATE KEY-----\nsynthetic\n-----END PRIVATE KEY-----'
+    # Exercise the actual Python command embedded in the Mac packaging script.
+    shell=(ROOT/'platforms/steam/package_mac.sh').read_text('utf8')
+    command=shlex.split(next(line for line in shell.splitlines() if 'base64.b64decode' in line))
+    assert command[:2]==['python3','-c']
+    with tempfile.TemporaryDirectory(dir=ROOT/'dist') as folder:
+        path=Path(folder)/'identity.p12'
+        subprocess.run([sys.executable,'-c',command[2],str(path)],check=True,
+                       env=dict(os.environ,MAC_DEVID_P12=wrapped(encoded(cert))))
+        assert path.read_bytes()==cert
+    decode=runpy.run_path(str(ROOT/'tools/ios_testflight.py'))['signing_credentials']
+    ids=dict(APPLE_TEAM_ID='team',ASC_API_ISSUER_ID='issuer',ASC_API_KEY_ID='key',IOS_CERT_PASSWORD='test pass')
+    for key in (pem,pem.replace('\n','\\n'),encoded(pem.encode())):
+        raw=dict(ids,IOS_DEV_CERT_P12=encoded(cert),ASC_API_KEY_P8=key)
+        assert decode({k:wrapped(v) for k,v in raw.items()})==dict(ids,IOS_DEV_CERT_P12=cert,ASC_API_KEY_P8=pem.encode())
+    print('PASS synthetic BOM + CRLF: Mac and iOS P12, PEM/escaped/base64 P8, IDs and password',flush=True)
+
+def dynamic_island(browser,url):
+    p=watch(browser.new_page(viewport=dict(width=393,height=852),locale='en-US'))
+    payload='ios/www/' if (ROOT/'dist/ios/www/index.html').exists() else 'web/hexvial/'
+    p.goto(url+payload)
+    p.wait_for_selector('html[data-ready="hexvial-ready"] main.title')
+    p.wait_for_timeout(1300)  # Past startup frames, load and the ready fallback.
+    before=p.locator('main').bounding_box()
+    assert before['height']>840,before
+    p.evaluate("""() => {
+      window.resizeCount=0
+      window.addEventListener('resize',()=>window.resizeCount++)
+      document.querySelector('#stage').style.inset='59px 0 34px 0'
+    }""")
+    p.wait_for_function("document.querySelector('main').getBoundingClientRect().height <= 759.1")
+    shot(p,'iphone_dynamic_island')
+    assert p.evaluate('window.resizeCount')==0
+    assert p.locator('nav span').all_text_contents()==['Daily','Relics','Endless']
+    boxes=p.evaluate("""() => Object.fromEntries(['main','.help','.gear','nav'].map(s=>{
+      const {top,bottom,width,height}=document.querySelector(s).getBoundingClientRect()
+      return [s,{top,bottom,width,height}]
+    }))""")
+    board=boxes['main']
+    assert abs(board['height']-759)<.1 and abs(board['width']-390*759/844)<.1,boxes
+    assert boxes['nav']['bottom']<=818 and min(boxes[k]['top'] for k in ('.help','.gear'))>=59,boxes
+    assert p.locator('nav span').evaluate_all("""els=>els.every(e=>{
+      const r=e.getBoundingClientRect()
+      return r.height>0 && r.bottom<=818 && r.left>=0 && r.right<=393
+    })""")
+    assert p.evaluate("document.body.dataset.scene==='title' && getComputedStyle(document.body).backgroundImage.includes('title.png')")
+    check_fit(p)
+    p.close()
+    print(f"PASS Dynamic Island {payload} 393x852, 0 window resizes, main {board['width']:.2f}x{board['height']:.2f}, "
+          f"help/gear top {boxes['.help']['top']:.2f}/{boxes['.gear']['top']:.2f}, nav bottom {boxes['nav']['bottom']:.2f}",flush=True)
 
 def stored(p):
     return p.evaluate('JSON.parse(localStorage.getItem("hexvial.v1"))')
@@ -310,6 +368,7 @@ def tap_test(browser,url):
     print('PASS missing SDK fallback to solo')
     print('PASS two clients, login despite denied profile, create/keypad join, emote, turns, sync, throttle, disconnect, matchmaking',flush=True)
 
+signing_bom()
 with tempfile.TemporaryDirectory(dir=ROOT/'dist') as folder,sync_playwright() as engine:
     with zipfile.ZipFile(next((ROOT/'dist/taptap_cn').glob('*.zip'))) as z:z.extractall(folder)
     server=ThreadingHTTPServer(('127.0.0.1',0),partial(Static,directory=str(ROOT/'dist')))
@@ -318,6 +377,7 @@ with tempfile.TemporaryDirectory(dir=ROOT/'dist') as folder,sync_playwright() as
     browser=engine.chromium.launch(channel='chrome',headless=True)
     print('Chrome',browser.version,flush=True)
     try:
+        dynamic_island(browser,url)
         fps=story(browser,url)
         local_card(browser)
         tap_url=url+Path(folder).name+'/'

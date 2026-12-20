@@ -1,0 +1,3 @@
+// Source defaults. tools/build_platform.py injects target-specific constants in the offline bundle.
+export const STEAM_DEMO=false
+export const RATE_URL=''

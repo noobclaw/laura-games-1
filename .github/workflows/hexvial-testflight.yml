@@ -1,0 +1,93 @@
+name: HexVial iPhone simulator and TestFlight
+on:
+  workflow_dispatch:
+    inputs:
+      desktop:
+        type: boolean
+        description: Also build and sign the universal Mac desktop package
+        default: false
+      upload:
+        type: boolean
+        description: Archive and upload to TestFlight after passing launch
+        default: false
+permissions:
+  contents: read
+jobs:
+  launch:
+    runs-on: macos-15
+    timeout-minutes: 55
+    defaults:
+      run:
+        working-directory: apps/hexvial
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Prepare buyout
+        run: |
+          python3 -m pip install Pillow
+          brew install xcodegen
+          python3 tools/build_platform.py --target ios
+          python3 tools/ios_testflight.py verify
+          cd platforms/ios
+          xcodegen generate
+      - name: Boot iPhone and require JavaScript handshake
+        run: |
+          set -euo pipefail
+          cd platforms/ios
+          UDID=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; print(next(d["udid"] for runtime,devices in sorted(json.load(sys.stdin)["devices"].items(),reverse=True) if ".iOS-" in runtime for d in devices if d["name"].startswith("iPhone")))')
+          xcrun simctl boot "$UDID"
+          xcrun simctl bootstatus "$UDID" -b
+          xcodebuild build -scheme HexVial -project HexVial.xcodeproj -configuration Debug -sdk iphonesimulator -destination "platform=iOS Simulator,id=$UDID" -derivedDataPath build CODE_SIGNING_ALLOWED=NO
+          xcrun simctl install "$UDID" build/Build/Products/Debug-iphonesimulator/HexVial.app
+          DATA=$(xcrun simctl get_app_container "$UDID" com.laura.hexvial data)
+          marker="$DATA/Documents/hexvial-ready"
+          rm -f "$marker"
+          xcrun simctl launch "$UDID" com.laura.hexvial
+          for i in {1..60}; do
+            if [ -f "$marker" ]; then break; fi
+            sleep 1
+          done
+          sleep 2
+          xcrun simctl io "$UDID" screenshot sim-launch.png
+          grep -q hexvial-ready "$marker"
+          python3 ../../tools/check_sim_launch.py sim-launch.png
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: hexvial-simulator
+          path: apps/hexvial/platforms/ios/sim-launch.png
+      - name: Archive and upload
+        if: success() && inputs.upload
+        env:
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          ASC_API_ISSUER_ID: ${{ secrets.ASC_API_ISSUER_ID }}
+          ASC_API_KEY_ID: ${{ secrets.ASC_API_KEY_ID }}
+          ASC_API_KEY_P8: ${{ secrets.ASC_API_KEY_P8 }}
+          IOS_DEV_CERT_P12: ${{ secrets.IOS_DEV_CERT_P12 }}
+          IOS_CERT_PASSWORD: ${{ secrets.IOS_CERT_PASSWORD }}
+        run: python3 tools/ios_testflight.py upload
+  mac-desktop:
+    if: inputs.desktop
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Sign desktop build with Developer ID
+        working-directory: apps/hexvial
+        env:
+          MAC_DEVID_P12: ${{ secrets.MAC_DEVID_P12 }}
+          MAC_DEVID_P12_PASSWORD: ${{ secrets.MAC_DEVID_P12_PASSWORD }}
+        run: |
+          test -n "$MAC_DEVID_P12"
+          test -n "$MAC_DEVID_P12_PASSWORD"
+          python3 -m pip install Pillow
+          python3 tools/build_platform.py --target steam
+          bash platforms/steam/package_mac.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hexvial-mac
+          path: apps/hexvial/dist/steam/HexVial-mac.zip

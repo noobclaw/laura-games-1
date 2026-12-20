@@ -1,0 +1,528 @@
+import {start,apply,ITEMS,RELICS,available,phases,seedFor} from './core/game.js'
+import {choose} from './core/ai.js'
+import {restore,checkIn,reviewDue} from './core/profile.js'
+import {codes,names,locale,translations} from './i18n/translations.js'
+import {orchestra} from './audio/sound.js'
+import {effects} from './ui/effects.js'
+import {shareCard,distribute} from './ui/shareCard.js'
+import {platform} from './platform/buyout.js'
+import {STEAM_DEMO,RATE_URL} from './config.js'
+
+const key=STEAM_DEMO?'hexvial.demo.v1':'hexvial.v1',main=document.querySelector('main'),overlay=document.getElementById('overlay')
+const native=window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.hexvial
+const fx=effects(document.getElementById('dust'))
+const template=id=>document.getElementById(id).innerHTML
+const icon=id=>'<svg aria-hidden="true" class="'+(id==='hex'||id==='elixir'?id:'art')+'"><use href="#'+id+'"/></svg>'
+const imageURL=id=>'art/'+id+'.png'
+const emotes=['✦','☾','☀','♛']
+function read() {
+  const choices=[]
+  try {choices.push(localStorage.getItem(key))} catch(_){}
+  try {choices.push(platform.read(key))} catch(_){}
+  for(const raw of choices) {
+    try {if(raw && JSON.parse(raw).version===1) return raw} catch(_){}
+  }
+  return null
+}
+let profile=restore(read(),Date.now())
+if(STEAM_DEMO && profile.run && (profile.run.act!==1 || !profile.run.demo)) profile.run=null
+let lang=codes.includes(profile.lang)?codes.indexOf(profile.lang):platform.cn?1:locale(navigator.language)
+let run=null,modal='',selected=-1,picked=0,notice='',effect=null,plan=null,remaining=0,toast=0
+let stopFrames=0,finishing=false
+let wide=false,busy=false,seat=0,room=null,code='',pendingMode='',inbox=[],lastClick=-Infinity
+const t=k=>translations[k][lang]
+const audio=orchestra(()=>profile)
+const sound=audio.sound
+const online=()=>run && run.mode==='online'
+const date=()=>new Date().toISOString().slice(0,10)
+const save=()=>{
+  profile.lang=codes[lang]
+  if(run && !online()) profile.run=run
+  const raw=JSON.stringify(profile)
+  try {localStorage.setItem(key,raw)} catch(_){}
+  try {platform.write(key,raw)} catch(_){}
+}
+if(profile.motion===undefined) profile.motion=matchMedia('(prefers-reduced-motion: reduce)').matches
+function button(key,html,cl='',off=false) {
+  return '<button data-do="'+key+'" class="'+cl+'"'+(off?' disabled':'')+'>'+html+'</button>'
+}
+function round(key,cl='') {
+  return '<button aria-label="'+t(key)+'" data-do="'+key+'" class="round '+cl+'">'+icon(key)+'</button>'
+}
+function fit(text){return '<span class="fit">'+text+'</span>'}
+let canvasSize=''
+function resize() {
+  const stage=document.getElementById('stage')
+  const w=stage.clientWidth,h=stage.clientHeight
+  wide=w/h>1.15
+  document.body.classList.toggle('wide',wide)
+  const board=wide && run && (finishing || !['RELIC_PICK','END','STAKE'].includes(run.phase))
+  document.documentElement.style.fontSize=(board?Math.min(w/1280,h/720):Math.min(w/390,h/844))+'px'
+  if(canvasSize!==innerWidth+','+innerHeight) {
+    canvasSize=innerWidth+','+innerHeight
+    fx.resize()
+  }
+  adjust()
+}
+function adjust() {
+  for(const node of document.querySelectorAll('.fit,.info b,.card strong,.winhead h1')) {
+    node.style.fontSize=''
+    if(node.scrollWidth>node.clientWidth+1) node.style.fontSize=
+      parseFloat(getComputedStyle(node).fontSize)*node.clientWidth/node.scrollWidth*.97+'px'
+  }
+}
+function title() {
+  main.className='title'
+  const modes=['daily','relics']
+  if(!STEAM_DEMO) modes.push('endless')
+  if(platform.cn) modes.push('online')
+  main.innerHTML=round('tutorial','help')+round('settings','gear')+
+    '<h1 class="logo" aria-label="HexVial">'+template('logo')+'</h1>'+
+    (profile.unlocked && !profile.run?button('level',t('level')+' '+profile.level,'pill level'):'')+
+    button('play',template('primary')+fit(t(profile.run?'resume':'play')),'framed play')+
+    '<nav>'+modes.map(k=>button(k,icon(k==='online'?'rival':k)+fit(t(k)))).join('')+'</nav>'
+}
+function hp(player,green) {
+  const n=Math.min(34,166/player.max)
+  let gems=''
+  for(let i=0;i<player.max;i++) gems+='<svg style="width:'+n+'rem" class="'+(i>=player.hp?'gone':'')+'"><use href="#heart"/></svg>'
+  return '<div class="hp '+(green?'green':'')+'" aria-label="'+player.hp+'/'+player.max+'">'+gems+
+    (player.ward?'<small>◈'+player.ward+'</small>':'')+(player.frozen?'❄':'')+'</div>'
+}
+function bottle(v,cl='') {
+  const name=v?v.toLowerCase():''
+  return '<div class="bottle '+name+' '+cl+'">'+(v&&!profile.icons?'':'<span>'+(v?icon(name):'?')+'</span>')+'</div>'
+}
+function slot(id,index,steal=false) {
+  if(!id)return '<div class="slot"></div>'
+  const locked=steal && (id==='GLOVE'||!available(run,seat,id))
+  return button((steal?'take':'item')+index,icon('item'+ITEMS.indexOf(id))+fit(t(id)),
+    'slot '+(selected===index&&!steal?'chosen ':'')+(run.tutorial===2&&id==='LENS'?'focus':''),locked||!!effect||run.phase!==phases[seat])
+}
+const actLabel=n=>codes[lang].startsWith('zh')?'第 '+n+' 幕':t('act')+' '+n
+const boss=()=>online()?t('hero'):t('b'+(run.act-1))
+function table() {
+  const s=run,foe=s.p[1-seat],me=s.p[seat],reveal=s.phase==='REVEAL_RACK',shuffling=s.phase==='SHUFFLING'
+  const mine=!effect&&s.phase===phases[seat],count=s.q.filter(v=>v==='HEX').length
+  const lineup=s.q.map((kind,i)=>bottle(reveal?kind:shuffling?null:me.known[i],
+    i?'':s.phase==='RESOLVING'?'lift':reveal?'':'next')).join('')
+  const badge=online()?t('online'):actLabel(s.act+'/4')
+  const passive=online()?'':t('p'+(s.act-1))
+  const history=s.history.concat(s.q.map(()=>'' )).map(v=>'<i class="'+v.toLowerCase()+'"></i>').join('')
+  const itemCount=Math.max(4,me.bag.length)
+  const tray=Array.from({length:itemCount},(_,i)=>slot(me.bag[i],i)).join('')
+  const action=(k,art,frame)=>button(k,template(frame)+'<span class="medal">'+icon(art)+'</span>'+fit(t(k))+
+    (k==='drink'?'<small>'+t('elixir').toUpperCase()+' → +1'+'</small>':''),
+    'framed '+k,!mine||s.tutorial===2)
+  main.className='game '+(shuffling?'shuffling':'')+(effect&&effect.kind==='HEX'?' struck':'')
+  main.style.setProperty('--skin',(online()?0:profile.skin)*38+'deg')
+  let line=notice
+  if(!line && s.tutorial && !shuffling) line=s.tutorial+'/3 · '+t('tip'+s.tutorial)
+  if(!line && plan) line=boss()+' · '+(plan.type==='USE'?t('use')+' · '+t(foe.bag[plan.slot]):t(plan.type.toLowerCase()))+'…'
+  if(!line && online() && !mine) line=t('hero')+'…'
+  const boost=s.power===2?'<b class="boost">×2</b>':''
+  let steal=false
+  if(selected!==-1 && mine) {
+    const id=me.bag[selected]
+    steal=id==='GLOVE' && available(s,seat,id)
+    line=fit(t('e'+ITEMS.indexOf(id)))+(steal?foe.bag.map((v,i)=>slot(v,i,true)).join(''):
+      button('use',t('use'),'pill',!available(s,seat,id)))
+  }
+  main.innerHTML=round('settings','gear')+button('bell','<img class="face" alt="" src="'+imageURL('boss'+(s.act-1))+'">'+
+    '<span class="info"><span class="badge"><span>'+badge+'</span>'+passive+'</span><b>'+boss()+'</b>'+hp(foe,true)+'</span>','rival')+
+    '<div class="tally"><div class="count '+(s.tutorial===1?'focus':'')+'">'+boost+icon('hex')+count+' '+t('hex')+' · '+icon('elixir')+(s.q.length-count)+' '+t('elixir')+'</div><div class="history">'+history+'</div></div>'+
+    '<div class="rack" data-do="skip"><img alt="" class="base" src="'+imageURL('brass')+'"><div class="vials" style="--n:'+Math.max(1,s.q.length)+';--w:'+Math.min(29,100/s.q.length)+'%">'+lineup+'</div></div>'+
+    (effect?bottle(effect.kind,'flight '+(effect.target===seat?'self':'')):'')+
+    button('bell',icon('bell'),'bell')+'<div class="health">'+hp(me,false)+t('you')+'</div>'+
+    '<div class="tray '+(itemCount>4?'dense':'')+'">'+tray+'</div>'+
+    '<div class="moves '+(s.tutorial===3?'focus':'')+'">'+action('drink','goblet','jadeFrame')+action('force','rival','grapeFrame')+'</div>'+
+    (line?'<div class="notice '+(reveal?'intro':steal?'steal':'')+'" role="status">'+line+'</div>':'')+
+    (online()?button('emotes','✦','pill emotes'):'')
+}
+function relicText(id) {
+  const r=t('rack'),a=t('act'),h=t('hex'),e=t('elixir'),plus=' +1 ♥'
+  return [
+    '2 × '+e+' →'+plus,r+' · '+t('last')+' ◉',a+' · 1× '+h+' +1',t('endless')+' ×1.5',
+    t('CATALYST')+' → +1 '+t('item'),t('CORK')+' '+h+' → '+t('hero')+' +1 '+h,
+    'MAX'+plus,a+' · +1 '+t('WARD'),a+' · '+t('first')+' ◉',a+' · +1 '+t('SHACKLES'),
+    t('LENS')+' ×2',t('HONEY')+' ×2',t('TRANSMUTE')+' → '+t('LENS'),r+' · +3 ◉',
+    a+' · +1 '+t('CATALYST'),r+' · 2+ →'+plus,r+' · +1 '+t('WARD'),e+' → +2 ◉',
+    t('WARD')+' ×2',t('CORK')+' '+e+' →'+plus,a+' · '+t('extra'),r+' · +1 '+t('ORACLE'),
+    a+' · +1 '+t('GLOVE'),r+' · +1 '+t('item')
+  ][RELICS.indexOf(id)]
+}
+function relicIcon(id) {
+  const n=RELICS.indexOf(id)
+  return icon(n<=2?'relic'+n:['goblet','item2','item4','heart','item3','item8','item1','relics','item7','item5','daily','item2','item9','item3','lucky','item3','item4','endless','item8','item6','relics'][n-3])
+}
+const video=(key,label)=>platform.cn&&!online()?button(key,'▷ '+t('video')+' · '+label,'pill reroll'):''
+function result() {
+  const s=run,pick=s.phase==='RELIC_PICK',stake=s.phase==='STAKE',win=s.winner===seat||stake
+  main.className='victory'
+  let cards='',footer=button('home',template('primary')+t('home'),'framed')
+  if(pick) {
+    cards='<h2>'+t('select')+'</h2>'+s.offers.map((id,i)=>button('pick'+i,template(picked===i?'selected':'plain')+
+      relicIcon(id)+'<span><strong>'+t(id)+'</strong><small>'+relicText(id)+'</small></span>','card framed '+(i===picked?'chosen':''))).join('')
+    if(!s.rerolled) cards+=video('reroll',t('reroll'))
+    footer=button('claim',template('primary')+fit(t('claim')),'framed')
+  } else if(stake) {
+    cards='<h2>◉ '+s.stake+'</h2>'+button('stake',t('stake'),'pill on')+button('cash',t('cash'),'pill')
+  } else {
+    cards='<h2>'+(s.demo&&win?t('demo'):t('best')+' · '+profile.best)+'</h2><p>◉ +'+s.gold+'</p>'
+    if(!win && s.mode==='endless' && !s.revived) cards+=video('revive',t('revive'))
+  }
+  main.innerHTML='<div class="results"><section class="winhead"><h1>'+actLabel(s.act)+' '+t(win?'win':'lose')+'</h1>'+s.turns+' '+t('turns')+'　·　'+s.wins+' '+t('streak')+'</section><section class="cards'+(pick?'':' summary')+'">'+cards+'</section></div><div class="loot">'+footer+(win?round('share'):'')+'</div>'
+}
+function render() {
+  document.documentElement.lang=codes[lang]
+  document.body.classList.toggle('reduce',profile.motion)
+  document.body.style.setProperty('--finish',(online()?0:profile.skin)*38+'deg')
+  if(!run) title()
+  else if(!finishing && ['RELIC_PICK','END','STAKE'].includes(run.phase)) result()
+  else table()
+  main.dataset.phase=run?run.phase:'TITLE'
+  resize()
+}
+function meter(k) {
+  return '<div class="row"><span>'+t(k)+'</span><div class="meter" tabindex="0" role="slider" data-meter="'+k+'" aria-label="'+t(k)+'" aria-valuenow="'+profile[k]+'"><div style="width:'+profile[k]+'%"></div></div>'+
+    button(k,profile[k+'Off']?'×':'♫','mute '+(profile[k+'Off']?'':'on'))+'</div>'
+}
+function settings() {
+  const toggle=k=>button(k,t(k)+'　'+(profile[k]?'✓':'○'),profile[k]?'on':'')
+  return button('language',t('language')+'　'+names[lang]+'  ›','cta')+
+    '<a href="https://256btc.com/privacy/" target="_blank" rel="noopener">'+t('privacy')+' ↗</a>'+
+    meter('music')+meter('sfx')+toggle('motion')+toggle('icons')+
+    '<div class="row">'+button('day',t('day')+' · '+profile.checks)+button('rate',t('rate')+' ↗')+'</div>'+
+    (run?button('home',t('home')):button('share',icon('share')+t('share')))
+}
+function popup(id) {
+  modal=id
+  const option=(prefix,v,i)=>button(prefix+i,v)
+  let content=''
+  switch(id) {
+    case 'settings':content=settings();break
+    case 'language':content='<div class="grid">'+names.map((n,i)=>option('lang',n,i)).join('')+'</div>';break
+    case 'tutorial':content=['tip1','tip2','tip3','rules'].map((k,i)=>'<p>'+(i<3?i+1+'. ':'')+t(k)+'</p>').join('');break
+    case 'daily':content='<p>'+date()+'　·　'+t('streak')+' '+profile.streak+'</p>'+button('goDaily',t('play'),'cta')+button('day',t('day'));break
+    case 'replace':content=button('replaceRun',t('play'),'cta');break
+    case 'day': {
+      const today=date()
+      content='<p>'+t('best')+' '+profile.best+' · ◉ '+profile.gold+'</p><p>'+
+        Array.from({length:7},(_,i)=>i<(profile.checks%7|| (profile.checks?7:0))?'◆':'◇').join('　')+'</p>'+
+        button('collect',t('day')+'　+'+5*(1+profile.checks%7),'cta',today<=profile.day)+
+        (profile.day===today && profile.double!==today?video('double','×2'):'')
+      break
+    }
+    case 'relics':content='<p>'+profile.seen.length+'/24　·　◉ '+profile.gold+'</p>'+button('skin',t('skin'))+
+      '<section class="catalog">'+RELICS.map(r=>'<div>'+relicIcon(r)+(profile.seen.includes(r)?'◆ ':'◇ ')+t(r)+'<br>'+relicText(r)+'</div>').join('')+'</section>';break
+    case 'skin':content='<p>◉ '+profile.gold+'</p><div class="grid">'+Array.from({length:9},(_,i)=>button('skin'+i,
+      '<span style="color:hsl('+i*38+',75%,70%)">◆</span> '+(i+1)+(profile.skins.includes(i)?' ✓':' · 50 ◉'+(platform.cn?' / ▷':'')),i===profile.skin?'on':'')).join('')+'</div>';break
+    case 'share':content=button('send',t('share'),'cta');break
+    case 'online':content=button('create',t('create'))+button('match',t('match'),'cta')+button('join',t('join'));break
+    case 'room':content='<h2>'+code+' …</h2>'+(code?button('invite',t('share')):'');break
+    case 'offline':content=button('solo',t('play'),'cta');break
+    case 'emotes':content='<div class="grid">'+emotes.map((v,i)=>option('emoji',v,i)).join('')+'</div>';break
+    case 'join':content='<h2>'+code.padEnd(4,'–')+'</h2><div class="grid keys">'+
+      [1,2,3,4,5,6,7,8,9].map(n=>option('num',n,n)).join('')+button('erase','⌫')+option('num',0,0)+button('enter','✓','cta',code.length<4)+'</div>';break
+    case 'wait':content='…';break
+  }
+  overlay.innerHTML=id?'<section role="dialog" class="panel"><h2>'+t(['room','wait','emotes'].includes(id)?'online':id)+'</h2>'+content+button('close',t('close'))+'</section>':''
+  if(id==='share') overlay.querySelector('h2').after(shareCard(t,actLabel,run||{act:Math.min(4,profile.best),turns:profile.lastTurns||0},run?run.wins:profile.best))
+}
+function schedule(hold=0) {
+  plan=null
+  const phase=run.phase
+  if(phase==='RIVAL_TURN'&&!online()) plan=choose(run)
+  const times={REVEAL_RACK:2200,SHUFFLING:560,RESOLVING:450,RIVAL_TURN:760}
+  remaining=hold+(online()&&phase==='RIVAL_TURN'?0:times[phase]||0)
+}
+function message(text,ms=1200) {notice=text;toast=ms}
+function enter(game) {
+  run=game
+  stopFrames=0
+  finishing=false
+  toast=0
+  notice=''
+  selected=-1
+  picked=0
+  effect=null
+  popup('')
+  schedule()
+  save()
+  render()
+}
+function launch(mode,confirmed=false) {
+  if(profile.run&&!confirmed) {pendingMode=mode;return popup('replace')}
+  const tutorial=mode==='story'&&!profile.done?1:0
+  const seed=crypto.getRandomValues(new Uint32Array(1))[0]
+  enter(start({mode,seed,date:date(),tutorial,level:mode==='story'?profile.level:0,demo:STEAM_DEMO}))
+}
+function leave() {
+  if(room) room.stop()
+  room=null
+  inbox=[]
+  seat=0
+  run=null
+  finishing=false
+  stopFrames=0
+  popup('')
+  render()
+}
+function rewardOutcome() {
+  profile.best=Math.max(profile.best,run.wins)
+  profile.lastTurns=run.turns
+  if(run.phase==='END') {
+    profile.gold+=run.gold
+    if(run.winner===0 && !run.demo && run.act===4) {
+      if(run.mode==='story') profile.unlocked=Math.min(10,Math.max(profile.unlocked,run.level+1))
+      if(run.mode==='daily' && run.date>profile.daily) {
+        profile.streak=Date.parse(run.date)-Date.parse(profile.daily)===86400000?profile.streak+1:1
+        profile.daily=run.date
+      }
+    }
+  }
+  if(run.phase==='RELIC_PICK' || (run.phase==='END' && run.winner===0)) {
+    picked=0
+    if(!effect) celebrate()
+    if(native && reviewDue(profile,Date.now())) {
+      profile.lastReview=Date.now()
+      native.postMessage({type:'review'})
+    }
+  }
+}
+function celebrate() {
+  sound('win')
+  fx.burst(.5,.23,40,false)
+}
+function dispatch(a,remote=false) {
+  if(effect)return
+  const prev=run
+  const next=apply(prev,a)
+  if(prev===next.state) return
+  if(online() && a.side===seat && !remote && !room.action(a)) return
+  run=next.state
+  selected=-1
+  notice=''
+  toast=0
+  let hold=0
+  if(run.tutorial===1 && a.type==='SHUFFLE') run.tutorial=2
+  if(run.tutorial===2 && a.type==='USE') run.tutorial=3
+  if(run.tutorial===3 && (run.phase==='RESOLVING'||run.phase==='REVEAL_RACK')) {profile.done=true;run.tutorial=0}
+  if(a.type==='SHUFFLE') sound('glass')
+  if(a.type==='DRINK'||a.type==='FORCE') {sound('pop');sound('heart')}
+  for (const e of next.events) {
+    if(e.type==='FULL'&&e.side===seat) message(t('full'))
+    if(e.type==='ITEM') {
+      sound(e.id==='SHACKLES'?'ice':e.id==='WARD'?'ward':'glass')
+      if(e.kind) {
+        effect={kind:e.kind,target:seat}
+        message(t('CORK')+' · '+t(e.kind.toLowerCase()),650)
+        hold=620
+      } else if(e.side===seat && e.id==='ORACLE') message('#'+(e.pos+1)+' · '+t(run.p[seat].known[e.pos].toLowerCase()))
+      else if(e.delta) message(t(e.id)+' '+(e.delta>0?'+':'')+e.delta+' ♥')
+      else if(e.side!==seat) message(boss()+' · '+t(e.id),470)
+      fx.burst(.5,.65,10,false)
+    }
+    if(e.type==='IMPACT') {
+      const hex=e.kind==='HEX',self=e.target===seat
+      sound(hex?'hex':'elixir')
+      if(e.block) sound('ward')
+      effect=e
+      stopFrames=hex && !profile.motion?(self?8:10):0
+      hold=600
+      fx.burst(self?.48:wide?.14:.18,self?.64:.14,hex?38:12,hex)
+      message((hex?'−'+e.damage+' ♥　':'')+(self?t(e.kind.toLowerCase()):t(hex?'ouch':'smug')),hold)
+    }
+    if(e.type==='EXTRA_TURN') message((run.turn===seat?t('you'):boss())+' · '+t('extra'),720)
+    if(e.type==='SKIP') message('❄ '+t('SHACKLES'),630)
+  }
+  if(a.type==='PICK' && a.id && !profile.seen.includes(a.id)) profile.seen.push(a.id)
+  if(!online() && run.phase!==prev.phase) {
+    if(a.type==='REVIVE') profile.gold-=prev.gold
+    rewardOutcome()
+  }
+  finishing=!!effect && ['RELIC_PICK','END','STAKE'].includes(run.phase)
+  schedule(hold)
+  save()
+  render()
+  if(stopFrames) {
+    main.classList.add('shake','still')
+    const face=main.querySelector('.face')
+    if(face && effect.target!==seat) face.classList.add('hit')
+  }
+}
+function openRoom(kind) {
+  popup('wait')
+  room=platform.room({
+    offline(){leave();popup('offline')},
+    wait(id){code=id;popup('room')},
+    start(side,id) {
+      seat=side
+      inbox=[]
+      enter(start({mode:'online',seed:seedFor('hexvial-'+id)}))
+    },
+    action(a){inbox.push(a)},
+    emote(i){if(online() && !effect){message(boss()+' '+emotes[i]);render()}}
+  })
+  room.open(kind,code)
+}
+async function rewarded(action) {
+  if(!platform.cn||online()||busy) return
+  busy=true
+  let success=false
+  try {success=await platform.reward()} catch (_) {} finally {busy=false}
+  if(!success) {
+    const note=document.createElement('div')
+    note.className='feedback'
+    note.setAttribute('role','status')
+    note.textContent=t('noReward')
+    document.body.appendChild(note)
+    setTimeout(()=>note.remove(),1800)
+  }
+  if(success) {action();save();render()}
+}
+function click(k) {
+  if(busy || (effect && run && !modal && k!=='settings')) return
+  if(/^lang\d/.test(k)) {lang=Number(k.slice(4));save();render();popup('');return}
+  if(/^num\d/.test(k)) {code=(code+k.slice(3)).slice(0,8);return popup('join')}
+  if(/^emoji\d/.test(k)) {room.emote(Number(k.slice(5)));return popup('')}
+  if(/^skin\d/.test(k)) {
+    const n=Number(k.slice(4))
+    const obtain=()=>{profile.skins.push(n);profile.skin=n;popup('skin')}
+    if(profile.skins.includes(n)) profile.skin=n
+    else if(profile.gold>=50) {profile.gold-=50;obtain()}
+    else return rewarded(obtain)
+    save();render();return popup('skin')
+  }
+  if(/^item\d/.test(k)) {
+    const n=Number(k.slice(4))
+    if(run.tutorial===2&&n!==0) return
+    if(selected===n && run.p[seat].bag[n]!=='GLOVE') return click('use')
+    selected=selected===n?-1:n
+    render()
+    return
+  }
+  if(/^take\d/.test(k)) return dispatch({type:'USE',slot:selected,take:Number(k.slice(4)),side:seat})
+  if(/^pick\d/.test(k)) {picked=Number(k.slice(4));render();return}
+  switch(k) {
+    case 'play':return profile.run?enter(profile.run):launch('story')
+    case 'replaceRun':return launch(pendingMode,true)
+    case 'endless':if(!STEAM_DEMO)launch('endless');return
+    case 'goDaily':return launch('daily')
+    case 'level':profile.level=(profile.level+1)%(profile.unlocked+1);break
+    case 'skip':if(run.phase==='REVEAL_RACK')dispatch({type:'SHUFFLE'});return
+    case 'use':return dispatch({type:'USE',slot:selected,side:seat})
+    case 'drink':case 'force':return dispatch({type:k.toUpperCase(),side:seat})
+    case 'bell':
+      sound('bell')
+      message(t('q'+(run.act-1)))
+      render()
+      const face=main.querySelector('.face')
+      if(face) face.classList.add('shake')
+      return
+    case 'claim':return dispatch({type:'PICK',id:run.offers[picked]})
+    case 'cash':case 'stake':return dispatch({type:k.toUpperCase()})
+    case 'home':
+      if(run && run.phase==='END'&&!online()) {profile.run=null;run=null;save()}
+      return leave()
+    case 'collect':profile=checkIn(profile,date());break
+    case 'double':
+      return rewarded(()=>{profile.double=profile.day;profile.gold+=5+5*((profile.checks-1)%7);popup('day')})
+    case 'reroll':case 'revive':return rewarded(()=>dispatch({type:k.toUpperCase()}))
+    case 'music':case 'sfx':profile[k+'Off']=!profile[k+'Off'];audio.mix();break
+    case 'motion':case 'icons':profile[k]=!profile[k];break
+    case 'rate':
+      if(native)native.postMessage({type:'rate'})
+      else if(RATE_URL)window.open(RATE_URL,'_blank','noopener')
+      else if(platform.cn) window.open('https://www.taptap.cn/search/HexVial','_blank','noopener')
+      return
+    case 'send':return distribute(overlay.querySelector('canvas'),native)
+    case 'enter':return openRoom('join')
+    case 'create':case 'match':return openRoom(k)
+    case 'join':code='';return popup(k)
+    case 'erase':code=code.slice(0,-1);return popup('join')
+    case 'invite':return platform.invite(code)
+    case 'solo':return click('play')
+    case 'close':
+      if(['room','wait'].includes(modal)) return leave()
+      return popup('')
+    default:return popup(k)
+  }
+  save();render();popup(modal)
+}
+document.addEventListener('click',e=>{
+  const btn=e.target.closest('[data-do]')
+  if(!btn && run && !modal && run.phase==='REVEAL_RACK') {audio.unlock();return click('skip')}
+  if(!btn || btn.disabled || performance.now()-lastClick<95)return
+  lastClick=performance.now()
+  audio.unlock()
+  sound('click')
+  click(btn.dataset.do)
+})
+function volume(el,value) {
+  profile[el.dataset.meter]=Math.round(Math.min(100,Math.max(0,value)))
+  el.firstChild.style.width=profile[el.dataset.meter]+'%'
+  el.setAttribute('aria-valuenow',profile[el.dataset.meter])
+  audio.mix()
+  save()
+}
+function slide(e) {
+  const el=e.target.closest('.meter')
+  if(!el || !e.buttons && e.type==='pointermove')return
+  if(e.type==='pointerdown') {audio.unlock();el.setPointerCapture(e.pointerId)}
+  const r=el.getBoundingClientRect()
+  volume(el,100*(e.clientX-r.left)/r.width)
+}
+document.addEventListener('pointerdown',slide)
+document.addEventListener('pointermove',slide)
+document.addEventListener('keydown',e=>{
+  if(e.key==='Escape') click(modal?'close':'settings')
+  const el=e.target.closest('.meter')
+  if(el && e.key.startsWith('Arrow')) volume(el,profile[el.dataset.meter]+(['ArrowRight','ArrowUp'].includes(e.key)?5:-5))
+})
+window.addEventListener('resize',resize)
+let last=0,lastPaint=false
+function tick(now) {
+  requestAnimationFrame(tick)
+  const dt=Math.min(50,now-last)
+  last=now
+  if(document.hidden)return
+  if(!readySent && lastPaint) signalReady()
+  lastPaint=true
+  audio.tick()
+  if(stopFrames>0) {
+    if(--stopFrames===0)main.classList.remove('still')
+    return
+  }
+  fx.tick(dt/1000,profile.motion,wide)
+  if(!run || (modal&&!online()) || busy)return
+  remaining-=dt
+  if(toast>0 && (toast-=dt)<=0) {
+    notice=''
+    effect=null
+    if(finishing && (run.phase==='RELIC_PICK' || (run.phase==='END' && run.winner===seat))) celebrate()
+    finishing=false
+    render()
+  }
+  if(effect)return
+  if(remaining>0)return
+  const phase=run.phase
+  if(phase==='REVEAL_RACK' && run.tutorial!==1) dispatch({type:'SHUFFLE'})
+  else if(phase==='SHUFFLING')dispatch({type:'DEAL'})
+  else if(phase==='RESOLVING')dispatch({type:'IMPACT'})
+  else if(plan)dispatch(plan)
+  else if(online()&&phase===phases[1-seat]&&inbox.length) dispatch(inbox.shift(),true)
+}
+render()
+save()
+requestAnimationFrame(tick)
+let readySent=false
+function signalReady() {
+  if(readySent || !main.firstElementChild || !main.clientWidth || !main.clientHeight) return
+  readySent=true
+  document.documentElement.dataset.ready='hexvial-ready'
+  if(native) native.postMessage({type:'ready'})
+}
+if(document.readyState==='complete') signalReady()
+else window.addEventListener('load',signalReady,{once:true})
+setTimeout(signalReady,1200)

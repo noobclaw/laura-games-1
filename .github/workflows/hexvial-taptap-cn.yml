@@ -1,0 +1,28 @@
+name: HexVial TapTap CN
+on:
+  workflow_dispatch:
+  push:
+    tags: ['hexvial-taptap-v*']
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/hexvial
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: |
+          python -m pip install Pillow playwright
+          python tools/check_l10n.py
+          python tools/build_platform.py --target web
+          python tools/build_platform.py --target taptap_cn
+          python tests/run_e2e_browser.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hexvial-taptap-h5-v1.0.0
+          path: apps/hexvial/dist/taptap_cn/hexvial-taptap-h5-v1.0.0.zip

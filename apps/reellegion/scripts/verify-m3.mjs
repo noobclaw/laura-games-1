@@ -211,6 +211,7 @@ try {
     await click('next')
     if (lang === 'en') {
       for (let i = 0; i < 20 && (await snap()).mode !== 'defeat'; i++) {
+        if ((await snap()).mode === 'shrine') await click('shrine:2')
         if ((await snap()).mode === 'decree')
           await p.locator('[data-act^="decree:"]').first().click()
         if (!(await snap()).army[1].promotionId) {

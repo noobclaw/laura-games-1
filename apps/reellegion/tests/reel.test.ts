@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest'
 import {
+  blueprints,
   applyAction,
   computeNudgePreviews,
   createState,
@@ -36,6 +37,8 @@ it('uses a free pull and a rising cost, rejects overdrafts', () => {
   expect(Array.from({ length: 8 }, (_, i) => spinCost(i))).toEqual([0, 2, 3, 5, 7, 10, 14, 19])
   const s = createState()
   s.gold = 0
+  expect(spinCost(1, s)).toBe(0)
+  s.wave = 2
   s.spins = 1
   expect(applyAction(s, { type: 'SPIN' }).nextState).toBe(s)
   s.coreIds = ['flywheel', 'clutch']
@@ -60,7 +63,9 @@ it('checks double and jackpot thresholds including capped charge and gold', () =
     s.nudges = charge
     s.strips = s.strips.map(() => Array(8).fill('aegis_pawn'))
     const n = applyAction(s, { type: 'SPIN' }).nextState
-    expect(n.bench).toHaveLength(8)
+    expect(n.army).toHaveLength(6)
+    expect(n.bench).toHaveLength(3)
+    expect(n.army.slice(1).every((u) => u.starTier === 2)).toBe(true)
     expect(n.bench.every((u) => u.starTier === 2)).toBe(true)
     expect(n.nudges).toBe(Math.min(3, charge + 1))
     expect(n.gold).toBe(13)
@@ -112,3 +117,46 @@ it('never pays an already collected line when reversing a nudge', () => {
   expect(result.events[0].lines).toEqual([])
   expect(result.nextState.gold).toBe(s.gold)
 })
+
+for (const [blueprint, guild] of blueprints.entries()) {
+  it.each([1, 2])(
+    `${guild.name} pays on 72–96% of 1,000 random spins with at least 18% combos (wave %i)`,
+    (wave) => {
+      let s = createState(20261220, undefined, blueprint)
+      if (wave === 2) {
+        s.tutorial = 'spin'
+        for (const action of [
+          { type: 'SPIN' },
+          { type: 'NUDGE', col: 1, direction: -1 },
+          { type: 'ABSORB_UNIT', index: 0, target: 0 },
+          { type: 'START_BATTLE' },
+          { type: 'RESOLVE_BATTLE' },
+        ] as const) {
+          s = applyAction(s, action).nextState
+          expect(s.strips).toEqual(guild.strips)
+        }
+        expect(s.wave).toBe(2)
+        expect(s.hearts).toBe(3)
+      }
+      expect(s.strips.map((strip) => strip.length)).toEqual([8, 8, 8])
+      let hits = 0,
+        summons = 0,
+        combos = 0
+      for (let i = 0; i < 1000; i++) {
+        // Independent pulls from this unmodified loadout, with a continuous RNG stream.
+        const { nextState, events } = applyAction(s, { type: 'SPIN' })
+        const lines = events.find((e) => e.type === 'payout')!.lines as { symbol: string }[]
+        if (lines.length) hits++
+        else expect(nextState.gold).toBe(s.gold + 1)
+        if (lines.some((line) => line.symbol !== 'coin')) summons++
+        if (lines.length >= 2) combos++
+        s = { ...s, rng: nextState.rng }
+      }
+      expect(hits).toBeGreaterThanOrEqual(720)
+      expect(hits).toBeLessThanOrEqual(960)
+      expect(combos).toBeGreaterThanOrEqual(180)
+      // A coin-only win cannot mask a shortage of units.
+      expect(summons).toBeGreaterThanOrEqual(720)
+    },
+  )
+}

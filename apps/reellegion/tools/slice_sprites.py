@@ -8,6 +8,12 @@ ROOT = Path(__file__).resolve().parents[1]
 DEFAULT = Path.home() / ".gemini/antigravity/brain/b86cd1df-6673-47e0-a05f-ba99c1eb4a8d"
 UNITS = "aegis_pawn bolt_marksman lance_rider ember_weaver clockwork_blade alch_tinker".split()
 SHEETS = {
+    "evo_6a_1797760426009": ["ally_" + u for u in
+        "bastion_golem gale_volley vanguard_charger sun_cleric shade_blink boom_sapper".split()],
+    "evo_6b_1797760430254": ["ally_" + u for u in
+        "cinder_zealot star_cannon volt_lancer nova_archmage twin_reaper gilded_forger".split()],
+    "jester_4_1797760422921": ["ally_wild_jester", "ally_chaos_harlequin",
+                               "ally_fortune_king", "enemy_wild_jester"],
     "allies_6_1797752767601": ["ally_" + u for u in UNITS],
     "enemies_6_1797752818398": ["enemy_" + u for u in UNITS],
     "bosses_4_1797752778058": ["boss_ram", "boss_furnace", "boss_weaver", "boss_sovereign"],
@@ -79,7 +85,7 @@ def main(source):
                 assert alpha.crop((size//3,)*2 + (2*size//3,)*2).getextrema()[1] == 255
                 print(f"{name:23} {size}px corners={corners} opaque={opaque:.1%} centered")
                 count += 1
-    assert count == 20
+    assert count == 36
 
 
 if __name__ == "__main__":

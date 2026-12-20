@@ -27,24 +27,24 @@ export function dailyChallenge(day: string) {
     mutator: ['wild_gear', 'column_sync', 'hot_cast', 'jog', 'crossfire'][(seed >>> 8) % 5],
   }
 }
-// Formation digits index the six base classes, front to back.
+// Formation digits index the seven base classes, front to back.
 // Health and attack budgets are shared across the entire formation.
 export const campaign = [
-  ['0', 48, 5],
-  ['2', 115, 12],
-  ['01', 185, 20],
-  ['23', 245, 27],
-  ['0', 378, 40],
-  ['021', 465, 55],
-  ['241', 710, 80],
-  ['0031', 1010, 110],
-  ['2453', 1300, 150],
-  ['55', 2300, 264],
-  ['02031', 1930, 215],
-  ['04215', 2600, 295],
+  ['2244', 48, 5],
+  ['02416', 115, 12],
+  ['224163', 185, 20],
+  ['0244163', 245, 27],
+  ['04216', 378, 40],
+  ['0224163', 465, 55],
+  ['2441165', 710, 80],
+  ['00243116', 1010, 110],
+  ['22411563', 1300, 150],
+  ['552461', 2300, 264],
+  ['0206314', 1930, 215],
+  ['0421561', 2600, 295],
   ['022513', 3430, 387],
   ['244135', 4550, 520],
-  ['4013', 6280, 690],
+  ['402163', 6280, 690],
   ['0002351', 6800, 740],
   ['2423511', 8300, 930],
   ['02441531', 10010, 1110],
@@ -58,7 +58,9 @@ export function waveArmy(wave: number, ascension = 0): ArmySnapshot {
   if (boss !== null) Object.assign(passive, bosses[boss].passive)
   for (const mod of ascensions.slice(0, ascension))
     for (const [k, v] of Object.entries(mod)) passive[k] = (passive[k] || 0) + v
-  const scale = 1 + Math.max(0, wave - 20) * 0.11
+  // Preserve the opening threat budget. Later waves offset compound growth from fusions.
+  const scale =
+    (1 + 30 * Math.min(1, Math.max(0, (wave - 3) / 17)) ** 2) * (1 + Math.max(0, wave - 20) * 0.11)
   const soldiers = formation
     .split('')
     .map((id, i) => recruit(bases[+id], 2 - Math.floor(i / 3), (i + 1) % 3))

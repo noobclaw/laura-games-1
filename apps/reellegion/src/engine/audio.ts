@@ -48,7 +48,66 @@ function note(
     g.disconnect()
   }
 }
+const samples: Record<string, string> = {
+  lever: 'lever',
+  tick: 'reel_tick',
+  stop: 'reel_stop',
+  rise: 'tease',
+  line: 'win_line',
+  jackpot: 'jackpot',
+  clash: 'hit_melee',
+  crit: 'hit_crit',
+  arrow: 'bow',
+  magic: 'magic',
+  boom: 'explosion',
+  coin: 'coin',
+  forge: 'forge_anvil',
+  evolve: 'evolve',
+  horn: 'boss_horn',
+  win: 'victory',
+  lose: 'defeat',
+  bgm: 'bgm_warforge',
+}
+const buffers = new Map<string, AudioBuffer>()
+// Start I/O before the first gesture. The context and playback remain gesture-gated.
+const downloads = Object.entries(samples).map(async ([key, name]) => {
+  try {
+    const response = await fetch('./assets/audio/' + name + '.wav')
+    if (response.ok) return { key, data: await response.arrayBuffer() }
+  } catch {}
+})
+function playBuffer(key: string, column = 0) {
+  const buffer = buffers.get(key)
+  if (!buffer) return false
+  const loop = key === 'bgm'
+  if (!loop && (voices >= 24 || document.hidden || background)) return true
+  const node = context.createBufferSource()
+  node.buffer = buffer
+  node.loop = loop
+  node.connect(loop ? music : fx)
+  if (!loop) {
+    voices++
+    node.playbackRate.value = key === 'stop' ? 0.93 + column * 0.07 : 0.98 + Math.random() * 0.04
+    node.onended = () => {
+      voices--
+      node.disconnect()
+    }
+  }
+  node.start()
+  return true
+}
+async function decode(download: (typeof downloads)[number]) {
+  const file = await download
+  if (!file) return
+  try {
+    buffers.set(file.key, await context.decodeAudioData(file.data))
+    if (file.key === 'bgm') playBuffer('bgm')
+  } catch {
+    /* Keep the oscillator fallback for this sound. */
+  }
+}
 function score() {
+  if (buffers.has('bgm')) return
   if (document.hidden || context.state !== 'running') return
   const now = context.currentTime
   if (next < now) next = now
@@ -81,6 +140,7 @@ export function wake() {
     music.connect(limiter)
     fx.connect(limiter)
     mix()
+    downloads.forEach(decode)
     setInterval(score, 60)
   }
   if (context.state !== 'running') void context.resume().catch(() => {})
@@ -91,6 +151,12 @@ document.addEventListener('visibilitychange', () => {
   else if (context) for (const ms of [0, 300, 1000, 2500]) setTimeout(wake, ms)
 })
 const presets = {
+  lever: [246, 58, 0.22],
+  stop: [188, 50, 0.2],
+  line: [440, 880, 0.4],
+  magic: [520, 1210, 0.32],
+  evolve: [280, 1530, 0.7],
+  horn: [165, 110, 0.9],
   jackpot: [148, 39, 0.48],
   crit: [180, 49, 0.24],
   tap: [640, 320, 0.09],
@@ -107,6 +173,7 @@ const presets = {
 }
 export function sound(key: keyof typeof presets, column = 0) {
   if (!context || prefs.mute) return
+  if (playBuffer(key, column)) return
   if (key === 'tick') {
     const root = [330, 415, 494][column] ?? 330
     for (const [i, k] of [1, 2, 3.03, 5.1].entries())

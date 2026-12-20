@@ -17,10 +17,10 @@ export const paylines = [
 const costs = [0, 2, 3, 5, 7, 10, 14]
 export function spinCost(count: number, s?: Run) {
   const mod = s ? effects(s) : {}
-  if (count === 0 || (count === 1 && mod.secondFree)) return 0
+  if (count === 0 || (count === 1 && (s?.wave === 1 || mod.secondFree))) return 0
   return Math.max(1, (costs[count] ?? 14 + 5 * (count - 6)) - (mod.discount || 0))
 }
-export const nudgeCap = (s: Run) => 3 + (effects(s).maxNudge || 0)
+export const nudgeCap = (s: Run) => 3 + s.extraNudges + (effects(s).maxNudge || 0)
 // Explicit pricing keeps legacy action logs replayable with their original costs.
 export const forgeCost = (s: Run, wild: boolean, pricing?: 'sunforge') =>
   Math.max(2, (pricing === 'sunforge' ? 10 : wild ? 15 : 8) - (effects(s).forgeDiscount || 0))
@@ -91,22 +91,8 @@ export function roll(s: Run, rng: ReturnType<typeof createRng>) {
   s.injected = []
   s.paid = []
   if (s.tutorial === 'spin') {
-    s.strips = ['012345', '301524', '014235'].map((seq) =>
-      seq
-        .split('')
-        .map(
-          (i) =>
-            [
-              'aegis_pawn',
-              'bolt_marksman',
-              'lance_rider',
-              'ember_weaver',
-              'clockwork_blade',
-              'alch_tinker',
-            ][+i] as Base,
-        ),
-    )
-    s.offsets = [0, 0, 0]
+    // Three recruits now, four more on a middle-up nudge. No strip mutation.
+    s.offsets = [7, 7, 0].map((v, i) => v % s.strips[i].length)
     s.tutorial = 'nudge'
   } else {
     const mod = effects(s),

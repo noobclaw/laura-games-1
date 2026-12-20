@@ -40,10 +40,14 @@ it('restores 1000 randomized legal prep sequences, including shop RNG and promot
     if (rng.int(2)) act({ type: 'REROLL_SHOP' })
     act({ type: 'BUY_RELIC', id: s.offers[rng.int(3)] })
     act({ type: 'BUY_CORE', id: s.offers[2 + rng.int(2)] })
+    const col = rng.int(3)
+    const start = rng.int(8)
+    // All blueprints now include a Wild. Reforging Wild into Wild is a no-op.
+    const index = s.strips[col][start] === 'wild_gear' ? (start + 1) % 8 : start
     act({
       type: 'FORGE_REEL_TILE',
-      col: rng.int(3),
-      index: rng.int(8),
+      col,
+      index,
       symbol: rng.int(2) ? 'wild_gear' : 'bolt_marksman',
     })
     act({ type: 'CLOSE_SHOP' })

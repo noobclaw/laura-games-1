@@ -43,13 +43,17 @@ function deploy(snapshot: ArmySnapshot, side: number, offset: number) {
     const stats = attributes(u),
       form = u.promotionId ?? u.unitId
     const buff = u.echoOf === undefined ? 1 : mod.ruby
-    const chief = snapshot.boss !== null && (i === 0 || snapshot.boss === 1)
+    const chief = snapshot.boss !== null && (i === 0 || (snapshot.boss === 1 && i === 1))
     const weight =
-      chief && snapshot.boss !== 1 && snapshot.units.length > 1
-        ? 0.46
-        : snapshot.boss !== null && snapshot.boss !== 1 && snapshot.units.length > 1
-          ? 0.54 / (snapshot.units.length - 1)
-          : 1 / snapshot.units.length
+      snapshot.boss === 1 && snapshot.units.length > 2
+        ? chief
+          ? 0.32
+          : 0.36 / (snapshot.units.length - 2)
+        : chief && snapshot.boss !== 1 && snapshot.units.length > 1
+          ? 0.46
+          : snapshot.boss !== null && snapshot.boss !== 1 && snapshot.units.length > 1
+            ? 0.54 / (snapshot.units.length - 1)
+            : 1 / snapshot.units.length
     const max = Math.max(
       1,
       Math.round(
@@ -241,7 +245,24 @@ export function simulateBattle(
   }
   function strike(a: Unit, b: Unit, power: number) {
     if (!b.hp) return
-    const crit = rng.next() < a.crit
+    if (a.form === 'wild_jester') {
+      const bounce = nearest(b, 9)
+      if (bounce) {
+        emit('ricochet', b, bounce)
+        hit(a, bounce, power * 0.45, 'splash')
+      }
+    }
+    const card = a.form === 'chaos_harlequin' ? rng.int(3) : -1
+    if (card === 0) {
+      burn(a, b, 0.25)
+      emit('meteor', a, b)
+    }
+    if (card === 1) {
+      const next = nearest(b, 9)
+      emit('chain', next ? b : a, next ?? b)
+      hit(a, next ?? b, power * 0.6, 'spark')
+    }
+    const crit = card === 2 || rng.next() < a.crit
     if (a.form === 'star_cannon') b.broken = tick + 100
     const dealt = hit(
       a,
@@ -392,6 +413,15 @@ export function simulateBattle(
           heal(a, c, a.atk * 0.42)
           shield(a, c, a.atk * 0.15)
         }
+      if (a.form === 'chaos_harlequin') {
+        const friends = teams[a.side].filter((u) => u.hp && u !== a)
+        const ally = friends[rng.int(friends.length || 1)] ?? a
+        shield(a, ally, a.atk * 0.6)
+      }
+      if (a.form === 'fortune_king' && gold[a.side] < 12) {
+        gold[a.side] += 2
+        emit('gold', a, a, 2)
+      }
       if (a.form === 'gilded_forger' && gold[a.side] < 6) {
         gold[a.side]++
         emit('gold', a, a, 1)
@@ -401,8 +431,9 @@ export function simulateBattle(
         strike(a, b, power)
         continue
       }
-      const volley = a.form === 'gale_volley'
-      for (let shot = 0; shot < (volley ? 3 : 1); shot++) {
+      const volley = a.form === 'gale_volley',
+        triple = volley || a.form === 'chaos_harlequin'
+      for (let shot = 0; shot < (triple ? 3 : 1); shot++) {
         for (const c of teams[1 - a.side])
           if (
             c.hp &&
@@ -410,7 +441,7 @@ export function simulateBattle(
           ) {
             const delay = Math.ceil(Math.sqrt(distance(a, c)) * 3) + shot * 3
             emit('projectile', a, c, delay)
-            missiles.push({ a, b: c, due: tick + delay, power: power * (volley ? 0.53 : 1) })
+            missiles.push({ a, b: c, due: tick + delay, power: power * (triple ? 0.53 : 1) })
           }
       }
     }

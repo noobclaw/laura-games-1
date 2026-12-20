@@ -1,14 +1,28 @@
-import { bases, type Base } from './units'
+import type { Base } from './units'
 export type Tile = Base | 'coin' | 'wild_gear' | `gold_${Base}`
-function guild(name: string, starter: Base, passive: Record<string, number>, ...rows: string[]) {
-  const tiles: Tile[] = [...bases, 'coin', 'wild_gear']
-  return { name, starter, passive, strips: rows.map((s) => s.split('').map((i) => tiles[+i])) }
+// 406 of 512 stops pay, 262 pay multiple lines. Keep physical stops for nudges.
+function guild(
+  name: string,
+  starter: Base,
+  support: Base,
+  specialist: Base,
+  passive: Record<string, number>,
+) {
+  const tiles: Record<string, Tile> = {
+    A: starter,
+    B: support,
+    C: specialist,
+    G: 'coin',
+    W: 'wild_gear',
+  }
+  const strips = ['CWAABGAB', 'AWBBCGAA', 'AWBBCAGA'].map((row) => Array.from(row, (t) => tiles[t]))
+  return { name, starter, passive, strips }
 }
 export const blueprints = [
-  guild('Balanced Warforge', 'aegis_pawn', { hp: 0.08 }, '00123456', '11234560', '33245601'),
-  guild('Ironwall Bastion', 'lance_rider', { reflect: 0.12 }, '0026120', '2201306', '0260210'),
-  guild('Sunfire Clerics', 'ember_weaver', { heal: 0.35 }, '330516', '530365', '033156'),
-  guild('Zephyr Assassins', 'clockwork_blade', { crit: 0.12 }, '414260', '214416', '142641'),
-  guild('Gilded Loom', 'alch_tinker', { coin: 2 }, '665013', '563620', '615364'),
-  guild('Overdrive Gambler', 'bolt_marksman', { jackpot: 5 }, '71234506', '12345076', '45670123'),
+  guild('Balanced Warforge', 'aegis_pawn', 'bolt_marksman', 'ember_weaver', { hp: 0.08 }),
+  guild('Ironwall Bastion', 'lance_rider', 'aegis_pawn', 'bolt_marksman', { reflect: 0.12 }),
+  guild('Sunfire Clerics', 'ember_weaver', 'alch_tinker', 'aegis_pawn', { heal: 0.35 }),
+  guild('Zephyr Assassins', 'clockwork_blade', 'bolt_marksman', 'lance_rider', { crit: 0.12 }),
+  guild('Gilded Loom', 'alch_tinker', 'aegis_pawn', 'ember_weaver', { coin: 2 }),
+  guild('Overdrive Gambler', 'wild_jester', 'lance_rider', 'clockwork_blade', { jackpot: 5 }),
 ]

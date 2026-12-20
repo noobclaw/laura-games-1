@@ -63,7 +63,7 @@ try {
     }, serializeSave(state))
     await p.goto(server.resolvedUrls.local[0])
     await p.waitForFunction(() => window.loaded !== undefined)
-    assert.equal(await p.evaluate(() => window.loaded), 20)
+    assert.equal(await p.evaluate(() => window.loaded), 36)
     await p.click('[data-act=continue]')
     await p.waitForSelector('.reels')
     assert.equal(await p.locator('.column img.illustration').count(), 9)
@@ -87,7 +87,7 @@ try {
         promotionId: branches[id][i === 0 ? 0 : 1],
         row: i,
         col: i === 1 ? 2 : 0,
-        bonusHp: 10000,
+        bonusHp: 300000,
       }
     })
     if (index === 3) s.relicIds = ['ruby', 'comet']
@@ -139,7 +139,7 @@ try {
     await p.close()
   }
   assert.deepEqual(errors, [])
-  const report = { browser: browser.version(), decodedAtReady: 20, checks, errors }
+  const report = { browser: browser.version(), decodedAtReady: 36, checks, errors }
   writeFileSync('qa/m35-report.json', JSON.stringify(report, null, 2) + '\n')
   console.log(report)
 } finally {

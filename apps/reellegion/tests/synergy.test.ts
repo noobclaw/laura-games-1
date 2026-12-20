@@ -68,16 +68,17 @@ it('consolation banks misses then doubles unit and coin lines only once', () => 
     expect(s.pity).toBe(i)
   }
   const payout = spin(grid(reload(s), '000666123')).nextState
-  expect(payout.bench).toHaveLength(2)
+  expect(payout.army).toHaveLength(3)
   expect(payout.gold).toBe(s.gold - 3 + 12)
   expect(payout.pity).toBe(0)
-  expect(spin(grid(payout, '000666123')).nextState.bench).toHaveLength(3)
+  expect(spin(grid(payout, '000666123')).nextState.army).toHaveLength(4)
 })
 it('golden_lever refunds the exact cost at 25% and caps even consecutive winning rolls', () => {
   let triggers = 0
   for (let seed = 1; seed <= 100; seed++) {
     const s = createState(seed)
     s.coreIds = ['golden_lever']
+    s.wave = 2
     s.spins = 1
     s.strips = s.strips.map(() => Array(8).fill('coin'))
     const rng = createRng(seed)
@@ -99,12 +100,13 @@ it('crown adds 4G on two lines, shielding only the next battle', () => {
   expect(win.gold).toBe(14)
   const locked = reload(applyAction(win, { type: 'START_BATTLE' }).nextState)
   const unit = lockedReplay(locked).keyframes[0].units[0]
-  expect(unit[3]).toBe(Math.round(unit[2] * 0.18))
+  expect(unit[3]).toBe(Math.round(unit[2] * (0.18 + 0.11)))
   expect(applyAction(locked, { type: 'RESOLVE_BATTLE' }).nextState.crownReady).toBe(false)
 })
 it('crossfire doubles diagonal gold and scorches every foe on opening once', () => {
   const s = createState()
   s.wave = 9
+  s.army[0].bonusHp = 5000
   s.coreIds = ['crossfire']
   const win = spin(grid(s, '612364456')).nextState
   expect(win.gold).toBe(18)
@@ -112,7 +114,7 @@ it('crossfire doubles diagonal gold and scorches every foe on opening once', () 
   const replay = lockedReplay(reload(locked))
   expect(
     replay.events.filter((e) => e.tick === 0 && e.type === 'flame_wave').map((e) => e.target),
-  ).toEqual([1, 2, 3, 4])
+  ).toEqual(waveArmy(9).units.map((_, i) => i + 1))
   expect(replay.events.some((e) => e.type === 'burn')).toBe(true)
   expect(applyAction(locked, { type: 'RESOLVE_BATTLE' }).nextState.flameReady).toBe(false)
 })
@@ -180,6 +182,7 @@ it('thorn emits a shield-break nova once and reflects 18% of direct damage', () 
 })
 it('ruby copies only promoted champions at 35% HP and ATK without mutating the roster', () => {
   const { a, b } = battle('ruby')
+  b.synergies.ironwall = 0 // Isolate the echo multiplier from shields and armor.
   a.units[0] = { ...fighter('aegis_pawn'), level: 3, promotionId: 'cinder_zealot' }
   a.units.push(fighter('lance_rider'))
   const r = simulateBattle(3, a, b)
@@ -187,7 +190,7 @@ it('ruby copies only promoted champions at 35% HP and ATK without mutating the r
   expect(a.units).toHaveLength(2)
   expect(r.keyframes[0].units[2][2]).toBeCloseTo(r.keyframes[0].units[0][2] * 0.35, 0)
   expect(r.events.find((e) => e.type === 'hit' && e.source === 2)?.value).toBe(
-    Math.round(26 * 1.3 * 0.35 * (1 - 0.045)),
+    Math.round(26 * 1.3 * 0.35),
   )
   expect(simulateBattle(3, a, b)).toEqual(r)
 })

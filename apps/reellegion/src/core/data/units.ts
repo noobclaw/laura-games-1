@@ -5,6 +5,7 @@ export const branches = {
   ember_weaver: ['sun_cleric', 'nova_archmage'],
   clockwork_blade: ['shade_blink', 'twin_reaper'],
   alch_tinker: ['boom_sapper', 'gilded_forger'],
+  wild_jester: ['chaos_harlequin', 'fortune_king'],
 } as const
 export type Base = keyof typeof branches
 export type Promotion = (typeof branches)[Base][number]
@@ -30,6 +31,9 @@ export const units = {
   clockwork_blade: stats(104, 16, 1, 18, 'zephyr', 'mythril'),
   shade_blink: stats(143, 28, 1, 18, 'zephyr', 'mythril'),
   twin_reaper: stats(160, 23, 1.2, 16, 'zephyr', 'mythril'),
+  wild_jester: stats(99, 18, 4, 29, 'mythril', 'ember'),
+  chaos_harlequin: stats(134, 26, 5, 28, 'mythril', 'ember'),
+  fortune_king: stats(161, 25, 4, 26, 'mythril', 'ember'),
   alch_tinker: stats(120, 19, 3, 29, 'ember', 'mythril'),
   boom_sapper: stats(157, 28, 3, 30, 'ember', 'mythril'),
   gilded_forger: stats(169, 24, 4, 26, 'ember', 'mythril'),

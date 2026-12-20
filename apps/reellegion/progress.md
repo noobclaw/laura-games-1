@@ -23,3 +23,13 @@ Original prompt: Read and execute task-m2-ui-engine.md strictly.
 - `npm run sim` 刷新 qa/SIMULATION.md。配对种子 1–500，贪心第 5 波 485 胜，第 20 波 309 胜，随机第 20 波 0 胜。第 30 局解锁 11 节点，第 128 局解锁全部 24 节点。保留原机器人定价和战役配置，结果只适用于这组模拟条件。
 - 最终验收命令为 `npm run check && npm test && npm run check:i18n && npm run check:channels && npm run build && python3 tests/test_ios_tools.py && node scripts/verify-m2.mjs && node scripts/verify-m3.mjs && node scripts/verify-m35.mjs`。8 个 Vitest 文件共 56 项通过，其中 12 项专项联动。10 种语言各 336 键，双渠道检查通过，iOS 工具测试 8 项通过。M2 三种视口主页 6 项、HUD 5 项。M3 检查 50 项，未报告错误或溢出。
 - qa/m2-shots/ 共 6 张、qa/m3-shots/ 共 42 张、qa/m35-shots/ 共 10 张。对应结果见 qa/m2-report.json、qa/m3-report.json、qa/m35-report.json。M3.5 使用 Chromium 隔离存档和强化队伍拍摄四首领、预警与八线中奖，另测减少动态效果、追加转轮、关闭配乐后的非零音效输出，以及原生桥模拟收到 ready 时已解码 20 张贴图。未做真机触控、扬声器听感、持续帧率或真人平衡验证。
+
+## M4 · 2026-12-20
+
+- 执行 task-m4-fun-overhaul.md，接续工作区里的蓝图、精灵切片、事件和 CI 改动。六种蓝图按三个特色兵种、金币、万能齿轮排列成每列八格。教学首转只指定停位，三线出兵后中列上移可再中四线，首波前两转免费。加载旧档时仅修复完全匹配旧教学布局的转轴，保留玩家已改符的布局。
+- 第 8 节回归测试在 tests/reel.test.ts。每套蓝图分别对第 1 波普通随机转和走完教学后的第 2 波各测 1,000 转，种子 20261220，固定装备、兵力和预算，连续推进随机数。每组独立断言中线 72%–96%、两线及以上至少 18%、含兵种的中奖至少 72%。额外穷举每套原始蓝图 512 个停位，406 个中奖、400 个有兵种、262 个至少两线。另用种子 1–1000 测首转后直接再转并跳过微调，第 2 波第一转各蓝图命中率 78.8%–79.2%。
+- 开场 4、5、6 敌人，共享原始波次预算。第 4 波起对生命与攻击预算作二次曲线放大，第 20 波达到原表的 31 倍，以匹配高频融合成长。教学首次用两星候补喂给零经验英雄多得 1 经验。点击绿色融合消耗首位候补，指定候补仍可拖放。4 座神殿每局打乱顺序各出现一次。幸运之王按开战金币每金增加全军 0.5% 攻击，上限 45%。混沌丑角的友军增益为随机护盾。
+- npm run sim 按界面实际改符价格运行。500 组均衡铸炉种子，教学首胜 500 次，贪心第 5 波 500 胜、第 20 波 316 胜，随机第 20 波 3 胜。详见 qa/SIMULATION.md。玩家中后期连续融合的操作量、其他蓝图和真人胜率尚需试玩验证。
+- python3 tools/slice_sprites.py 与 python3 tools/gen_audio.py 生成 36 张透明 WebP、18 个单声道 PCM WAV。精灵四角透明，完全不透明像素占 25.9%–70.9%。音频共 2,390,008 字节，两次生成逐文件校验一致。抽听机械音和跨循环点的音乐片段。Chromium 验证解码、静音零输出、两轮后台恢复、单一配乐实例和模拟解码失败后的合成回退。iOS 静态服务器允许 audio/wav 并通过 swiftc -typecheck，原有 ambient 混音保持不变。
+- 本地执行 npm run check、npm test、npm run check:i18n、npm run check:channels、npm run build、python3 tests/test_ios_tools.py。9 个 Vitest 文件 76 项通过，含 1,000 次撤销哈希和 50 次逐字节回放，10 语言各 362 键，双渠道与 8 项 iOS 工具测试通过。CI 直接调用锁文件已安装的 playwright-core 1.56.1。未触发远端 Ubuntu CI，未做 iOS 真机、扬声器和十语言母语审校。
+- 构建后在应用目录依次运行 node scripts/verify-m2.mjs、node scripts/verify-m3.mjs、node scripts/verify-m35.mjs、node scripts/verify-m4.mjs。M4 的前六张截图从新局实际点击取得，后四张使用独立存档展示进阶阵容、神殿和空转。另逐个检查 14 个分支在觉醒弹窗、战斗、图鉴和 1080×1350 分享卡使用各自的 WebP。结果在 qa/m4-report.json，10 张截图按既有惯例留在本地 qa/m4-shots/。没有重启 5199 或提交推送。

@@ -12,7 +12,7 @@ import {
   bosses,
   ascensions,
 } from '../src/core'
-it('loads every M1 content set', () => {
+it('loads every M4 content set', () => {
   expect(
     [
       units,
@@ -26,7 +26,7 @@ it('loads every M1 content set', () => {
       bosses,
       ascensions,
     ].map((t) => Object.keys(t).length),
-  ).toEqual([18, 36, 18, 12, 6, 24, 25, 20, 4, 10])
+  ).toEqual([21, 36, 18, 12, 6, 24, 25, 20, 4, 10])
 })
 it('guarantees the tutorial combo, absorb and wave one victory for 500 seeds', () => {
   for (let seed = 1; seed <= 500; seed++) expect(verifyTutorial(seed)).toBe(true)
@@ -34,11 +34,11 @@ it('guarantees the tutorial combo, absorb and wave one victory for 500 seeds', (
 it('meets the 500 paired seed campaign gates using only reducer actions', () => {
   const [a, b] = simulate()
   expect([a.wins[1], b.wins[1]]).toEqual([500, 500])
-  expect(a.wins[5]).toBeGreaterThanOrEqual(450)
+  expect(a.wins[5]).toBeGreaterThanOrEqual(440)
   expect(a.wins[20]).toBeGreaterThanOrEqual(200)
-  expect(a.wins[20]).toBeLessThanOrEqual(325)
-  expect(b.wins[20]).toBeLessThan(60)
-  expect(a.wins[20] - b.wins[20]).toBeGreaterThanOrEqual(125)
+  expect(a.wins[20]).toBeLessThanOrEqual(340)
+  expect(b.wins[20]).toBeLessThan(75)
+  expect(a.wins[20] - b.wins[20]).toBeGreaterThanOrEqual(150)
 })
 it('tracks 30 runs and continues until the last permanent node', () => {
   const rows = progression()

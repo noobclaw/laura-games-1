@@ -9,7 +9,7 @@ final class LocalStaticServer {
         "html": "text/html; charset=utf-8", "js": "text/javascript", "mjs": "text/javascript",
         "css": "text/css", "json": "application/json", "png": "image/png", "webp": "image/webp",
         "jpg": "image/jpeg", "jpeg": "image/jpeg", "svg": "image/svg+xml", "txt": "text/plain",
-        "woff2": "font/woff2"
+        "woff2": "font/woff2", "wav": "audio/wav"
     ]
 
     init(root: URL) {

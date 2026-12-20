@@ -27,7 +27,7 @@ export type Run = Gear & {
   ascension: number
   endless: boolean
   daily: string | null
-  phase: 'prepare' | 'shop' | 'combat' | 'decree' | 'cleared' | 'defeat'
+  phase: 'prepare' | 'shrine' | 'shop' | 'combat' | 'decree' | 'cleared' | 'defeat'
   blueprint: number
   tutorial: 'spin' | 'nudge' | 'absorb' | 'battle' | null
   gold: number
@@ -38,6 +38,7 @@ export type Run = Gear & {
   crownReady: boolean
   flameReady: boolean
   spins: number
+  extraNudges: number
   nudges: number
   strips: Tile[][]
   offsets: number[]
@@ -74,6 +75,7 @@ export type Action =
         | 'RESTART_TUTORIAL_PRACTICE'
         | 'EXIT_PRACTICE'
     }
+  | { type: 'VISIT_SHRINE'; choice: number }
   | { type: 'NUDGE'; col: number; direction: 1 | -1 }
   | { type: 'PLACE_UNIT' | 'MOVE_UNIT'; index: number; col: number; row: number }
   | { type: 'ABSORB_UNIT'; index: number; target: number }
@@ -126,6 +128,7 @@ export function createState(seed = 1, meta = emptyMeta(), blueprint = 0): GameSt
     crownReady: false,
     flameReady: false,
     spins: 0,
+    extraNudges: 0,
     nudges: 1,
     strips: guild.strips.map((r) => r.slice()),
     offsets: [0, 0, 0],
@@ -150,6 +153,8 @@ export function armySnapshot(s: Run): ArmySnapshot {
   const combat: Record<string, number> = {}
   for (const k of ['hp', 'atk', 'crit', 'shield', 'heal', 'reflect'])
     if (passive[k]) combat[k] = passive[k]
+  if (army.some((u) => u.promotionId === 'fortune_king'))
+    combat.atk = (combat.atk || 0) + Math.min(0.45, s.gold * 0.005)
   if (s.magnetStacks) {
     combat.hp = (combat.hp || 0) + s.magnetStacks * 0.05
     combat.atk = (combat.atk || 0) + s.magnetStacks * 0.04

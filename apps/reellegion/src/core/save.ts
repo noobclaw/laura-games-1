@@ -6,6 +6,7 @@ import {
   type Profile,
   type GameState,
 } from './state'
+import { shrineAt } from './data/events'
 import { bases, branches, type Base } from './data/units'
 import { blueprints, type Tile } from './data/blueprints'
 import { cores } from './data/cores'
@@ -90,7 +91,8 @@ function healSnapshot(raw: Dict): Snapshot {
     (id) => !s.coreIds.includes(id) && !s.relicIds.includes(id),
   )
   s.choices = strings(raw.choices, Object.keys(decrees))
-  s.nudges = num(raw.nudges, 1, nudgeCap(s))
+  s.extraNudges = shrineAt(s) === 'vault' ? num(raw.extraNudges, 0, 2) : 0
+  s.nudges = num(raw.nudges, 1, nudgeCap(s) + (shrineAt(s) === 'pawn' ? 2 : 0))
   s.strips = s.strips.map((strip, col) => {
     const tiles = list(list(raw.strips)[col])
     return tiles.length >= 6 &&
@@ -99,8 +101,15 @@ function healSnapshot(raw: Dict): Snapshot {
       ? (tiles as Tile[])
       : strip
   })
+  // M3's one-off training layout could persist after skipping the guided battle.
+  const training = ['012345', '301524', '014235'].every(
+    (row, col) =>
+      s.strips[col].length === 6 &&
+      row.split('').every((i, j) => s.strips[col][j] === bases[Number(i)]),
+  )
+  if (training) s.strips = blueprints[guild].strips.map((strip) => strip.slice())
   s.offsets = s.strips.map((strip, i) => num(list(raw.offsets)[i], 0, strip.length - 1))
-  s.paid = strings(raw.paid)
+  s.paid = training ? [] : strings(raw.paid)
   s.injected = list(raw.injected).filter((x): x is number => num(x, -1, 27) === x)
   function army(v: unknown, bench: boolean) {
     const out: typeof s.army = []
@@ -133,7 +142,8 @@ function healSnapshot(raw: Dict): Snapshot {
   const placed = army(raw.army, false)
   if (placed.length) s.army = placed.slice(0, 8)
   s.bench = army(raw.bench, true).slice(0, 11)
-  if (raw.phase === 'combat') {
+  if (raw.phase === 'shrine' && shrineAt(s)) s.phase = 'shrine'
+  else if (raw.phase === 'combat') {
     s.phase = 'combat'
     s.battleSeed = num(raw.battleSeed, createRng(s.rng).uint32(), 4294967295)
   } else if (raw.phase === 'decree' && s.choices.length === 3) s.phase = 'decree'
@@ -155,7 +165,7 @@ function healSnapshot(raw: Dict): Snapshot {
       raw.tutorial === 'nudge' &&
       s.spins &&
       s.nudges &&
-      computeNudgePreviews(s)[2].lines.length === 2
+      computeNudgePreviews(s)[2].lines.length > 0
     )
       s.tutorial = 'nudge'
   }

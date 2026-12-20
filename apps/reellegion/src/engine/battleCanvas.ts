@@ -26,7 +26,7 @@ export const grid = (col: number, row: number, right = false) => ({
   y: 0.415 + row * 0.215,
 })
 export const bossKey = (boss: number | null, i: number) =>
-  boss !== null && (i === 0 || boss === 1) ? 'boss' + boss : ''
+  boss !== null && (i === 0 || (boss === 1 && i === 1)) ? 'boss' + boss : ''
 const gold = '#ffbd35',
   cyan = '#38f2e6',
   red = '#ff5555',
@@ -62,6 +62,7 @@ export class Arena {
   flashes: number[] = []
   hurt: number[] = []
   attacks: number[] = []
+  deaths: number[] = []
   nextFlash = 0
   list: Effect[] = []
   particles: Spark[] = []
@@ -84,6 +85,7 @@ export class Arena {
     this.hurt = []
     this.flashes = []
     this.attacks = []
+    this.deaths = []
     this.hp = r?.keyframes[0].units.map((v) => v[2]) ?? []
     this.shield = r?.keyframes[0].units.map((v) => v[3]) ?? []
   }
@@ -141,7 +143,33 @@ export class Arena {
     if (k === 'heal') this.hp[b] += v
     if (k === 'block') this.shield[b] -= v
     if (k === 'shield') this.shield[b] += v
-    if (dead) this.hp[b] = 0
+    if (dead) {
+      this.hp[b] = 0
+      this.deaths[b] = this.clock
+      if (b >= this.replay!.initial[0].units.length && !prefs.reducedMotion) {
+        const wallet = document.querySelector('.wallet')?.getBoundingClientRect()
+        const rect = this.canvas.getBoundingClientRect()
+        if (wallet) {
+          const p = this.pos(b)
+          const coin = texture('coin').cloneNode() as HTMLImageElement
+          coin.className = 'flyingCoin'
+          this.canvas.parentElement?.append(coin)
+          const x = p.x + rect.x,
+            y = p.y + rect.y
+          const anim = coin.animate(
+            [
+              { transform: `translate(${x}px,${y}px) scale(.5)` },
+              { transform: `translate(${x - 25}px,${y - 60}px) scale(1.1)`, offset: 0.3 },
+              {
+                transform: `translate(${wallet.x + wallet.width / 2}px,${wallet.y + wallet.height / 2}px) scale(.5)`,
+              },
+            ],
+            { duration: 610, easing: 'ease-out' },
+          )
+          anim.onfinish = () => coin.remove()
+        }
+      }
+    }
     if (k === 'attack') {
       this.attacks[a] = this.clock
       if (attributes(this.roster[a]).range < 3 && !prefs.reducedMotion)
@@ -189,7 +217,7 @@ export class Arena {
           })
         }
     }
-    if (k === 'projectile') sound('arrow')
+    if (k === 'projectile') sound(this.roster[a].unitId === 'bolt_marksman' ? 'arrow' : 'magic')
     else if (chief) sound('boom')
     else if (dead || k === 'gold') sound('coin')
     else if (k === 'crit') sound('crit')
@@ -296,7 +324,24 @@ export class Arena {
           u = a.x + (x - a.x) * f,
           z = a.y + (y - a.y) * f - Math.sin(f * Math.PI) * s * 0.55
         const unit = this.roster[e.source]
-        if (unit.unitId === 'bolt_marksman') {
+        if (unit.unitId === 'wild_jester') {
+          c.save()
+          c.translate(u, z)
+          c.rotate(9 * f)
+          if (e.source >= this.replay!.initial[0].units.length) {
+            c.drawImage(texture('wild_gear'), -s * 0.14, -s * 0.14, s * 0.28, s * 0.28)
+          } else {
+            c.fillStyle = '#fff6cc'
+            c.strokeStyle = violet
+            c.lineWidth = 2
+            c.fillRect(-s * 0.105, -s * 0.15, s * 0.21, s * 0.3)
+            c.strokeRect(-s * 0.105, -s * 0.15, s * 0.21, s * 0.3)
+            c.rotate(Math.PI / 4)
+            c.fillStyle = '#db214a'
+            c.fillRect(-s * 0.05, -s * 0.05, s * 0.1, s * 0.1)
+          }
+          c.restore()
+        } else if (unit.unitId === 'bolt_marksman') {
           arrow(
             c,
             u,
@@ -345,6 +390,7 @@ export class Arena {
         this.line('#fa4319', s * 0.23, x + dx, y - s * (1.4 - p), x, y + s * 0.3)
         this.line(gold, s * 0.09, x + dx, y - s * (1.4 - p), x, y + s * 0.3)
       }
+      if (k === 'ricochet') this.line(violet, 3, a.x, a.y, x, y)
       if (k === 'chain') lightning(c, a.x, a.y, x, y, s)
       if (!prefs.reducedMotion && (k === 'blink' || k === 'charge')) {
         for (let j = 1; j < 6; j++) {
@@ -517,7 +563,12 @@ export class Arena {
       const group = right ? enemy.units : allies
       group.forEach((u, j) => {
         const i = right ? j + allies.length : j
-        if (r && this.hp[i] <= 0) return
+        if (
+          r &&
+          this.hp[i] <= 0 &&
+          (prefs.reducedMotion || this.clock - (this.deaths[i] ?? -9999) > 390)
+        )
+          return
         const g = grid(u.col, u.row, right),
           key = (right && bossKey(enemy.boss, j)) || u.promotionId || u.unitId
         actors.push({
@@ -533,14 +584,25 @@ export class Arena {
       const dir = right ? -1 : 1,
         img = texture(key, right),
         size = s * (key.startsWith('boss') ? (r ? 1.46 : 1.24) : u.promotionId ? 1.15 : 1)
-      const kick = Math.exp(-(now - (this.hurt[i] ?? -9999)) / 95),
-        thrust = clamp(1 - (now - (this.attacks[i] ?? -9999)) / 205)
-      const px =
-          x +
-          (prefs.reducedMotion
-            ? 0
-            : dir * size * (Math.sin(thrust * Math.PI) * 0.28 - kick * 0.16)),
-        py = y + Math.sin(now * (moving ? 0.024 : 0.004) + i) * (moving ? 4 : 1.4)
+      const age = now - (this.attacks[i] ?? -9999)
+      const kick = prefs.reducedMotion ? 0 : Math.exp(-(now - (this.hurt[i] ?? -9999)) / 122)
+      const dying = clamp((this.clock - (this.deaths[i] ?? Infinity)) / 390)
+      const stride = moving && !prefs.reducedMotion ? Math.sin(now * 0.021 + i) : 0
+      const wind =
+        r && !prefs.reducedMotion
+          ? r.events
+              .slice(this.cursor, this.cursor + 64)
+              .find((e) => e.type === 'attack' && e.source === i && e.tick - this.tick < 4)
+          : null
+      const pull = wind ? 1 - (wind.tick - this.tick) / 4 : 0
+      const lunge = prefs.reducedMotion
+        ? 0
+        : Math.sin(clamp(age / 210) * Math.PI * 1.5) * Math.exp(-age / 135) * (1 - clamp(age / 270))
+      const px = x + dir * size * (lunge * 0.67 - pull * 0.16 - kick * 0.36 - dying * 0.72)
+      const py =
+        y -
+        size *
+          (0.14 * Math.abs(stride) + 0.44 * Math.sin(dying * Math.PI) + (!r && !right ? 0.16 : 0))
       const echo = u.echoOf !== undefined
       const branchA = branches[u.unitId][0] === u.promotionId
       const rim = echo ? cyan : branchA ? '#ffcc39' : '#c774ff'
@@ -550,7 +612,12 @@ export class Arena {
       c.fill()
       c.save()
       c.translate(px, py)
-      if (echo) c.globalAlpha = 0.6
+      if (!prefs.reducedMotion) {
+        const squash = 1 + kick * 0.18 + lunge * 0.15 - pull * 0.11 - 0.075 * Math.abs(stride)
+        c.rotate(dir * (stride * 0.09 + lunge * 0.23 - pull * 0.16 - dying * 3.1))
+        c.scale(squash, 1 / squash)
+      }
+      c.globalAlpha = (echo ? 0.6 : 1) * (1 - dying)
       if (u.promotionId || key.startsWith('boss')) {
         c.shadowBlur = prefs.reducedFlash ? 3 : 10
         c.shadowColor = right ? red : rim
@@ -586,7 +653,7 @@ export class Arena {
           c.drawImage(crown, -size * 0.22, -size * 0.79, size * 0.44, size * 0.44)
       }
       c.restore()
-      if (r) {
+      if (r && this.hp[i] > 0) {
         if (this.shield[i] > 0) this.ring(px, py, size * 0.55, cyan)
         const barY = py - size * (u.promotionId && !echo ? 0.84 : 0.64)
         c.fillStyle = '#08091a'
@@ -598,14 +665,7 @@ export class Arena {
           (size * 0.8 - 2) * clamp(this.hp[i] / r.keyframes[0].units[i][2]),
           5,
         )
-      } else if (!right)
-        this.label(
-          String(u.level),
-          px - size * 0.34,
-          y + size * 0.39,
-          Math.max(13, size * 0.24),
-          gold,
-        )
+      }
     }
     if (r) this.effects(s)
   }

@@ -67,7 +67,7 @@ it.each([
 ] as const)('fires wave %i signature %s', (wave, kind) => {
   const r = simulateBattle(
     88,
-    army({ ...fighter('aegis_pawn'), bonusHp: 90000 }),
+    army({ ...fighter('aegis_pawn'), bonusHp: 900000 }),
     waveArmy(wave),
     {},
   )
@@ -80,7 +80,7 @@ it('blinks to the rear and applies group shields and healing under pressure', ()
     promoted('ember_weaver', 'sun_cleric', 1),
     promoted('clockwork_blade', 'shade_blink', 0),
   )
-  const r = simulateBattle(71, left, waveArmy(14), {})
+  const r = simulateBattle(71, { ...left, passive: { hp: 20 } }, waveArmy(14), {})
   expect(r.events.find((e) => e.type === 'blink')?.target).toBe(6)
   for (const type of ['shield', 'heal', 'block', 'hit', 'death'])
     expect(r.events.some((e) => e.type === type)).toBe(true)

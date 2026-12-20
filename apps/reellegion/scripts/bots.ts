@@ -4,6 +4,8 @@ import {
   createState,
   computeNudgePreviews,
   branches,
+  shrineAt,
+  shrineOptions,
   spinCost,
   metaTree,
   emptyMeta,
@@ -41,7 +43,7 @@ export function play(seed: number, greedy: boolean, profile = emptyMeta(), ascen
   function arrange() {
     while (s.bench.length) {
       const u = s.bench[0],
-        ranged = ['bolt_marksman', 'ember_weaver', 'alch_tinker'].includes(u.unitId)
+        ranged = ['bolt_marksman', 'ember_weaver', 'alch_tinker', 'wild_jester'].includes(u.unitId)
       const cells = Array.from({ length: 9 }, (_, i) => ({
         col: Math.floor(i / 3),
         row: (i + 1) % 3,
@@ -139,10 +141,16 @@ export function play(seed: number, greedy: boolean, profile = emptyMeta(), ascen
       if (
         greedy &&
         tile &&
-        s.gold >= forgeCost(s, true) + 6 &&
+        s.gold >= forgeCost(s, true, 'sunforge') + 6 &&
         s.strips[col].filter((t) => t === 'wild_gear').length < 2
       ) {
-        act({ type: 'FORGE_REEL_TILE', col, index: tile.index % 10, symbol: 'wild_gear' })
+        act({
+          type: 'FORGE_REEL_TILE',
+          pricing: 'sunforge',
+          col,
+          index: tile.index % 10,
+          symbol: 'wild_gear',
+        })
       } else if (
         choice &&
         s.gold >= (choice in cores ? corePrice : relicPrice) + (greedy && s.wave % 5 ? 6 : 0)
@@ -160,6 +168,24 @@ export function play(seed: number, greedy: boolean, profile = emptyMeta(), ascen
     const { undo, practice, ...current } = s
     checkNumbers(current)
     if (replay.winner === 'left') wins.push(w)
+    if ((s as GameState).phase === 'shrine') {
+      const available = shrineOptions(s)
+        .map((ok, i) => (ok ? i : -1))
+        .filter((i) => i >= 0)
+      const id = shrineAt(s)
+      const preferred = id === 'pawn' || id === 'anvil' ? 1 : 0
+      act({
+        type: 'VISIT_SHRINE',
+        choice: greedy
+          ? available.includes(preferred)
+            ? preferred
+            : 2
+          : available[rng.int(available.length)],
+      })
+      for (const [index, u] of s.army.entries())
+        if (u.level === 3 && !u.promotionId)
+          act({ type: 'CHOOSE_PROMOTION', index, promotionId: branches[u.unitId][rng.int(2)] })
+    }
     if (s.choices.length) {
       const id = greedy
         ? [
@@ -231,8 +257,14 @@ export function verifyTutorial(seed: number) {
     { type: 'START_BATTLE' },
     { type: 'RESOLVE_BATTLE' },
   ] as const) {
-    s = applyAction(s, action).nextState
-    if (action.type === 'NUDGE' && (s.bench.length !== 2 || s.bench.some((u) => u.starTier !== 1)))
+    const r = applyAction(s, action)
+    if (r.nextState === s) return false
+    s = r.nextState
+    if (action.type === 'SPIN' && s.army.length !== 4) return false
+    if (
+      action.type === 'NUDGE' &&
+      (s.army.length !== 6 || s.bench.length !== 2 || s.bench.some((u) => u.starTier !== 2))
+    )
       return false
   }
   return s.wave === 2 && s.hearts === 3

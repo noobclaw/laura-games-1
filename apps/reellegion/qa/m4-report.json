@@ -1,0 +1,192 @@
+{
+  "browser": "141.0.7390.37",
+  "verifiedForms": [
+    "bastion_golem",
+    "cinder_zealot",
+    "gale_volley",
+    "star_cannon",
+    "vanguard_charger",
+    "volt_lancer",
+    "sun_cleric",
+    "nova_archmage",
+    "shade_blink",
+    "twin_reaper",
+    "boom_sapper",
+    "gilded_forger",
+    "chaos_harlequin",
+    "fortune_king"
+  ],
+  "decodedWav": 18,
+  "sounds": 52,
+  "shots": [
+    {
+      "name": "01-tumbling",
+      "mode": "prepare",
+      "wave": 1,
+      "tick": 0,
+      "units": 4
+    },
+    {
+      "name": "02-tease",
+      "mode": "prepare",
+      "wave": 1,
+      "tick": 0,
+      "units": 4
+    },
+    {
+      "name": "03-summon",
+      "mode": "prepare",
+      "wave": 1,
+      "tick": 0,
+      "units": 4
+    },
+    {
+      "name": "04-fuse",
+      "mode": "prepare",
+      "wave": 1,
+      "tick": 0,
+      "units": 6
+    },
+    {
+      "name": "05-awakening",
+      "mode": "prepare",
+      "wave": 1,
+      "tick": 0,
+      "units": 6
+    },
+    {
+      "name": "06-wave1",
+      "mode": "combat",
+      "wave": 1,
+      "tick": 35.00100000000001,
+      "units": 6
+    },
+    {
+      "name": "07-champions",
+      "mode": "prepare",
+      "wave": 8,
+      "tick": 0,
+      "units": 6
+    },
+    {
+      "name": "08-evolved-battle",
+      "mode": "combat",
+      "wave": 8,
+      "tick": 36.23400000000002,
+      "units": 6
+    },
+    {
+      "name": "09-shrine",
+      "mode": "shrine",
+      "wave": 8,
+      "tick": 0,
+      "units": 1
+    },
+    {
+      "name": "10-spark",
+      "mode": "prepare",
+      "wave": 1,
+      "tick": 0,
+      "units": 1
+    }
+  ],
+  "rates": [
+    {
+      "name": "Balanced Warforge",
+      "wave": 1,
+      "spins": 1000,
+      "hits": 802,
+      "unitHits": 796,
+      "combos": 520
+    },
+    {
+      "name": "Balanced Warforge",
+      "wave": 2,
+      "spins": 1000,
+      "hits": 805,
+      "unitHits": 792,
+      "combos": 515
+    },
+    {
+      "name": "Ironwall Bastion",
+      "wave": 1,
+      "spins": 1000,
+      "hits": 802,
+      "unitHits": 796,
+      "combos": 520
+    },
+    {
+      "name": "Ironwall Bastion",
+      "wave": 2,
+      "spins": 1000,
+      "hits": 805,
+      "unitHits": 792,
+      "combos": 515
+    },
+    {
+      "name": "Sunfire Clerics",
+      "wave": 1,
+      "spins": 1000,
+      "hits": 802,
+      "unitHits": 796,
+      "combos": 520
+    },
+    {
+      "name": "Sunfire Clerics",
+      "wave": 2,
+      "spins": 1000,
+      "hits": 820,
+      "unitHits": 802,
+      "combos": 550
+    },
+    {
+      "name": "Zephyr Assassins",
+      "wave": 1,
+      "spins": 1000,
+      "hits": 802,
+      "unitHits": 796,
+      "combos": 520
+    },
+    {
+      "name": "Zephyr Assassins",
+      "wave": 2,
+      "spins": 1000,
+      "hits": 820,
+      "unitHits": 802,
+      "combos": 550
+    },
+    {
+      "name": "Gilded Loom",
+      "wave": 1,
+      "spins": 1000,
+      "hits": 802,
+      "unitHits": 796,
+      "combos": 520
+    },
+    {
+      "name": "Gilded Loom",
+      "wave": 2,
+      "spins": 1000,
+      "hits": 820,
+      "unitHits": 802,
+      "combos": 550
+    },
+    {
+      "name": "Overdrive Gambler",
+      "wave": 1,
+      "spins": 1000,
+      "hits": 802,
+      "unitHits": 796,
+      "combos": 520
+    },
+    {
+      "name": "Overdrive Gambler",
+      "wave": 2,
+      "spins": 1000,
+      "hits": 809,
+      "unitHits": 798,
+      "combos": 523
+    }
+  ],
+  "errors": []
+}

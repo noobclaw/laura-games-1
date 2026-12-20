@@ -253,7 +253,11 @@ function vector(key: string, enemy = false) {
     const tier = base && id !== base ? (branches[base][0] === id ? 1 : 2) : 0
     const art =
       symbols[id] ??
-      (id.startsWith('boss') ? boss(+id[4]) : base ? soldier(base, tier, enemy) : gear(gold))
+      (id.startsWith('boss')
+        ? boss(+id[4])
+        : base
+          ? soldier(base === 'wild_jester' ? 'alch_tinker' : base, tier, enemy)
+          : gear(gold))
     svgCache.set(
       code,
       `<svg xmlns="http://www.w3.org/2000/svg" width="320" height="320" viewBox="0 0 100 100" stroke="${ink}" stroke-linejoin="round" stroke-linecap="round">${art}</svg>`,
@@ -282,7 +286,7 @@ const names: Record<string, string> = {
   boss2: 'boss_weaver',
   boss3: 'boss_sovereign',
 }
-for (const base of bases) for (const form of [base, ...branches[base]]) names[form] = 'ally_' + base
+for (const base of bases) for (const form of [base, ...branches[base]]) names[form] = 'ally_' + form
 const studio = new Map<string, HTMLImageElement>()
 const files = new Set([...Object.values(names), ...bases.map((id) => 'enemy_' + id)])
 export async function preloadSprites() {

@@ -82,6 +82,7 @@ function sim(seed) {
           'bell',
         ].find((t) => s.offers.includes(t))
       if (
+        !s.forged &&
         s.gold >= c.forgeCost(s, true, 'sunforge') + 6 &&
         s.strips[col].filter((t) => t === 'wild_gear').length < 2
       )
@@ -92,6 +93,7 @@ function sim(seed) {
     }
     act('START_BATTLE')
     act('RESOLVE_BATTLE')
+    if (s.phase === 'shrine') act('VISIT_SHRINE', { choice: 2 })
     if (s.choices.length)
       act('CHOOSE_DECREE', {
         id:
@@ -187,7 +189,7 @@ try {
         return colors.size > 50
       }),
     )
-    assert.equal(await p.locator('.cell').count(), 10)
+    assert.equal(await p.locator('.cell').count(), 9 + c.waveArmy(1).units.length)
     if (tablet) {
       await click('pause')
       await p.locator('#language').selectOption('zh-Hans')
@@ -235,7 +237,7 @@ try {
       assert.equal((await save()).meta.shards, 1)
       await click('close')
       await click('codex')
-      for (const [index, count] of [18, 36, 18, 12, 25].entries()) {
+      for (const [index, count] of [21, 36, 18, 12, 25].entries()) {
         await click('tab:' + index)
         assert.equal(await p.locator('dialog .list > *').count(), count)
       }
@@ -262,7 +264,7 @@ try {
       await el('bench:0').dragTo(el('cell:5'))
       await p.waitForTimeout(250)
     }
-    assert.equal((await snapshot()).army[0].xp, 1)
+    assert.equal((await snapshot()).army[0].xp, 2)
     await click('battle')
     const fps = await p.evaluate(async () => {
       const frames = []
@@ -336,6 +338,9 @@ try {
           case 'RESOLVE_BATTLE':
             await advance(80000)
             break
+          case 'VISIT_SHRINE':
+            await click('shrine:' + a.choice)
+            break
           case 'CHOOSE_DECREE':
             await click('decree:' + a.id)
             break
@@ -384,6 +389,7 @@ try {
       for (let i = 0; i < 10 && (await snapshot()).mode === 'prepare'; i++) {
         await p.keyboard.press('Enter')
         await advance(80000)
+        if ((await snapshot()).mode === 'shrine') await click('shrine:2')
         if ((await snapshot()).mode === 'decree')
           await p.locator('[data-act^="decree:"]').first().click()
       }

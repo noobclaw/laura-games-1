@@ -27,3 +27,37 @@ public/assets/sprites/sir_rivet.webp,项目提供 / Gemini / Pillow,reellegion_s
 public/assets/sprites/coin.webp,项目提供 / Gemini / Pillow,reellegion_sprites_emblems_4_1797752909073.jpg,ReelLegion 项目组,原创,按格裁切与边缘去白和无损透明编码,否
 public/assets/sprites/wild_gear.webp,项目提供 / Gemini / Pillow,reellegion_sprites_emblems_4_1797752909073.jpg,ReelLegion 项目组,原创,按格裁切与边缘去白和无损透明编码,否
 public/assets/sprites/crown.webp,项目提供 / Gemini / Pillow,reellegion_sprites_emblems_4_1797752909073.jpg,ReelLegion 项目组,原创,按格裁切与边缘去白和无损透明编码,否
+public/assets/sprites/ally_bastion_golem.webp,项目提供 / Gemini / Pillow,reellegion_sprites_evo_6a_1797760426009.jpg,ReelLegion 项目组,原创,按格裁切与边缘去白和无损透明编码,否
+public/assets/sprites/ally_gale_volley.webp,项目提供 / Gemini / Pillow,reellegion_sprites_evo_6a_1797760426009.jpg,ReelLegion 项目组,原创,按格裁切与边缘去白和无损透明编码,否
+public/assets/sprites/ally_vanguard_charger.webp,项目提供 / Gemini / Pillow,reellegion_sprites_evo_6a_1797760426009.jpg,ReelLegion 项目组,原创,按格裁切与边缘去白和无损透明编码,否
+public/assets/sprites/ally_sun_cleric.webp,项目提供 / Gemini / Pillow,reellegion_sprites_evo_6a_1797760426009.jpg,ReelLegion 项目组,原创,按格裁切与边缘去白和无损透明编码,否
+public/assets/sprites/ally_shade_blink.webp,项目提供 / Gemini / Pillow,reellegion_sprites_evo_6a_1797760426009.jpg,ReelLegion 项目组,原创,按格裁切与边缘去白和无损透明编码,否
+public/assets/sprites/ally_boom_sapper.webp,项目提供 / Gemini / Pillow,reellegion_sprites_evo_6a_1797760426009.jpg,ReelLegion 项目组,原创,按格裁切与边缘去白和无损透明编码,否
+public/assets/sprites/ally_cinder_zealot.webp,项目提供 / Gemini / Pillow,reellegion_sprites_evo_6b_1797760430254.jpg,ReelLegion 项目组,原创,按格裁切与边缘去白和无损透明编码,否
+public/assets/sprites/ally_star_cannon.webp,项目提供 / Gemini / Pillow,reellegion_sprites_evo_6b_1797760430254.jpg,ReelLegion 项目组,原创,按格裁切与边缘去白和无损透明编码,否
+public/assets/sprites/ally_volt_lancer.webp,项目提供 / Gemini / Pillow,reellegion_sprites_evo_6b_1797760430254.jpg,ReelLegion 项目组,原创,按格裁切与边缘去白和无损透明编码,否
+public/assets/sprites/ally_nova_archmage.webp,项目提供 / Gemini / Pillow,reellegion_sprites_evo_6b_1797760430254.jpg,ReelLegion 项目组,原创,按格裁切与边缘去白和无损透明编码,否
+public/assets/sprites/ally_twin_reaper.webp,项目提供 / Gemini / Pillow,reellegion_sprites_evo_6b_1797760430254.jpg,ReelLegion 项目组,原创,按格裁切与边缘去白和无损透明编码,否
+public/assets/sprites/ally_gilded_forger.webp,项目提供 / Gemini / Pillow,reellegion_sprites_evo_6b_1797760430254.jpg,ReelLegion 项目组,原创,按格裁切与边缘去白和无损透明编码,否
+public/assets/sprites/ally_wild_jester.webp,项目提供 / Gemini / Pillow,reellegion_sprites_jester_4_1797760422921.jpg,ReelLegion 项目组,原创,按格裁切与边缘去白和无损透明编码,否
+public/assets/sprites/ally_chaos_harlequin.webp,项目提供 / Gemini / Pillow,reellegion_sprites_jester_4_1797760422921.jpg,ReelLegion 项目组,原创,按格裁切与边缘去白和无损透明编码,否
+public/assets/sprites/ally_fortune_king.webp,项目提供 / Gemini / Pillow,reellegion_sprites_jester_4_1797760422921.jpg,ReelLegion 项目组,原创,按格裁切与边缘去白和无损透明编码,否
+public/assets/sprites/enemy_wild_jester.webp,项目提供 / Gemini / Pillow,reellegion_sprites_jester_4_1797760422921.jpg,ReelLegion 项目组,原创,按格裁切与边缘去白和无损透明编码,否
+public/assets/audio/bgm_warforge.wav,Python 标准库 DSP,tools/gen_audio.py,Codex,原创,24 kHz 单声道 16 位 PCM 合成,否
+public/assets/audio/boss_horn.wav,Python 标准库 DSP,tools/gen_audio.py,Codex,原创,24 kHz 单声道 16 位 PCM 合成,否
+public/assets/audio/bow.wav,Python 标准库 DSP,tools/gen_audio.py,Codex,原创,24 kHz 单声道 16 位 PCM 合成,否
+public/assets/audio/coin.wav,Python 标准库 DSP,tools/gen_audio.py,Codex,原创,24 kHz 单声道 16 位 PCM 合成,否
+public/assets/audio/defeat.wav,Python 标准库 DSP,tools/gen_audio.py,Codex,原创,24 kHz 单声道 16 位 PCM 合成,否
+public/assets/audio/evolve.wav,Python 标准库 DSP,tools/gen_audio.py,Codex,原创,24 kHz 单声道 16 位 PCM 合成,否
+public/assets/audio/explosion.wav,Python 标准库 DSP,tools/gen_audio.py,Codex,原创,24 kHz 单声道 16 位 PCM 合成,否
+public/assets/audio/forge_anvil.wav,Python 标准库 DSP,tools/gen_audio.py,Codex,原创,24 kHz 单声道 16 位 PCM 合成,否
+public/assets/audio/hit_crit.wav,Python 标准库 DSP,tools/gen_audio.py,Codex,原创,24 kHz 单声道 16 位 PCM 合成,否
+public/assets/audio/hit_melee.wav,Python 标准库 DSP,tools/gen_audio.py,Codex,原创,24 kHz 单声道 16 位 PCM 合成,否
+public/assets/audio/jackpot.wav,Python 标准库 DSP,tools/gen_audio.py,Codex,原创,24 kHz 单声道 16 位 PCM 合成,否
+public/assets/audio/lever.wav,Python 标准库 DSP,tools/gen_audio.py,Codex,原创,24 kHz 单声道 16 位 PCM 合成,否
+public/assets/audio/magic.wav,Python 标准库 DSP,tools/gen_audio.py,Codex,原创,24 kHz 单声道 16 位 PCM 合成,否
+public/assets/audio/reel_stop.wav,Python 标准库 DSP,tools/gen_audio.py,Codex,原创,24 kHz 单声道 16 位 PCM 合成,否
+public/assets/audio/reel_tick.wav,Python 标准库 DSP,tools/gen_audio.py,Codex,原创,24 kHz 单声道 16 位 PCM 合成,否
+public/assets/audio/tease.wav,Python 标准库 DSP,tools/gen_audio.py,Codex,原创,24 kHz 单声道 16 位 PCM 合成,否
+public/assets/audio/victory.wav,Python 标准库 DSP,tools/gen_audio.py,Codex,原创,24 kHz 单声道 16 位 PCM 合成,否
+public/assets/audio/win_line.wav,Python 标准库 DSP,tools/gen_audio.py,Codex,原创,24 kHz 单声道 16 位 PCM 合成,否

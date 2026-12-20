@@ -77,7 +77,12 @@ function react(mood: string) {
   reactTime = 1900
 }
 function draw() {
-  if (!isResult()) arena.draw(s, ui.home, ui.bench >= 0 || ui.move >= 0)
+  if (!isResult())
+    arena.draw(
+      ui.spinning ? { ...s, army: s.army.slice(0, ui.revealed) } : s,
+      ui.home,
+      ui.bench >= 0 || ui.move >= 0,
+    )
 }
 function render() {
   const scroll = dialog.scrollTop
@@ -117,7 +122,41 @@ function reject() {
   sound('reject')
   flash(t(storageError ? 'save' : 'invalid'))
 }
+function tease() {
+  const icons = (ui.firstRoll ?? windowAt(s)).map((v) => v.tile.replace(/^gold_/, ''))
+  return paylines
+    .filter((_, i) => i < 3 || i > 5)
+    .some((line) => {
+      const [a, b] = line
+        .slice()
+        .sort((a, b) => (a % 3) - (b % 3))
+        .map((i) => icons[i])
+      return a === b || a === 'wild_gear' || b === 'wild_gear'
+    })
+}
+type Summon = { index: number; line: number }
+let batches: Summon[][] = []
+function rollDrums(time: number) {
+  if (prefs.reducedMotion) return
+  root.querySelectorAll<HTMLElement>('.drum').forEach((drum, i) => {
+    const hot = ui.anticipate && i === 2
+    const stop = [420, 635, hot ? 1110 : 850][i]
+    const t = Math.min(1, time / stop)
+    // Twelve symbols of travel. Reserve the final two for the golden slowdown.
+    const remaining = hot
+      ? time < 635
+        ? 12 - (10 * time) / 635
+        : 2 * (((1 - t) * 1110) / 475) ** 1.65
+      : 12 * (1 - t)
+    const age = Math.max(0, time - stop)
+    const rebound = 0.24 * Math.sin(age / 34) * Math.exp(-age / 72)
+    drum.style.transform = 'translateY(' + ((rebound - remaining) * 100) / 15 + '%)'
+    drum.style.filter = 'blur(' + Math.min(hot && time >= 635 ? 0.75 : 3, remaining * 1.6) + 'px)'
+    drum.parentElement!.classList.toggle('hot', hot && time >= 635 && time < stop + 140)
+  })
+}
 function run(a: Action) {
+  const before = s
   const events = dispatch(a)
   if (!events) {
     reject()
@@ -125,6 +164,14 @@ function run(a: Action) {
   }
   clearSelection()
   ui.lines = []
+  ui.miss = false
+  ui.callout = ''
+  batches = []
+  for (const e of events) {
+    if (e.type === 'payout') batches.push([])
+    if (e.type === 'summon')
+      batches[batches.length - 1].push({ index: Number(e.index), line: Number(e.line) })
+  }
   ui.panel = ''
   if (a.type === 'SPIN') {
     const rolls = events.filter((e) => e.type === 'payout')
@@ -132,16 +179,9 @@ function run(a: Action) {
       ui.firstRoll = rolls[0].cells as ReturnType<typeof windowAt>
       ui.bonusLines = (rolls[1].lines as { id: number }[]).map((l) => l.id)
     }
-    const icons = (ui.firstRoll ?? windowAt(s)).map((v) => v.tile.replace(/^gold_/, ''))
-    ui.anticipate = paylines
-      .filter((_, i) => i < 3 || i > 5)
-      .some((line) => {
-        const [a, b] = line
-          .slice()
-          .sort((a, b) => (a % 3) - (b % 3))
-          .map((i) => icons[i])
-        return a === b || a === 'wild_gear' || b === 'wild_gear'
-      })
+    ui.anticipate = tease()
+    ui.revealed = before.army.length
+    sound('lever')
     ui.spinning = true
     spinTime = 0
     stops = 0
@@ -154,6 +194,7 @@ function run(a: Action) {
   if (s.phase === 'combat') {
     ui.react = ''
     arena.load(lockedReplay(s))
+    if (s.wave % 5 === 0) sound('horn')
   } else if (a.type === 'RESOLVE_BATTLE') {
     const won = arena.replay?.winner === 'left'
     arena.load()
@@ -163,7 +204,7 @@ function run(a: Action) {
   }
   if (a.type === 'CHOOSE_PROMOTION' || a.type === 'CHOOSE_DECREE') {
     react('bravo')
-    sound('win')
+    sound(a.type === 'CHOOSE_PROMOTION' ? 'evolve' : 'win')
   }
   if (a.type === 'FORGE_REEL_TILE' || a.type === 'CHOOSE_PROMOTION' || a.type === 'ABSORB_UNIT')
     sound('forge')
@@ -171,13 +212,99 @@ function run(a: Action) {
     sound('coin')
   if (['BUY_META_NODE', 'CLAIM_DAILY_CHECKIN'].includes(a.type)) ui.panel = 'tree'
   render()
+  if (a.type === 'ABSORB_UNIT') {
+    const old = deployedStats(before.army[a.target], before)
+    const next = deployedStats(s.army[a.target], s)
+    const label =
+      '+' +
+      (next.hp - old.hp) +
+      ' ' +
+      t('hp') +
+      ' · +' +
+      (next.atk - old.atk) +
+      ' ' +
+      t('atk') +
+      '!'
+    if (dialog.open) {
+      const gain = document.createElement('strong')
+      gain.className = 'levelGain'
+      gain.textContent = label
+      dialog.querySelector('.bar')?.after(gain)
+    } else {
+      const el = root.querySelector<HTMLElement>('.gain')!
+      el.textContent = label
+      el.hidden = false
+      el.classList.add('burstStats')
+      setTimeout(() => el.remove(), 1600)
+    }
+  }
+  if (a.type === 'VISIT_SHRINE') {
+    const event = events[0]
+    const gold = Number(event.gold)
+    sound('coin')
+    if (gold || event.item)
+      flash(
+        (event.item ? t('item.' + event.item) + ' · ' : '') +
+          (gold > 0 ? '+' : '') +
+          t('currency', { n: gold }),
+      )
+  }
 }
-function payout() {
+function payout(spin = false) {
+  const summons = batches.shift() ?? []
+  ui.revealed = ui.bonusPause ? ui.revealed + summons.length : Infinity
+  ui.miss = spin && !ui.lines.length
+  if (ui.miss) {
+    payoutTime = 1500
+    sound('coin')
+    return
+  }
   if (!ui.lines.length) return
+  const first = summons[0]
+  ui.callout = first
+    ? t('deployed', { unit: t('unit.' + s.army[first.index].unitId) }) +
+      (summons.length > 1 ? ' +' + (summons.length - 1) : '')
+    : ''
+  if (first && !prefs.reducedMotion) requestAnimationFrame(() => flySummons(summons))
+
   payoutTime = 1550
   react(ui.lines.length >= 3 ? 'hot' : 'bravo')
-  sound(ui.lines.length >= 3 ? 'jackpot' : ui.lines.length >= 2 ? 'win' : 'coin')
+  sound(ui.lines.length >= 3 ? 'jackpot' : 'line')
   if (!prefs.reducedMotion && !prefs.reducedFlash) requestAnimationFrame(flyCoins)
+}
+function flySummons(summons: Summon[]) {
+  const tiles = root.querySelectorAll('.column .tile')
+  if (tiles.length !== 9) return
+  summons.forEach(({ index, line }, i) => {
+    const u = s.army[index]
+    if (!u) return
+    const to = root
+      .querySelector('[data-act="cell:' + (u.row * 3 + u.col) + '"]')
+      ?.getBoundingClientRect()
+    if (!to) return
+    const cell = paylines[line][1]
+    const from = tiles[(cell % 3) * 3 + Math.floor(cell / 3)].getBoundingClientRect()
+    const image = texture(u.unitId).cloneNode() as HTMLImageElement
+    image.className = 'summon'
+    root.append(image)
+    const animation = image.animate(
+      Array.from({ length: 21 }, (_, j) => {
+        const p = j / 20,
+          arch = 4 * p * (1 - p)
+        const x =
+          (from.x + from.width / 2) * (1 - p) +
+          (to.x + to.width / 2) * p +
+          arch * (i % 2 ? 38 : -38)
+        const y = (from.y + from.height / 2) * (1 - p) + (to.y + to.height / 2) * p - arch * 88
+        return {
+          transform: `translate(${x}px,${y}px) scale(${0.8 + 0.5 * arch})`,
+          opacity: Math.min(1, (1 - p) * 8),
+        }
+      }),
+      { duration: 530, delay: i * 50, easing: 'ease-out' },
+    )
+    animation.onfinish = () => image.remove()
+  })
 }
 function flyCoins() {
   if (
@@ -291,6 +418,7 @@ function action(cmd: string) {
     case 'continue':
       ui.home = false
       ui.panel = ''
+      ui.nudge = s.tutorial === 'nudge'
       if (s.phase === 'combat') {
         ui.react = ''
         arena.load(lockedReplay(s))
@@ -299,6 +427,8 @@ function action(cmd: string) {
     case 'home':
       if (s.practice) dispatch({ type: 'EXIT_PRACTICE' })
       ui.home = true
+      ui.lines = []
+      ui.miss = false
       ui.panel = ''
       ui.react = ''
       clearSelection()
@@ -359,6 +489,10 @@ function action(cmd: string) {
     case 'toggle':
       ui.nudge = !ui.nudge
       break
+    case 'shrine':
+      return run({ type: 'VISIT_SHRINE', choice: i })
+    case 'fuse':
+      return run({ type: 'ABSORB_UNIT', index: 0, target: i })
     case 'spin':
       return run({ type: 'SPIN' })
     case 'battle':
@@ -498,7 +632,7 @@ document.addEventListener('pointermove', (e) => {
   ) {
     ui.bench = gesture.bench
     if (ghost.hidden) {
-      ghost.innerHTML = sprite(s.bench[ui.bench].unitId)
+      ghost.innerHTML = sprite(s.bench[ui.bench].promotionId ?? s.bench[ui.bench].unitId)
       ghost.hidden = false
     }
     ghost.style.transform = 'translate(' + (e.clientX - 30) + 'px,' + (e.clientY - 70) + 'px)'
@@ -527,11 +661,7 @@ document.addEventListener('pointerup', (e) => {
   const dy = e.clientY - g.y
   if (g.col !== undefined && Math.abs(dy) > 27) {
     ignore = performance.now() + 240
-    action(
-      dy > 0 && !ui.nudge && s.tutorial !== 'nudge'
-        ? 'spin'
-        : 'nudge:' + g.col + ':' + (dy > 0 ? 1 : -1),
-    )
+    action(dy > 0 && !ui.nudge ? 'spin' : 'nudge:' + g.col + ':' + (dy > 0 ? 1 : -1))
   } else if (g.bench !== undefined && Math.hypot(e.clientX - g.x, dy) > 9) {
     ignore = performance.now() + 180
     const cell = cellAt(e)
@@ -632,25 +762,35 @@ function update(dt: number) {
       ui.bonusPause = false
       stops = 0
       spinTime = 0
-      ui.anticipate = false
+      ui.anticipate = tease()
+      sound('lever')
       render()
       return
     }
+    rollDrums(spinTime)
+    if (
+      stops < 3 &&
+      !prefs.reducedMotion &&
+      Math.floor(spinTime / 86) !== Math.floor((spinTime - dt) / 86)
+    )
+      sound('tick')
     if (stops < 3 && spinTime >= [420, 635, ui.anticipate ? 1110 : 850][stops]) {
       stops++
-      sound('tick', stops - 1)
+      sound('stop', stops - 1)
       if (stops === 2 && ui.anticipate) sound('rise')
     }
     if (stops === 3 && spinTime > (ui.anticipate ? 1360 : 1100)) {
       ui.bonusPause = !!ui.bonusLines
       ui.spinning = ui.bonusPause
+      ui.nudge = s.tutorial === 'nudge'
       ui.anticipate = false
       spinTime = 0
-      payout()
+      payout(true)
       render()
     }
   } else if (payoutTime > 0 && (payoutTime -= dt) <= 0) {
     ui.lines = []
+    ui.miss = false
     root.querySelectorAll('.beams,.banner,.burst,.winFrame').forEach((el) => el.remove())
   }
   if (reactTime > 0 && (reactTime -= dt) <= 0) {

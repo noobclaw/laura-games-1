@@ -19,12 +19,13 @@ import {
   windowAt,
 } from './reel'
 import { attributes, branches, bases, synergies } from './data/units'
-import { blueprints } from './data/blueprints'
+
 import { cores, corePrice } from './data/cores'
 import { relics, relicPrice } from './data/relics'
 import { decrees } from './data/decrees'
 import { metaTree } from './data/metaTree'
 import { effects, permanent } from './data/effects'
+import { shrineAt, shrineOptions, visit, levelAt } from './data/events'
 import { dailyChallenge, waveArmy } from './data/waves'
 
 function snapshot({ undo, practice, ...s }: GameState): Snapshot {
@@ -63,6 +64,7 @@ export function lockedReplay(s: GameState) {
 }
 function nextWave(s: GameState) {
   s.wave++
+  s.extraNudges = 0
   s.spins = 0
   s.paid = []
   s.injected = []
@@ -113,10 +115,12 @@ function resolve(s: GameState, events: GameEvent[], rng: ReturnType<typeof creat
       3,
     )
     s.phase = 'decree'
-  } else nextWave(s)
+  } else {
+    nextWave(s)
+    if (shrineAt(s)) s.phase = 'shrine'
+  }
 }
 const valid = (i: number, n: number) => Number.isInteger(i) && i >= 0 && i < n
-const guided = { spin: 'SPIN', nudge: 'NUDGE', absorb: 'ABSORB_UNIT', battle: 'START_BATTLE' }
 export function applyAction(
   state: GameState,
   a: Action,
@@ -177,7 +181,7 @@ export function applyAction(
   const unit = s.army[index],
     food = s.bench[index]
   const capacity = 6 + (mod.army || 0)
-  if (s.tutorial && a.type !== guided[s.tutorial]) return reject()
+
   if (prep && s.army.some((u) => u.level === 3 && !u.promotionId) && a.type !== 'CHOOSE_PROMOTION')
     return reject()
   let reversible = true
@@ -196,10 +200,11 @@ export function applyAction(
   function reward(win: ReturnType<typeof roll>) {
     const { lines, multiplier } = win
     events.push({ type: 'payout', ...win, cells: windowAt(s) })
+    if (!lines.length && a.type === 'SPIN') s.gold++
     const over = lines.length >= 3
     if (over) {
       s.jackpots++
-      s.nudges = Math.min(nudgeCap(s), s.nudges + 1)
+      if (s.nudges < nudgeCap(s)) s.nudges++
       s.gold += 3 + (mod.jackpot || 0)
       unlock(s, 'jackpot')
     }
@@ -230,13 +235,35 @@ export function applyAction(
         const boost = bonus + Math.max(0, multiplier - (over ? 2.2 : lines.length === 2 ? 1.5 : 1))
         u.bonusHp = Math.round(stats.hp * boost)
         u.bonusAtk = Math.round(stats.atk * boost)
-        if (s.bench.length < 8 + (mod.bench || 0)) s.bench.push(u)
+        if (s.army.length < capacity) {
+          const order = stats.range >= 3 ? [0, 1, 2] : [2, 1, 0]
+          const cell = Array.from({ length: 9 }, (_, i) => ({
+            col: order[Math.floor(i / 3)],
+            row: [0, 2, 1][i % 3],
+          })).find((c) => !s.army.some((p) => p.row === c.row && p.col === c.col))!
+          s.army.push({ ...u, ...cell })
+          events.push({ type: 'summon', line: line.id, index: s.army.length - 1 })
+          if (s.army.length === capacity) unlock(s, 'full_army')
+        } else if (s.bench.length < 8 + (mod.bench || 0)) s.bench.push(u)
         else s.gold++
         discover(s, line.symbol)
       }
     }
   }
   switch (a.type) {
+    case 'VISIT_SHRINE': {
+      if (s.phase !== 'shrine' || !valid(a.choice, 3) || !shrineOptions(s)[a.choice])
+        return reject()
+      const item = visit(s, a.choice)
+      if (item && a.choice === 1) {
+        discover(s, item)
+        unlock(s, 'core')
+      }
+      events.push({ type: 'shrine', gold: s.gold - state.gold, item })
+      s.phase = 'prepare'
+      reversible = false
+      break
+    }
     case 'SPIN': {
       const cost = spinCost(s.spins, s)
       if (!prep || s.gold < cost) return reject()
@@ -267,13 +294,13 @@ export function applyAction(
         s.gold += cost
         events.push({ type: 'free_spin', refund: cost })
       }
+      if (s.tutorial && s.spins > 1) s.tutorial = s.bench.length ? 'absorb' : 'battle'
       unlock(s, 'spin')
       reversible = false
       break
     }
     case 'NUDGE': {
-      if (!prep || !s.spins || !s.nudges || (s.tutorial && (a.col !== 1 || a.direction !== -1)))
-        return reject()
+      if (!prep || !s.spins || !s.nudges) return reject()
       const win = computeNudgePreviews(s).find(
         (p) => p.col === a.col && p.direction === a.direction,
       )
@@ -282,7 +309,7 @@ export function applyAction(
       s.offsets = win.offsets
       reward(win)
       unlock(s, 'nudge')
-      if (s.tutorial) s.tutorial = 'absorb'
+      if (s.tutorial) s.tutorial = s.bench.length ? 'absorb' : 'battle'
       break
     }
     case 'MOVE_UNIT':
@@ -314,8 +341,12 @@ export function applyAction(
       if (mod.resonant_anvil) s.gold += mod.resonant_anvil
       const donor = attributes(food),
         ratio = 0.65 + (mod.absorb || 0),
-        xp = target.xp + 1 + (mod.xp || 0)
-      const level = xp >= 3 ? 3 : xp >= 1 ? 2 : 1
+        xp =
+          target.xp +
+          1 +
+          (mod.xp || 0) +
+          Number(s.tutorial && target.xp === 0 && food.starTier === 2)
+      const level = levelAt(xp)
       s.bench.splice(index, 1)
       const gain = (v: number) => Math.round(v * ratio * 100) / 100
       s.army[a.target] = {
@@ -403,9 +434,6 @@ export function applyAction(
     }
     case 'START_BATTLE':
       if (!prep || !s.army.length) return reject()
-      // Scripted teaching strips are temporary. The next wave uses the chosen guild.
-      if (s.tutorial === 'battle')
-        s.strips = blueprints[s.blueprint].strips.map((strip) => strip.slice())
       s.phase = 'combat'
       s.tutorial = null
       s.battleSeed = rng.uint32()

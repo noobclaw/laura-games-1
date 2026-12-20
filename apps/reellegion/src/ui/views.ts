@@ -1,5 +1,7 @@
 import {
   achievements,
+  shrineAt,
+  shrineOptions,
   armySnapshot,
   type Run,
   attributes,
@@ -44,6 +46,9 @@ export const ui = {
   firstRoll: null as ReturnType<typeof windowAt> | null,
   lines: [] as number[],
   spinning: false,
+  revealed: Infinity,
+  miss: false,
+  callout: '',
   anticipate: false,
   col: 0,
   tile: 0,
@@ -73,7 +78,7 @@ const owl = (mood = '') =>
 const tile = (id: string) =>
   `<i class="tile ${id.startsWith('gold_') ? 'gild' : ''}">${art(id)}</i>`
 const mini = () =>
-  `<div class="mini">${[...bases.slice(0, 3), 'coin', 'coin', 'coin', ...bases.slice(3)].map(tile).join('')}</div>`
+  `<div class="mini">${[...bases.slice(0, 3), 'coin', 'coin', 'coin', ...bases.slice(3, 6)].map(tile).join('')}</div>`
 export function home() {
   return `<div class="home"><div class="corners">${b('help', '?', 'round', false, t('help'))}${b('settings', art('gear'), 'round', false, t('settings'))}</div>
  <div class="emblem"><h1>${t('title')}</h1><strong>✦　${t('sub')}　✦</strong></div>
@@ -139,6 +144,15 @@ const synIcons = ['shield', 'heart', 'sword', 'shard']
 function hud() {
   return `<header><strong>${art('heart')}${s.hearts}</strong><div class="progress">${t('wave', { n: s.wave })}${s.wave <= 20 ? ' / 20' : ' ∞'}<div>${seq(20, (i) => `<i class="${s.wave > i ? 'lit' : ''}">${(i + 1) % 5 === 0 ? art('crown') : ''}</i>`)}</div></div><strong class="wallet">${art('coin')}${price(s.gold)}</strong>${b('speed', ui.speed + '×', '', false, t('speed'))}${b('pause', 'Ⅱ', '', false, t('pause'))}</header>`
 }
+function badge(i: number) {
+  const u = s.army[i]
+  if (!u || i >= ui.revealed) return ''
+  const { hp, atk } = deployedStats(u, s)
+  const pips = Math.min(3, u.xp)
+  const compact = (n: number) =>
+    n >= 10000 ? Math.round(n / 1000) + 'k' : n >= 1000 ? Math.round(n / 100) / 10 + 'k' : n
+  return `<span class="badge" title="${unitStats(u)}"><b>${t('badgeLevel', { n: u.level })} ${'★'.repeat(u.starTier)} <i>${'●'.repeat(pips) + '○'.repeat(3 - pips)}</i></b><span>⚔${compact(atk)} ♥${compact(hp)}</span></span>`
+}
 function targets() {
   const enemy = waveArmy(s.wave, s.ascension)
   return [false, true]
@@ -151,7 +165,17 @@ function targets() {
         if (right && i < 0) return ''
         const u = (right ? enemy.units : s.army)[i]
         const hint = !right && i === 0 && s.tutorial === 'absorb' && ui.bench >= 0
-        return `<button style="left:${p.x * 100}%;top:${p.y * 100}%" class="cell ${hint ? 'guide' : ''} ${!right && ui.move === i && i >= 0 ? 'picked' : ''}" data-act="${right ? 'enemy:' + i : 'cell:' + j}" aria-label="${u ? t('unit.' + (u.promotionId ?? u.unitId)) : t('cell')}"></button>`
+        const fuse =
+          !right &&
+          i >= 0 &&
+          i < ui.revealed &&
+          s.bench.length &&
+          !ui.spinning &&
+          ui.bench < 0 &&
+          ui.move < 0
+            ? `<button class="fuse" style="left:${p.x * 100}%;top:${p.y * 100}%" data-act="fuse:${i}">↑ ${t('fuse')}</button>`
+            : ''
+        return `<button style="left:${p.x * 100}%;top:${p.y * 100}%" class="cell ${hint ? 'guide' : ''} ${!right && ui.move === i && i >= 0 ? 'picked' : ''}" data-act="${right ? 'enemy:' + i : 'cell:' + j}" aria-label="${u ? t('unit.' + (u.promotionId ?? u.unitId)) : t('cell')}">${right ? '' : badge(i)}</button>${fuse}`
       }),
     )
     .join('')
@@ -162,7 +186,8 @@ function bench() {
     return u
       ? b(
           'bench:' + i,
-          art(u.unitId) + (u.starTier ? '<small>' + '★'.repeat(u.starTier) + '</small>' : ''),
+          art(u.promotionId ?? u.unitId) +
+            (u.starTier ? '<small>' + '★'.repeat(u.starTier) + '</small>' : ''),
           'slot ' +
             (ui.bench === i
               ? 'picked'
@@ -189,14 +214,16 @@ function bench() {
     )}${b('gear', art('book'), 'inventory', false, t('gear'))}</div><div class="bench">${list}</div></section>`
 }
 function beams() {
+  if (ui.miss && !ui.spinning)
+    return `<strong class="banner consolation">✦ ${t('spark')}</strong>${seq(10, (i) => `<i class="burst" style="--a:${36 * i}deg"></i>`)}`
   if (!ui.lines.length || (ui.spinning && !ui.bonusPause)) return ''
-  return `<svg class="beams ${ui.lines.length >= 3 ? 'overdrive' : ''}" viewBox="0 0 300 300" preserveAspectRatio="none">${ui.lines.map((id) => `<polyline pathLength="100" points="${paylines[id].map((i) => [50 + 100 * (i % 3), 50 + 100 * Math.floor(i / 3)].join(',')).join(' ')}"/>`).join('')}</svg><i class="winFrame"></i><strong class="banner">${t(ui.lines.length >= 3 ? 'big' : 'line', { n: ui.lines.length })}</strong>${seq(20, (i) => `<i class="burst" style="--a:${i * 18}deg"></i>`)}`
+  return `<svg class="beams ${ui.lines.length >= 3 ? 'overdrive' : ''}" viewBox="0 0 300 300" preserveAspectRatio="none">${ui.lines.map((id) => `<polyline pathLength="100" points="${paylines[id].map((i) => [50 + 100 * (i % 3), 50 + 100 * Math.floor(i / 3)].join(',')).join(' ')}"/>`).join('')}</svg><i class="winFrame"></i><strong class="banner">${t(ui.lines.length >= 3 ? 'big' : 'line', { n: ui.lines.length })}${ui.callout ? '<small>' + ui.callout + '</small>' : ''}</strong>${seq(20, (i) => `<i class="burst" style="--a:${i * 18}deg"></i>`)}`
 }
 function machine() {
   const cost = spinCost(s.spins, s),
     tutorial = s.tutorial,
     can = s.phase === 'prepare' && !ui.spinning
-  const nudge = ui.nudge || tutorial === 'nudge',
+  const nudge = ui.nudge,
     previews = computeNudgePreviews(s)
   function arrows(direction: number) {
     return `<div class="arrows ${nudge && !ui.spinning ? 'show' : ''}">${previews
@@ -207,27 +234,30 @@ function machine() {
           'nudge:' + p.col + ':' + direction,
           (direction < 0 ? '↑' : '↓') + ' ' + p.lines.length + '×',
           (guide ? 'guide ' : '') + (p.lines.length ? 'on' : ''),
-          !can || !s.spins || !s.nudges || (!!tutorial && !guide),
+          !can || !s.spins || !s.nudges,
         )
       })
       .join('')}</div>`
   }
   const cells = ui.firstRoll ?? windowAt(s)
-  const columns = seq(
-    3,
-    (i) =>
-      `<div data-col="${i}" class="column ${ui.spinning && !ui.bonusPause ? 'rolling' : ''} ${ui.anticipate && i === 2 ? 'hot' : ''}" style="--ms:${420 + i * 215 + (ui.anticipate && i === 2 ? 260 : 0)}ms">${seq(3, (j) => tile(cells[i + j * 3].tile))}</div>`,
-  )
+  const rolling = ui.spinning && !ui.bonusPause && !prefs.reducedMotion
+  const columns = seq(3, (i) => {
+    const strip = s.strips[i]
+    const stop = cells[i].index % 10
+    const visible = seq(3, (j) => tile(cells[i + j * 3].tile))
+    const drum = visible + seq(12, (j) => tile(strip[(stop + j + 3) % strip.length]))
+    return `<div data-col="${i}" class="column ${rolling ? 'rolling' : ''}">${rolling ? '<div class="drum">' + drum + '</div>' : visible}</div>`
+  })
   const charge = s.pity
     ? `<small class="charge" title="${t('item.consolation')}">⚡${s.pity} · ×2</small>`
     : ''
   const mood = ui.react || (s.wave % 5 === 0 ? 'boss' : '')
-  return `<section class="machine"><div class="rim">${charge}${owl(mood)}${b('toggle', '↕ ' + t('nudge') + ' · ' + s.nudges, nudge ? 'on' : '', !can || !!tutorial || !s.spins || !s.nudges)}</div>
- <div class="cabinet">${arrows(-1)}<div class="reels">${columns}${beams()}</div>${arrows(1)}</div>
- <div class="actions">${b('shop', art('hammer'), '', !can || !!tutorial, t('shop'))}${b('spin', t('spin') + ' · ' + price(cost), 'gold ' + (tutorial === 'spin' ? 'guide' : ''), !can || s.gold < cost || (!!tutorial && tutorial !== 'spin'))}${b('battle', t('battle'), 'mint ' + (tutorial === 'battle' ? 'guide' : ''), !can || (!!tutorial && tutorial !== 'battle'))}${b('undo', '↶', '', !can || !s.undo.length || !!tutorial, t('undo'))}</div><footer>${t('keys')}</footer></section>`
+  return `<section class="machine"><div class="rim">${charge}${owl(mood)}${b('toggle', '↕ ' + t('nudge') + ' · ' + s.nudges, nudge ? 'on' : '', !can || !s.spins || !s.nudges)}</div>
+ <div class="cabinet"><i class="lever ${ui.spinning && !ui.bonusPause ? 'pull' : ''}"></i>${arrows(-1)}<div class="reels">${columns}${beams()}</div>${arrows(1)}</div>
+ <div class="actions">${b('shop', art('hammer'), '', !can, t('shop'))}${b('spin', t('spin') + ' · ' + price(cost), 'gold ' + (tutorial === 'spin' ? 'guide' : ''), !can || s.gold < cost)}${b('battle', t('battle'), 'mint ' + (tutorial === 'battle' ? 'guide' : ''), !can)}${b('undo', '↶', '', !can || !s.undo.length, t('undo'))}</div><footer>${t('keys')}</footer></section>`
 }
 export function game() {
-  const tip = s.tutorial === 'absorb' && ui.bench >= 0 ? 'place' : s.tutorial
+  const tip = ui.spinning ? null : s.tutorial === 'absorb' && ui.bench >= 0 ? 'place' : s.tutorial
   const enemy = waveArmy(s.wave, s.ascension)
   return `<div class="game ${s.phase}"><div class="right">${hud()}<div class="arena">${s.phase === 'prepare' ? targets() : ''}
  ${tip ? '<strong class="hint">' + t('tip' + tip) + '</strong>' : enemy.boss !== null ? '<strong class="hint">' + t('boss' + enemy.boss) + '</strong>' : ''}
@@ -284,7 +314,7 @@ export function inspect(id: string) {
        attributes(u)
          .factions.map((f) => t(f))
          .join(' / ')
- }</p>${kind === 'unit' && !s.tutorial ? b('move:' + i, t('moveUnit'), 'mint wide') : ''}`,
+ }</p>${kind === 'unit' ? b('move:' + i, t('moveUnit'), 'mint wide') : ''}`,
     )
   }
   if (id in units)
@@ -421,6 +451,18 @@ export function modal() {
       )
   }
   if (ui.home) return ''
+  if (s.phase === 'shrine') {
+    const id = 'shrine.' + shrineAt(s)
+    return shell(
+      id,
+      `<section class="shrine">${art('wild_gear')}<p>♥ ${s.hearts}　◆ ${price(s.gold)}　↕ ${s.nudges}</p>${shrineOptions(
+        s,
+      )
+        .map((ok, i) => b('shrine:' + i, t(id + '.' + i), i === 0 ? 'gold wide' : 'wide', !ok))
+        .join('')}</section>`,
+      true,
+    )
+  }
   if (s.phase === 'shop') return shop()
   if (s.phase === 'decree')
     return shell(

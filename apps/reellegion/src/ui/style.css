@@ -712,45 +712,8 @@ i.slot {
   animation: burst 0.74s both;
   pointer-events: none;
 }
-.rolling {
-  animation:
-    roll 140ms linear infinite,
-    stop 0.25s var(--ms) both;
-  animation-fill-mode: none, forwards;
-}
-.rolling.hot {
-  position: relative;
-  z-index: 1;
-  box-shadow: 0 0 24px 9px #ffab1f;
-  outline: 5px solid #ffcd40;
-  background: gold;
-}
 footer {
   display: none;
-}
-@keyframes roll {
-  from {
-    transform: translateY(-16%) scaleY(1.35);
-    filter: blur(5px);
-  }
-  to {
-    transform: translateY(16%) scaleY(1.35);
-    filter: blur(5px);
-  }
-}
-@keyframes stop {
-  0% {
-    transform: translateY(-25%);
-    filter: blur(4px);
-  }
-  55% {
-    transform: translateY(7%);
-    filter: none;
-  }
-  100% {
-    transform: none;
-    filter: none;
-  }
 }
 @keyframes point {
   to {
@@ -1459,4 +1422,199 @@ h1 {
 }
 .cards .detail :is(svg, .illustration) {
   margin: 0 auto;
+}
+.column.rolling {
+  display: block;
+  overflow: hidden;
+  position: relative;
+}
+.drum {
+  display: grid;
+  height: 500%;
+  grid-template-rows: repeat(15, 1fr);
+  transform: translateY(-80%);
+  will-change: transform, filter;
+}
+.rolling:after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(#3d112970, transparent 18% 82%, #3d112970);
+}
+.rolling.hot {
+  z-index: 1;
+  box-shadow: 0 0 24px 8px #ffb927;
+}
+.rolling.hot:after {
+  border: 4px solid #fff680;
+  box-shadow: inset 0 0 25px 10px #ffb000;
+}
+.lever {
+  position: absolute;
+  z-index: 2;
+  pointer-events: none;
+  right: -1%;
+  bottom: 35%;
+  height: 37%;
+  width: 3%;
+  border: 2px solid #471e10;
+  border-radius: 12px;
+  background: linear-gradient(90deg, #924112, #fff59b 44%, #a85712);
+  transform-origin: 50% 96%;
+  box-shadow: 1px 3px 5px #210c21;
+}
+.lever:before,
+.lever:after {
+  content: '';
+  position: absolute;
+  width: 370%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  top: 0;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  background: radial-gradient(circle at 36% 26%, white, #ff9063 14%, #d1261b 44%, #5e101d 75%);
+  border: 2px solid #ffd878;
+  box-shadow: 0 2px 4px #261315;
+}
+.lever:after {
+  top: 96%;
+  width: 280%;
+  background: radial-gradient(#673025, #ffb734 60%, #692705);
+}
+.pull {
+  animation: pull 0.51s ease-in-out;
+}
+@keyframes pull {
+  38% {
+    transform: perspective(380px) rotateX(-132deg);
+  }
+  78% {
+    transform: perspective(380px) rotateX(18deg);
+  }
+}
+.cell {
+  padding: 0;
+}
+.badge,
+.fuse {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  color: #fff6af;
+  line-height: 1.1;
+  font-weight: 900;
+  font-size: clamp(8px, 2.18vmin, 15px);
+  border-radius: 5px;
+  white-space: nowrap;
+  background: #100f29f2;
+}
+.badge {
+  bottom: -5%;
+  pointer-events: none;
+  width: 103%;
+  letter-spacing: -0.025em;
+  padding: 1px 0;
+  box-shadow: 0 1px 3px #0b1228;
+}
+.badge span,
+.badge b {
+  display: block;
+}
+.badge i {
+  color: #55ffce;
+  font-style: normal;
+  font-size: 0.8em;
+}
+.badge span {
+  color: white;
+}
+.fuse {
+  translate: -50% -190%;
+  transform: none;
+  padding: 1px 3px;
+  min-height: 0;
+  line-height: 1.25;
+  z-index: 2;
+  color: #093b29;
+  background: #9effa8;
+  border: 1px solid #fffabc;
+  box-shadow: 0 0 6px #00ff74;
+  animation: fusePulse 0.7s alternate infinite;
+}
+@keyframes fusePulse {
+  to {
+    box-shadow: 0 0 11px 2px #28ff80;
+  }
+}
+.banner small {
+  display: block;
+  font-size: 0.67em;
+}
+.banner.consolation {
+  color: #ffe98a;
+}
+dialog .shrine {
+  text-align: center;
+}
+dialog .shrine img {
+  width: 5em;
+  height: 5em;
+  filter: drop-shadow(0 0 12px #ffb932);
+}
+dialog .shrine button {
+  height: auto;
+  white-space: normal;
+  padding: 0.75em;
+}
+.summon {
+  position: fixed;
+  pointer-events: none;
+  z-index: 26;
+  width: 54px;
+  height: 54px;
+  left: -27px;
+  top: -27px;
+  filter: drop-shadow(0 0 6px #fff589) drop-shadow(0 0 10px #34ffcc);
+}
+.gain.burstStats {
+  font-weight: 900;
+  font-size: 1.1em;
+  top: 4%;
+  z-index: 6;
+  animation: stats 1.6s both;
+}
+@keyframes stats {
+  0% {
+    scale: 0.6;
+  }
+  16% {
+    scale: 1.16;
+  }
+  32% {
+    scale: 1;
+  }
+  80% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+.levelGain {
+  display: block;
+  color: var(--cyan);
+  font-size: 1.2em;
+  text-align: center;
+  animation: bounce 0.3s;
+}
+.dim .fuse {
+  animation: none;
+}
+.dim .rolling.hot {
+  box-shadow: none;
+}
+.dim .rolling.hot:after {
+  box-shadow: none;
+  border-color: #ffc337;
 }

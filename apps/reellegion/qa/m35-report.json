@@ -1,6 +1,6 @@
 {
   "browser": "141.0.7390.37",
-  "decodedAtReady": 20,
+  "decodedAtReady": 36,
   "checks": [
     {
       "name": "ram-formation",
@@ -9,8 +9,8 @@
     },
     {
       "name": "ram-impact",
-      "tick": 107.65000000000016,
-      "particles": 57
+      "tick": 107.44800000000016,
+      "particles": 104
     },
     {
       "name": "eruption-formation",
@@ -19,8 +19,8 @@
     },
     {
       "name": "eruption-impact",
-      "tick": 122.49599999928495,
-      "particles": 127
+      "tick": 121.94700000000022,
+      "particles": 209
     },
     {
       "name": "snare-formation",
@@ -29,13 +29,13 @@
     },
     {
       "name": "warning",
-      "tick": 68.00000000000007,
-      "particles": 65
+      "tick": 69.6000000000001,
+      "particles": 44
     },
     {
       "name": "snare-impact",
-      "tick": 92.95100000000015,
-      "particles": 88
+      "tick": 92.65300000000016,
+      "particles": 59
     },
     {
       "name": "eclipse-formation",
@@ -44,8 +44,8 @@
     },
     {
       "name": "eclipse-impact",
-      "tick": 117.7550000000002,
-      "particles": 156
+      "tick": 117.95100000000019,
+      "particles": 103
     },
     {
       "name": "jackpot",
@@ -53,7 +53,7 @@
       "particles": 0
     },
     {
-      "audioPeak": 0.02549932897090912
+      "audioPeak": 0.3399540185928345
     }
   ],
   "errors": []

@@ -24,6 +24,19 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - name: Select newest Xcode
+        run: |
+          set -euo pipefail
+          LATEST=$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)
+          echo "Selecting $LATEST"
+          sudo xcode-select -s "$LATEST/Contents/Developer"
+          xcodebuild -version
+          SDK=$(xcrun --sdk iphoneos --show-sdk-version)
+          echo "iOS SDK $SDK"
+          if [[ ${SDK%%.*} -lt 26 ]]; then
+            echo "::error::TestFlight requires iOS SDK 26 or later. Found $SDK."
+            exit 1
+          fi
       - name: Prepare buyout
         run: |
           python3 -m pip install Pillow

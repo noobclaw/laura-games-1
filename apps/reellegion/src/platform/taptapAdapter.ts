@@ -3,6 +3,7 @@ import {
   traitLimit,
   traitIds,
   unpackTraits,
+  packTraits,
   bases,
   branches,
   synergies,
@@ -159,23 +160,21 @@ function valid(s: ArmySnapshot) {
     (s.traits === undefined ||
       (Array.isArray(s.traits) &&
         s.traits.length === s.units.length &&
-        s.traits.every(
-          (bits) =>
-            Number.isInteger(bits) &&
-            bits >= 0 &&
-            bits < 4 ** traitIds.length &&
-            Object.keys(unpackTraits(bits)).length <= traitLimit,
-        ))) &&
+        s.traits.every((bits) => {
+          if (!Number.isInteger(bits) || bits < 0 || bits >= 8 ** traitIds.length) return false
+          const traits = unpackTraits(bits)
+          return packTraits(traits) === bits && Object.keys(traits).length <= traitLimit
+        }))) &&
     s.units.every(
       (u) =>
         bases.includes(u.unitId) &&
         (!u.promotionId || (branches[u.unitId] as readonly string[]).includes(u.promotionId)) &&
-        [u.col, u.row, u.level, u.starTier, u.bonusAtk, u.bonusHp].every(
-          (n) => Number.isFinite(n) && n >= 0 && n <= 100000,
-        ) &&
+        [u.col, u.row, u.starTier].every((n) => Number.isInteger(n) && n >= 0) &&
+        [u.bonusAtk, u.bonusHp].every((n) => Number.isFinite(n) && n >= 0) &&
         u.col < 3 &&
         u.row < 3 &&
-        u.level <= 3 &&
+        Number.isSafeInteger(u.level) &&
+        u.level >= 1 &&
         u.starTier <= 3,
     ) &&
     [relics, cores, decrees].every((table, i) => {

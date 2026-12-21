@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { mkdirSync } from 'node:fs'
 import { chromium } from 'playwright-core'
 import { preview } from 'vite'
-import { createState, fighter, serializeSave } from '../dist/core/reellegion.js'
+import { createState, fighter, serializeSave, waveArmy } from '../dist/core/reellegion.js'
 
 const dir = 'qa/m6-landscape-shots'
 mkdirSync(dir, { recursive: true })
@@ -45,9 +45,11 @@ async function exercise(lang, width = 844, height = 390, inset = 0) {
     const m = await p.evaluate(() => {
       const box = s => document.querySelector(s).getBoundingClientRect()
       const machine = box('.machine'), arena = box('.arena'), reels = box('.reels')
-      const cells = [...document.querySelectorAll('.cell[data-act^="cell:"]')].map(e => e.getBoundingClientRect())
+      const cells = [...document.querySelectorAll('.arena .cell')].map(e => e.getBoundingClientRect())
       return {
         panel: machine.width, arena: arena.width, cells: cells.length,
+        topClearance: Math.min(...cells.map(r => r.top - arena.top)),
+        bottomClearance: Math.min(...cells.map(r => arena.bottom - r.bottom)),
         cellW: Math.min(...cells.map(r => r.width)), cellH: Math.min(...cells.map(r => r.height)),
         handleGap: machine.right - box('.handle').right,
         cellGap: Math.min(...cells.map(r => r.left)) - machine.right,
@@ -56,11 +58,12 @@ async function exercise(lang, width = 844, height = 390, inset = 0) {
       }
     })
     const usable = width - 2 * inset
-    assert.equal(m.cells, 9)
+    assert.equal(m.cells, 18)
+    assert(m.topClearance >= 2 && m.bottomClearance >= 2, id + JSON.stringify(m))
     assert(m.panel <= usable * .31 && m.panel >= usable * .26, id)
     assert(Math.abs(m.arena + m.panel - usable) < .1, id)
     assert(m.handleGap >= 0 && m.cellGap >= 6 && m.bottomGap >= 0, JSON.stringify(m))
-    assert(m.cellW >= (inset ? 70 : 82) && m.cellH >= 68, id)
+    assert(m.cellW >= (inset ? 70 : 82) && m.cellH >= 68, id + JSON.stringify(m))
     assert(m.ratio > .88 && m.ratio < 1.12, id)
     measurements.push({lang,width,height,inset,percent:m.panel/usable*100,...m})
   }
@@ -128,7 +131,16 @@ async function exercise(lang, width = 844, height = 390, inset = 0) {
         const box = s => rect(root.querySelector(s))
         if (box('.bench').left < box('.synergy').right || box('.arena').height < (bottom * .70)) bad.push('roster or arena')
         const machine = box('.machine'), arena = box('.arena'), usable = innerWidth - 2*inset
-        if (root.querySelector('.fuse')) bad.push('legacy fuse button')
+        const fast = root.querySelector('.fastFuse')
+        if (fast && (rect(fast).height < 44 || rect(fast).width < 44)) bad.push('fast fuse size')
+        if (root.matches('.prepare')) {
+          const cells = root.querySelectorAll('.arena .cell')
+          if (cells.length !== 18) bad.push('incomplete grid')
+          for (const cell of cells) {
+            if (rect(cell).top < arena.top + 2 || rect(cell).bottom > arena.bottom - 2)
+              bad.push(['grid clipped',cell.dataset.act])
+          }
+        }
         if (root.matches('.combat')) {
           if (machine.width || arena.width !== usable || box('#field').width !== usable) bad.push('combat width')
         } else {
@@ -178,6 +190,13 @@ async function exercise(lang, width = 844, height = 390, inset = 0) {
   await p.waitForSelector('.home')
   await safeArea()
   assert.equal(await p.locator('html').getAttribute('lang'),lang)
+  // Sample the idle mascot at its neutral frame, independent of page load speed.
+  await p.locator('.hero').evaluate(el => {
+    for (const a of el.getAnimations({subtree:true})) {
+      a.pause()
+      a.currentTime = 0
+    }
+  })
   await check('home')
   await shot('01-home')
   for (const cmd of full ? ['help','tree','modes','codex','settings'] : []) {
@@ -204,9 +223,19 @@ async function exercise(lang, width = 844, height = 390, inset = 0) {
   await shot('02-hud-prep')
   await act('nudge:1:-1')
   await advance(2500)
+  if (gestures) {
+    await p.waitForSelector('.goldPop')
+    assert.equal(await p.innerText('.goldPop'), '+3G')
+    assert.equal(await p.innerText('.wallet'), '16G')
+    assert.equal(await p.locator('.flyingCoin').count(), 3)
+  }
   await check('fusion')
   if (gestures) {
     const before = await snap()
+    await act('cell:3')
+    await p.locator('.feedTargets summary').tap()
+    assert.match(await p.innerText('.feedTargets'), /Cross-Imprint · 50%/)
+    await act('close')
     await drag('cell:3','cell:4','MOVE_UNIT')
     assert.equal((await snap()).army[5].col,1)
     await act('undo')
@@ -240,6 +269,13 @@ async function exercise(lang, width = 844, height = 390, inset = 0) {
     await p.waitForSelector('body > output',{state:'hidden'})
     console.log(id, 'touch MOVE_UNIT, FUSE_ALLY, locked rejection, ABSORB_UNIT and undo passed')
   }
+  await act('fastFuse')
+  assert.equal((await snap()).fastFuse,true)
+  assert.equal(await p.locator('.fuseTarget').count(),6)
+  await check('fast fuse')
+  await shot('02c-fast-fuse')
+  await act('fastFuse')
+  assert.equal((await snap()).fastFuse,false)
   await act('bench:0')
   assert.equal(await p.locator('.game.collapsed').count(),0)
   assert.equal(await p.locator('.fuseTarget .fuseBadge').count(),6)
@@ -258,7 +294,7 @@ async function exercise(lang, width = 844, height = 390, inset = 0) {
   await act('drawer')
   await p.locator('[data-act="cell:5"]')[phone ? 'tap' : 'click']({position:{x:8,y:8}})
   assert.equal((await snap()).bench.length,1)
-  assert.equal((await snap()).army[0].xp,2)
+  assert.equal((await snap()).army[0].xp,1)
   await act('bench:0')
   await act('cell:5')
   await p.waitForSelector('.champion')
@@ -291,14 +327,103 @@ async function exercise(lang, width = 844, height = 390, inset = 0) {
   await act('home')
   await check('continue')
 
+  async function loadRun(run) {
+    run.meta.runs = 1
+    await p.evaluate(save => localStorage.setItem('reellegion.v1', save), serializeSave(run))
+    await p.reload()
+    await safeArea()
+    await act('continue')
+  }
+  if (gestures) {
+    // Observe actual creations, including elements removed between two assertion frames.
+    for (const [seed, gain, summons] of [[1,0,2],[5,12,2],[2,1,0]]) {
+      const run = createState(seed)
+      run.wave = 2
+      run.spins = 1 // Paid spin, cost 2G.
+      await loadRun(run)
+      await p.evaluate(() => {
+        window.vfx = { coins:0, summons:0, pops:[] }
+        new MutationObserver(records => {
+          for (const record of records) for (const node of record.addedNodes) {
+            if (node.matches?.('.flyingCoin')) window.vfx.coins++
+            if (node.matches?.('.summon')) window.vfx.summons++
+            if (node.matches?.('.goldPop')) window.vfx.pops.push(node.textContent)
+          }
+        }).observe(document.querySelector('main'), {childList:true,subtree:true})
+      })
+      await act('spin')
+      await advance(1450)
+      await p.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))))
+      const fx = await p.evaluate(() => window.vfx)
+      assert.equal(fx.summons, summons)
+      assert.equal(fx.coins, gain)
+      assert.deepEqual(fx.pops, gain ? ['+' + gain + 'G'] : [])
+      assert.equal((await snap()).gold, run.gold - 2 + gain)
+      assert.equal(await p.innerText('.wallet'), (run.gold - 2 + gain) + 'G')
+      if (gain === 12) {
+        assert((await snap()).gold > run.gold)
+        await p.waitForSelector('.flyingCoin')
+        await p.waitForSelector('.goldPop')
+        await shot('09-gold')
+      }
+      console.log(id, 'spin', seed, fx, await p.innerText('.wallet'))
+    }
+    const chain = createState(77)
+    Object.assign(chain.army[0], {level:5,xp:7,promotionId:'bastion_golem'})
+    chain.bench = Array.from({length:5}, () => fighter('aegis_pawn'))
+    await loadRun(chain)
+    await act('fastFuse')
+    assert.match(await p.innerText('.gain'), /Same-Class · 2× XP/)
+    const target = await p.locator('[data-act="cell:5"]').boundingBox()
+    const start = Date.now()
+    for (let i=1;i<=5;i++) {
+      await p.touchscreen.tap(target.x+target.width/2,target.y+target.height/2)
+      const now = await snap()
+      assert.equal(now.bench.length, 5-i)
+      assert.equal(now.army[0].level, 5+i)
+      assert.equal(now.fastFuse, i < 5)
+      if (i === 1) assert.equal(await p.locator('.badge.heroic').count(), 1)
+    }
+    console.log(id,'5 rapid taps, ms',Date.now()-start)
+    const rapid = await snap()
+    assert.equal(rapid.army[0].traits.bulwark,5)
+    assert.equal(await p.locator('.badge.legend').count(), 1)
+    await loadRun(chain)
+    await act('cell:5')
+    const feed = p.locator('[data-act="feedAll:0"]')
+    assert.match(await feed.innerText(),/Feed All Bench \(5\)/)
+    assert((await feed.boundingBox()).height >= 44)
+    await shot('10-feed-all')
+    await act('feedAll:0')
+    assert.deepEqual((await snap()).army,rapid.army)
+    assert.equal((await snap()).bench.length,0)
+    await act('cell:5')
+    assert.match(await p.innerText('.traits'),/Bulwark V/)
+    await act('close')
+    await act('undo')
+    assert.deepEqual((await snap()).army,chain.army)
+    assert.deepEqual((await snap()).bench,chain.bench)
+    // Promotion interrupts input without discarding the next quick-feed selection.
+    chain.army = [fighter('aegis_pawn')]
+    await loadRun(chain)
+    await act('fastFuse')
+    await act('cell:5')
+    await act('cell:5')
+    await act('promote:bastion_golem')
+    assert.equal((await snap()).fastFuse,true)
+    await act('cell:5')
+    assert.equal((await snap()).army[0].level,4)
+    assert.equal((await snap()).bench.length,2)
+  }
+
   // Independent last-wave fixture. Combat, rewards, and the poster use the production client.
   const run = createState(614)
   run.meta.runs = 1
   run.wave = 20
   run.coreIds = ['consolation']
   run.pity = 2
-  run.army = [{...fighter('bolt_marksman',2), level:3, promotionId:'gale_volley',
-    bonusHp:900000, bonusAtk:800000,locked:true,traits:{swift:2,lethal:1}}]
+  run.army = [{...fighter('bolt_marksman',2), level:10,xp:17, promotionId:'gale_volley',
+    bonusHp:waveArmy(20).budget[0], bonusAtk:waveArmy(20).budget[0],locked:true,traits:{swift:2,lethal:1}}]
   run.relicIds = ['plates','thorn','sabre']
   await p.evaluate(save => localStorage.setItem('reellegion.v1',save), JSON.stringify({
     ...JSON.parse(serializeSave(run)),report:{peak:6,fused:43},
@@ -322,15 +447,15 @@ try {
   const locales = 'en de zh-Hans zh-Hant ja ko fr es pt-BR it'.split(' ')
   const sizes = [[844,390],[932,430],[1280,800],[1366,1024]]
   for (const lang of locales) {
-    for (const [w,h] of sizes) {
-      await Promise.all([exercise(lang,w,h),exercise(lang,w,h,59)])
+    for (const group of [sizes.slice(0,2),sizes.slice(2)]) {
+      await Promise.all(group.flatMap(([w,h]) => [exercise(lang,w,h),exercise(lang,w,h,59)]))
     }
   }
   assert.equal(measurements.length,80)
   console.table(measurements.filter(m => m.lang === 'en'))
-  assert.equal(shots.length,9)
+  assert.equal(shots.length,12)
   assert.deepEqual(errors,[])
-  console.log('M6 passed',shots.sort())
+  console.log('M7 passed',shots.sort())
 } finally {
   if (errors.length) console.error(JSON.stringify(errors))
   await browser?.close()

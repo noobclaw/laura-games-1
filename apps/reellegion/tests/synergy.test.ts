@@ -55,8 +55,14 @@ it('magnet stacks across the deployed army, survives saves and reverses with und
   expect(armySnapshot(twice).passive.hp).toBeCloseTo(0.18)
   expect(armySnapshot(twice).passive.atk).toBeCloseTo(0.08)
   expect(armySnapshot(once).passive.atk).toBe(0.04)
+  const promoted = applyAction(twice, {
+    type: 'CHOOSE_PROMOTION',
+    index: 0,
+    promotionId: 'bastion_golem',
+  }).nextState
   expect(
-    lockedReplay(applyAction(twice, { type: 'START_BATTLE' }).nextState).keyframes[0].units[1][2],
+    lockedReplay(applyAction(promoted, { type: 'START_BATTLE' }).nextState).keyframes[0]
+      .units[1][2],
   ).toBe(Math.round(92 * 1.18))
   expect(applyAction(twice, { type: 'UNDO' }).nextState).toEqual(once)
 })
@@ -85,7 +91,9 @@ it('golden_lever refunds the exact cost at 25% and caps even consecutive winning
     for (let i = 0; i < 4; i++) rng.next()
     const bonus = rng.next() < 0.25
     const { events, nextState } = spin(s)
-    expect(events.filter((e) => e.type === 'payout')).toHaveLength(bonus ? 2 : 1)
+    const payouts = events.filter((e) => e.type === 'payout')
+    expect(payouts).toHaveLength(bonus ? 2 : 1)
+    expect(payouts.map((e) => e.goldGained)).toEqual(bonus ? [77, 75] : [75])
     expect(nextState.gold).toBe((bonus ? 10 : 8) + (bonus ? 2 : 1) * (8 * 9 + 3))
     expect(nextState.spins).toBe(2)
     if (bonus) triggers++
@@ -96,7 +104,8 @@ it('golden_lever refunds the exact cost at 25% and caps even consecutive winning
 it('crown adds 4G on two lines, shielding only the next battle', () => {
   const s = createState()
   s.relicIds = ['crown']
-  const win = spin(grid(s, '000111234')).nextState
+  const { nextState: win, events } = spin(grid(s, '000111234'))
+  expect(events[0].goldGained).toBe(4)
   expect(win.gold).toBe(14)
   const locked = reload(applyAction(win, { type: 'START_BATTLE' }).nextState)
   const unit = lockedReplay(locked).keyframes[0].units[0]
@@ -106,7 +115,7 @@ it('crown adds 4G on two lines, shielding only the next battle', () => {
 it('crossfire doubles diagonal gold and scorches every foe on opening once', () => {
   const s = createState()
   s.wave = 9
-  s.army[0].bonusHp = 5000
+  s.army[0].bonusHp = waveArmy(9).budget![0]
   s.coreIds = ['crossfire']
   const win = spin(grid(s, '612364456')).nextState
   expect(win.gold).toBe(18)
@@ -152,6 +161,7 @@ it('fang heals the killer and only the nearest ally by 12% of their own maximum'
 })
 it('bell stacks from shields and heals, capping speed at +40% each battle', () => {
   const { a, b } = battle('bell', 5)
+  b.budget = [10000, 65]
   a.units[0].promotionId = 'sun_cleric'
   a.units[0].unitId = 'ember_weaver'
   a.units[0].level = 3
@@ -163,10 +173,11 @@ it('bell stacks from shields and heals, capping speed at +40% each battle', () =
   const shots = events.filter(
     (e) => e.source === 0 && e.type === 'attack' && e.tick > stacks[4].tick,
   )
-  expect(shots[1].tick - shots[0].tick).toBe(Math.round(27 / 1.4))
+  expect(shots[1].tick - shots[0].tick).toBe(Math.round(27 / 1.46))
 })
 it('thorn emits a shield-break nova once and reflects 18% of direct damage', () => {
   const { a, b } = battle('thorn', 4)
+  b.budget = [286, 31]
   a.passive.shield = 0.01
   const { events } = simulateBattle(11, a, b)
   expect(events.filter((e) => e.type === 'nova')).toHaveLength(1)
@@ -190,7 +201,7 @@ it('ruby copies only promoted champions at 35% HP and ATK without mutating the r
   expect(a.units).toHaveLength(2)
   expect(r.keyframes[0].units[2][2]).toBeCloseTo(r.keyframes[0].units[0][2] * 0.35, 0)
   expect(r.events.find((e) => e.type === 'hit' && e.source === 2)?.value).toBe(
-    Math.round(26 * 1.3 * 0.35),
+    Math.round(26 * 1.16 ** 2 * 0.35),
   )
   expect(simulateBattle(3, a, b)).toEqual(r)
 })

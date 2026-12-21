@@ -85,15 +85,21 @@ function deploy(snapshot: ArmySnapshot, side: number, offset: number) {
       range: stats.range + (mod.range || 0),
       step: 0.065 * (1 + zephyr * 0.13 + (mod.move || 0)),
       stacks: 0,
-      speed: 1 + zephyr * 0.12 + (traits.swift ?? 0) * traitRates.swift[0] + (mod.speed || 0),
+      speed:
+        stats.speed + zephyr * 0.12 + (traits.swift ?? 0) * traitRates.swift[0] + (mod.speed || 0),
       period: stats.cooldown,
       ready: 0,
       shield: Math.round(
-        max * (ironwall * 0.11 + (traits.bulwark ?? 0) * traitRates.bulwark[0] + (mod.shield || 0)),
+        max *
+          (stats.shield +
+            ironwall * 0.11 +
+            (traits.bulwark ?? 0) * traitRates.bulwark[0] +
+            (mod.shield || 0)),
       ),
-      armor: ironwall * 0.045 + (mod.armor || 0),
+      armor: stats.armor + ironwall * 0.045 + (mod.armor || 0),
       crit:
         0.04 +
+        stats.crit +
         (traits.lethal ?? 0) * traitRates.lethal[0] +
         zephyr * 0.06 +
         (mod.crit || 0) +

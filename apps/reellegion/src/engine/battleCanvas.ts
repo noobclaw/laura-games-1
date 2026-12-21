@@ -12,6 +12,7 @@ import { arrow, slash, lightning, crater, meteor, blast } from './combatArt'
 import { texture, silhouette } from './sprites'
 import { sound, prefs } from './audio'
 import { t } from '../i18n'
+import { compact } from '../ui/compact'
 export const backdrop = new Image()
 backdrop.src = './assets/arena-bg.webp'
 export function cover(ctx: CanvasRenderingContext2D, img: HTMLImageElement, w: number, h: number) {
@@ -23,7 +24,7 @@ export function cover(ctx: CanvasRenderingContext2D, img: HTMLImageElement, w: n
 }
 export const grid = (col: number, row: number, right = false) => ({
   x: right ? 0.905 - 0.148 * col : 0.095 + 0.148 * col,
-  y: 0.34 + row * 0.27,
+  y: 0.22 + row * 0.275,
 })
 export const bossKey = (boss: number | null, i: number) =>
   boss !== null && (i === 0 || (boss === 1 && i === 1)) ? 'boss' + boss : ''
@@ -435,7 +436,7 @@ export class Arena {
       const point = this.pos(target)
       const crit = kind === 'crit',
         gain = ['heal', 'shield', 'gold'].includes(kind)
-      const str = crit ? t('crit', { n: value }) : (gain ? '+' : '') + value
+      const str = crit ? t('crit', { n: compact(value) }) : (gain ? '+' : '') + compact(value)
       const size = Math.max(14, s * (crit ? 0.37 : 0.28))
       c.font = `900 ${size}px system-ui`
       const half = c.measureText(str).width / 2 + 4
@@ -532,7 +533,7 @@ export class Arena {
         for (let j = 0; j < 9; j++) {
           const { x, y } = grid(j % 3, Math.floor(j / 3), right),
             a = w * 0.142,
-            b = h * 0.256
+            b = h * 0.242
           c.beginPath()
           c.roundRect(x * w - a / 2, y * h - b / 2, a, b, 8)
           c.fillStyle = right ? '#791d3c55' : selected ? '#06ddbf55' : '#08225066'
@@ -609,7 +610,7 @@ export class Arena {
           (0.14 * Math.abs(stride) + 0.44 * Math.sin(dying * Math.PI) + (r ? 0 : !landscape ? (right ? 0 : 0.16) : 0.14))
       const echo = u.echoOf !== undefined
       const branchA = branches[u.unitId][0] === u.promotionId
-      const rim = echo ? cyan : branchA ? '#ffcc39' : '#c774ff'
+      const rim = echo ? cyan : u.level >= 10 ? gold : u.level >= 6 ? cyan : branchA ? '#ffcc39' : violet
       c.fillStyle = '#080b20aa'
       c.beginPath()
       c.ellipse(px, y + size * 0.36, size * 0.47, size * 0.13, 0, 0, Math.PI * 2)
@@ -623,7 +624,7 @@ export class Arena {
       }
       c.globalAlpha = (echo ? 0.6 : 1) * (1 - dying)
       if (u.promotionId || key.startsWith('boss')) {
-        c.shadowBlur = prefs.reducedFlash ? 3 : 10
+        c.shadowBlur = prefs.reducedFlash ? 3 : u.level >= 10 ? 20 : u.level >= 6 ? 15 : 10
         c.shadowColor = right ? red : rim
       }
       if (u.promotionId) {
@@ -639,7 +640,7 @@ export class Arena {
         c.translate(0, size * 0.32)
         c.scale(1, 0.32)
         c.rotate(now * 0.001)
-        for (const radius of [0.51, 0.62]) {
+        for (const radius of u.level >= 10 ? [0.51, 0.62, 0.72] : [0.51, 0.62]) {
           c.beginPath()
           c.arc(0, 0, size * radius, 0, Math.PI * 2)
           c.stroke()

@@ -33,6 +33,11 @@ it('guarantees the tutorial combo, absorb and wave one victory for 500 seeds', (
 })
 it('meets the 500 paired seed campaign gates using only reducer actions', () => {
   const [a, b] = simulate()
+  console.info(
+    '500 paired seeds, waves 1/5/10/15/20',
+    [a, b].map((bot) => [1, 5, 10, 15, 20].map((w) => bot.wins[w])),
+  )
+  for (const bot of [a, b]) expect(bot.wins.every((w) => w >= 0 && w <= 500)).toBe(true)
   expect([a.wins[1], b.wins[1]]).toEqual([500, 500])
   expect(a.wins[5]).toBeGreaterThanOrEqual(440)
   expect(a.wins[20]).toBeGreaterThanOrEqual(200)

@@ -67,7 +67,7 @@ it.each([
 ] as const)('fires wave %i signature %s', (wave, kind) => {
   const r = simulateBattle(
     88,
-    army({ ...fighter('aegis_pawn'), bonusHp: 900000 }),
+    army({ ...fighter('aegis_pawn'), bonusHp: waveArmy(wave).budget![0] * 10 }),
     waveArmy(wave),
     {},
   )
@@ -85,14 +85,14 @@ it('blinks to the rear and applies group shields and healing under pressure', ()
   for (const type of ['shield', 'heal', 'block', 'hit', 'death'])
     expect(r.events.some((e) => e.type === type)).toBe(true)
 })
-it('inherits 65% of donor attributes and validates the level three choice', () => {
+it('inherits 50% across classes of donor attributes and validates the level three choice', () => {
   let s = createState()
   const u = fighter('bolt_marksman')
   s.bench = [u, u, u]
   for (let i = 0; i < 3; i++)
     s = applyAction(s, { type: 'ABSORB_UNIT', index: 0, target: 0 }).nextState
-  expect(s.army[0].bonusHp).toBeCloseTo(attributes(u).hp * 0.65 * 3)
-  expect(s.army[0].bonusAtk).toBeCloseTo(attributes(u).atk * 0.65 * 3)
+  expect(s.army[0].bonusHp).toBeCloseTo(attributes(u).hp * 0.5 * 3)
+  expect(s.army[0].bonusAtk).toBeCloseTo(attributes(u).atk * 0.5 * 3)
   expect(applyAction(s, { type: 'START_BATTLE' }).nextState).toBe(s)
   for (const promotionId of branches.aegis_pawn)
     expect(
@@ -132,4 +132,34 @@ it('plays opening charge, meteor, burn, chain, barrel and mint effects in the sa
       type,
     ).toBe(true)
   expect(r.gold[0]).toBeGreaterThan(0)
+})
+
+it('separates Lv8 opening durability, attack and sustained DPS under identical conditions', () => {
+  function measure(unitId: Base) {
+    const u = { ...fighter(unitId), xp: 13, level: 8 }
+    const left = { ...army(u), passive: {} }
+    const dummy = {
+      ...army({ ...fighter('aegis_pawn'), bonusHp: 1e6 }),
+      passive: {},
+      budget: [1e6, 1],
+    }
+    const r = simulateBattle(42, left, dummy, {})
+    const [, , hp, shield] = r.keyframes[0].units[0]
+    const attacks = r.events.filter((e) => e.type === 'attack' && e.source === 0)
+    const interval = attacks[1].tick - attacks[0].tick
+    const atk = Math.round(attributes(u).atk)
+    const dps =
+      r.events
+        .filter((e) => e.source === 0 && e.tick <= 900 && ['hit', 'crit'].includes(e.type))
+        .reduce((total, e) => total + e.value, 0) / 30
+    return { hp, shield, atk, interval, dps }
+  }
+  const tank = measure('aegis_pawn'),
+    archer = measure('bolt_marksman')
+  console.info('Lv8 vs dummy, first 30 seconds', { tank, archer })
+  expect(tank).toMatchObject({ hp: 1013, shield: 425, atk: 33, interval: 31 })
+  expect(archer).toMatchObject({ hp: 191, shield: 0, atk: 118, interval: 23 })
+  expect(tank.hp + tank.shield).toBeGreaterThan(7 * (archer.hp + archer.shield))
+  expect(archer.atk).toBeGreaterThan(3 * tank.atk)
+  expect(archer.dps).toBeGreaterThan(4 * tank.dps)
 })

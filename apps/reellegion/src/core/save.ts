@@ -6,8 +6,8 @@ import {
   type Profile,
   type GameState,
 } from './state'
-import { shrineAt } from './data/events'
-import { traitIds, traitLimit, type Traits } from './data/traits'
+import { levelAt, shrineAt } from './data/events'
+import { maxStacks, traitIds, traitLimit, type Traits } from './data/traits'
 import { bases, branches, type Base } from './data/units'
 import { blueprints, type Tile } from './data/blueprints'
 import { cores } from './data/cores'
@@ -121,16 +121,18 @@ function healSnapshot(raw: Dict): Snapshot {
       const col = num(u.col, 2, 3),
         row = num(u.row, 1, 2)
       if (!bench && out.some((x) => x.col === col && x.row === row)) continue
-      const xp = num(u.xp),
-        level = num(u.level, 1, 3, 1)
+      // Older saves can contain more XP than the former Lv3 display allowed.
+      const savedLevel = num(u.level, 1)
+      const xp = Math.min(Number.MAX_SAFE_INTEGER, Math.max(num(u.xp), 2 * savedLevel - 3))
+      const level = levelAt(xp)
       const promotionId =
-        level === 3 ? (branches[id].find((p) => p === u.promotionId) ?? null) : null
+        level >= 3 ? (branches[id].find((p) => p === u.promotionId) ?? null) : null
       const bonus = (v: unknown) =>
-        typeof v === 'number' && Number.isFinite(v) ? Math.min(99999999, Math.max(0, v)) : 0
+        typeof v === 'number' && Number.isFinite(v) ? Math.max(0, v) : 0
       const traits: Traits = {}
       const saved = obj(u.traits)
       for (const key of traitIds) {
-        const stacks = num(saved[key], 0, 3)
+        const stacks = num(saved[key], 0, maxStacks)
         if (stacks) traits[key] = stacks
         if (Object.keys(traits).length === traitLimit) break
       }
@@ -167,7 +169,7 @@ function healSnapshot(raw: Dict): Snapshot {
   if (
     s.wave === 1 &&
     s.phase === 'prepare' &&
-    !s.army.some((u) => u.level === 3 && !u.promotionId)
+    !s.army.some((u) => u.level >= 3 && !u.promotionId)
   ) {
     if (raw.tutorial === 'spin' || raw.tutorial === 'battle') s.tutorial = raw.tutorial
     if (raw.tutorial === 'absorb' && s.bench.length) s.tutorial = 'absorb'

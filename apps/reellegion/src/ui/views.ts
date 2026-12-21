@@ -1,3 +1,4 @@
+import { compact } from './compact'
 import {
   achievements,
   applyAction,
@@ -45,6 +46,7 @@ export const ui = {
   panel: '',
   inspect: '',
   bench: -1,
+  fastFuse: false,
   move: -1,
   collapsed: false,
   nudge: false,
@@ -81,7 +83,7 @@ const canClaim = () =>
 export const unlocked = (i: number) =>
   !i ||
   metaTree.some(([id, , p]) => 'blueprint' in p && p.blueprint === i && s.meta.nodes.includes(id))
-export const promotion = () => s.army.findIndex((u) => u.level === 3 && !u.promotionId)
+export const promotion = () => s.army.findIndex((u) => u.level >= 3 && !u.promotionId)
 const owl = (mood = '') =>
   `<aside class="owl ${mood}">${mood ? '<small>' + t(mood) + '</small>' : ''}${art('owl')}</aside>`
 const tile = (id: string) =>
@@ -144,7 +146,7 @@ export function deployedStats(u: Placement, run: Run) {
 }
 export function unitStats(u: Placement) {
   const a = deployedStats(u, s)
-  return `${t('hp')} ${Math.round(a.hp)} · ${t('atk')} ${Math.round(a.atk)} · ${t('range')} ${a.range}`
+  return `${t('hp')} ${compact(a.hp)} · ${t('atk')} ${compact(a.atk)} · ${t('range')} ${a.range}`
 }
 export const factions = ['ironwall', 'ember', 'zephyr', 'mythril'] as const
 export const counts = () =>
@@ -153,10 +155,6 @@ const synIcons = ['shield', 'heart', 'sword', 'shard']
 function hud() {
   return `<header><strong>${art('heart')}${s.hearts}</strong><div class="progress">${t('wave', { n: s.wave })}${s.wave <= 20 ? ' / 20' : ' ∞'}<div>${seq(20, (i) => `<i class="${s.wave > i ? 'lit' : ''}">${(i + 1) % 5 === 0 ? art('crown') : ''}</i>`)}</div></div><strong class="wallet">${art('coin')}${price(s.gold)}</strong>${b('speed', ui.speed + '×', '', false, t('speed'))}${b('pause', 'Ⅱ', '', false, t('pause'))}</header>`
 }
-function compact(n: number) {
-  if (n >= 1000000) return Math.round(n / 1000000) + 'M'
-  return n >= 10000 ? Math.round(n / 1000) + 'k' : n >= 1000 ? Math.round(n / 100) / 10 + 'k' : n
-}
 function power({ atk, hp }: { atk: number; hp: number }) {
   return `<span>⚔${compact(atk)} ♥${compact(hp)}</span>`
 }
@@ -164,10 +162,12 @@ function badge(i: number) {
   const u = s.army[i]
   if (!u || i >= ui.revealed) return ''
   const { hp, atk } = deployedStats(u, s)
-  const pips = Math.min(3, u.xp)
+  const total = u.level >= 3 ? 2 : 3
+  const pips = u.level >= 3 ? (u.xp - 3) % 2 : u.xp
+  const tier = u.level >= 10 ? 'legend' : u.level >= 6 ? 'heroic' : ''
   const count = Object.keys(u.traits ?? {}).length
   const mark = (u.locked ? '🔒' : '') + (count ? '✦' + count : '')
-  return `<span class="badge" title="${unitStats(u)}">${mark ? `<strong>${mark}</strong>` : ''}<b>${t('badgeLevel', { n: u.level })} ${'★'.repeat(u.starTier)} <i>${'●'.repeat(pips) + '○'.repeat(3 - pips)}</i></b>${power({atk,hp})}</span>`
+  return `<span class="badge ${tier}" title="${unitStats(u)}">${mark ? `<strong>${mark}</strong>` : ''}<b>${t('badgeLevel', { n: u.level })} ${'★'.repeat(u.starTier)} <i>${'●'.repeat(pips) + '○'.repeat(total - pips)}</i></b>${power({atk,hp})}</span>`
 }
 export function canFuse(target: number) {
   return target >= 0 && target < ui.revealed && (
@@ -183,7 +183,8 @@ function targets(enemy: ReturnType<typeof waveArmy>) {
           row = Math.floor(j / 3),
           p = grid(col, row, right),
           i = (right ? enemy.units : s.army).findIndex((u) => u.col === col && u.row === row)
-        if (right && i < 0) return ''
+        const position = `left:${p.x * 100}%;top:${p.y * 100}%`
+        if (right && i < 0) return `<span class="cell vacant" style="${position}" aria-hidden="true"></span>`
         const u = (right ? enemy.units : s.army)[i]
         const picked = !right && i >= 0 && ui.move === i
         const fuse = !right && canFuse(i)
@@ -194,7 +195,7 @@ function targets(enemy: ReturnType<typeof waveArmy>) {
         const statsLabel = right
           ? `<span class="enemyStats">${t('badgeLevel', { n: u.level })}${power(stats[i])}</span>`
           : badge(i)
-        return `<button style="left:${p.x * 100}%;top:${p.y * 100}%" class="cell ${cls}" data-act="${right ? 'enemy:' + i : 'cell:' + j}" aria-label="${label}">${statsLabel}${fuse ? '<span class="fuseBadge">↑ ' + t('fuse') + '</span>' : ''}</button>`
+        return `<button style="${position}" class="cell ${cls}" data-act="${right ? 'enemy:' + i : 'cell:' + j}" aria-label="${label}">${statsLabel}${fuse ? '<span class="fuseBadge">↑ ' + t('fuse') + '</span>' : ''}</button>`
       }),
     )
     .join('')
@@ -221,6 +222,9 @@ function bench() {
   const battle = ui.collapsed && s.phase === 'prepare'
     ? b('battle', t('battle') + ' ▶', 'mint quickBattle', ui.spinning)
     : ''
+  const fast = s.phase === 'prepare' && s.bench.length
+    ? `<button class="fastFuse" data-act="fastFuse" aria-pressed="${ui.fastFuse}" aria-label="${t('fastFuse')}" ${ui.spinning ? 'disabled' : ''}>⚡ ${t('fuse')}</button>`
+    : ''
   return `<section class="roster"><div class="synergy">${counts()
     .map((n, i) =>
       b(
@@ -233,7 +237,7 @@ function bench() {
     )
     .join(
       '',
-    )}${b('gear', art('book'), 'inventory', false, t('gear'))}</div><div class="bench${s.bench.length > 5 ? ' scrollable' : ''}">${list}</div>${battle}</section>`
+    )}${b('gear', art('book'), 'inventory', false, t('gear'))}</div><div class="reserves">${fast}<div class="bench${s.bench.length > 5 ? ' scrollable' : ''}">${list}</div></div>${battle}</section>`
 }
 function beams() {
   if (ui.miss && !ui.spinning)
@@ -319,19 +323,19 @@ function shell(key: string, body: string, required = false) {
   return `<div class="bar"><h2>${t(key)}</h2>${required ? '' : close()}</div>${body}`
 }
 function traitName(trait: string, stacks: number) {
-  return t('trait.' + trait) + ' ' + 'I'.repeat(stacks)
+  return t('trait.' + trait) + ' ' + ['', 'I', 'II', 'III', 'IV', 'V'][stacks]
 }
 export function imprintNames(events: GameEvent[]) {
-  return events
-    .filter((e) => e.type === 'imprint')
-    .map((e) => traitName(String(e.trait), Number(e.stacks)))
-    .join(' · ')
+  const latest = new Map<string, number>()
+  for (const e of events)
+    if (e.type === 'imprint') latest.set(String(e.trait), Number(e.stacks))
+  return Array.from(latest, ([trait, stacks]) => traitName(trait, stacks)).join(' · ')
 }
 export function statChange(
   old: ReturnType<typeof deployedStats>,
   next: ReturnType<typeof deployedStats>,
 ) {
-  const signed = (n: number) => (n >= 0 ? '+' : '') + n
+  const signed = (n: number) => (n >= 0 ? '+' : '−') + compact(Math.abs(n))
   return (
     signed(next.hp - old.hp) + ' ' + t('hp') + ' · ' + signed(next.atk - old.atk) + ' ' + t('atk')
   )
@@ -345,7 +349,10 @@ export function fusionPreview(index: number, target: number, ally = false) {
   const old = deployedStats(unit, s),
     stats = deployedStats(next, nextState)
   const names = imprintNames(events)
+  const donor = (ally ? s.army : s.bench)[index]
+  const mode = donor.unitId === unit.unitId ? t('sameClass') : t('crossImprint')
   return (
+    `✦ ${mode} · ` +
     `${statChange(old, stats)} · +${next.xp - unit.xp} ${t('xp')}` +
     (next.level > unit.level ? ' ↑ ' + t('badgeLevel', { n: next.level }) : '') +
     (names ? ' · ✦ ' + names : '')
@@ -370,7 +377,10 @@ function traitList(u: Placement) {
 function unitActions(index: number) {
   const u = s.army[index]
   const lock = u.locked ? '🔓 ' + t('unlockCarry') : '🔒 ' + t('lockCarry')
-  const controls = `<div class="row unitActions">${b('lock:' + index, lock, 'gold')}${b('move:' + index, t('moveUnit'), 'mint')}</div>`
+  const all = s.bench.length && s.phase === 'prepare'
+    ? b('feedAll:' + index, t('feedAll', { n: s.bench.length }), 'wide mint feedAll')
+    : ''
+  const controls = `${all}<div class="row unitActions">${b('lock:' + index, lock, 'gold')}${b('move:' + index, t('moveUnit'), 'mint')}</div>`
   if (u.locked || s.army.length < 2) return controls
   const carry = s.army.findIndex((v) => v.locked)
   function feed(target: number) {
@@ -409,7 +419,7 @@ export function inspect(id: string) {
     return shell(
       boss || 'unit.' + form,
       '<div class="unitInfo">' + art(boss || form, right) +
-        `<h3>${t('level', { n: u.level })} ${'★'.repeat(u.starTier)} ${'xp' in u ? t('xp') + ' ' + u.xp : ''}</h3>${right ? t('armyTotal') + ' · ' + t('hp') + ' ' + enemy.budget![0] + ' · ' + t('atk') + ' ' + enemy.budget![1] : unitStats(u)}
+        `<h3>${t('level', { n: u.level })} ${'★'.repeat(u.starTier)} ${'xp' in u ? t('xp') + ' ' + u.xp : ''}</h3>${right ? t('armyTotal') + ' · ' + t('hp') + ' ' + compact(enemy.budget![0]) + ' · ' + t('atk') + ' ' + compact(enemy.budget![1]) : unitStats(u)}
  <p>${
    boss
      ? ''

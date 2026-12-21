@@ -82,6 +82,7 @@ export type Action =
   | { type: 'PLACE_UNIT' | 'MOVE_UNIT'; index: number; col: number; row: number }
   | { type: 'TOGGLE_LOCK_UNIT'; index: number }
   | { type: 'ABSORB_UNIT' | 'FUSE_ALLY'; index: number; target: number }
+  | { type: 'ABSORB_ALL_BENCH'; target: number }
   | { type: 'CHOOSE_PROMOTION'; index: number; promotionId: Promotion }
   | { type: 'BUY_CORE' | 'BUY_RELIC' | 'BUY_META_NODE' | 'CHOOSE_DECREE'; id: string }
   | { type: 'REROLL_SHOP'; pricing?: 'sunforge' }
@@ -152,7 +153,7 @@ export function createState(seed = 1, meta = emptyMeta(), blueprint = 0): GameSt
   }
 }
 export function armySnapshot(s: Run): ArmySnapshot {
-  const { army, passive, relicIds, coreIds, decreeIds } = s
+  const { army, passive, relicIds, decreeIds } = s
   const combat: Record<string, number> = {}
   for (const k of ['hp', 'atk', 'crit', 'shield', 'heal', 'reflect'])
     if (passive[k]) combat[k] = passive[k]
@@ -171,7 +172,8 @@ export function armySnapshot(s: Run): ArmySnapshot {
     synergies: synergies(army),
     passive: combat,
     relicIds: [...relicIds],
-    coreIds: [...coreIds],
+    // Reel cores resolve during preparation. Crossfire is already baked into flame.
+    coreIds: [],
     decreeIds: [...decreeIds],
     boss: null,
   }

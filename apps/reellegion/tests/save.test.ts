@@ -147,7 +147,13 @@ it('offers three decrees on judgments and continues past wave 20', () => {
         ...createState(),
         wave,
         endless: wave > 20,
-        army: [{ ...fighter('bolt_marksman'), bonusHp: 1e6, bonusAtk: 1e6 }],
+        army: [
+          {
+            ...fighter('bolt_marksman'),
+            bonusHp: 10 * waveArmy(wave).budget![0],
+            bonusAtk: waveArmy(wave).budget![0],
+          },
+        ],
       },
       [{ type: 'START_BATTLE' }, { type: 'RESOLVE_BATTLE' }],
     )
@@ -193,4 +199,18 @@ it('buys a real unlock once and defers permanent stat changes to next run', () =
   const next = applyAction(load(save(s)), { type: 'START_RUN', seed: 10, blueprint: 1 }).nextState
   expect(next.gold).toBe(12)
   expect(next.army[0].unitId).toBe('lance_rider')
+})
+
+it('recovers banked M6 XP and preserves high levels, traits and large fusion bonuses on reload', () => {
+  const s = createState()
+  Object.assign(s.army[0], {
+    xp: 39,
+    level: 3,
+    promotionId: 'bastion_golem',
+    traits: { bulwark: 5, chaos: 4 },
+    bonusHp: 1e20,
+  })
+  const upgraded = load(save(s))
+  expect(upgraded.army[0]).toEqual({ ...s.army[0], level: 21 })
+  expect(load(save(upgraded))).toEqual(upgraded)
 })

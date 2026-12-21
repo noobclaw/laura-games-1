@@ -31,12 +31,15 @@ it('restores 1000 randomized legal prep sequences, including shop RNG and promot
     act({ type: 'MOVE_UNIT', col: 1, row: rng.int(3), index: rng.int(2) })
     const target = rng.int(2)
     act({ type: 'TOGGLE_LOCK_UNIT', index: target })
-    for (let k = 0; k < 3; k++) act({ type: 'ABSORB_UNIT', index: rng.int(s.bench.length), target })
-    act({
-      type: 'CHOOSE_PROMOTION',
-      index: target,
-      promotionId: branches[s.army[target].unitId][rng.int(2)],
-    })
+    for (let k = 0; k < 3; k++) {
+      act({ type: 'ABSORB_UNIT', index: rng.int(s.bench.length), target })
+      if (s.army[target].level >= 3 && !s.army[target].promotionId)
+        act({
+          type: 'CHOOSE_PROMOTION',
+          index: target,
+          promotionId: branches[s.army[target].unitId][rng.int(2)],
+        })
+    }
     act({ type: 'FUSE_ALLY', index: 1 - target, target })
     act({ type: 'OPEN_SHOP' })
     if (rng.int(2)) act({ type: 'REROLL_SHOP' })

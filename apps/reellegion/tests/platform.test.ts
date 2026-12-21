@@ -1,5 +1,5 @@
 import { afterEach, describe, it, expect, vi } from 'vitest'
-import { armySnapshot, createState, simulateBattle } from '../src/core'
+import { armySnapshot, createState, packTraits, simulateBattle } from '../src/core'
 import { shouldReview } from '../src/platform/review'
 import { TapTapOnlineBattle, TapTapRewardedAds } from '../src/platform/taptapAdapter'
 
@@ -140,6 +140,8 @@ describe('online transport', () => {
     expect(args[2]).toEqual({ roomId: '123' })
     const mine = armySnapshot(createState()),
       other = armySnapshot(createState(2, undefined, 1))
+    Object.assign(other.units[0], { level: 10, promotionId: 'volt_lancer' })
+    other.traits = [packTraits({ chaos: 5, swift: 4 })]
     const replay = vi.fn()
     client.onReplay = replay
     await Promise.all([
@@ -154,6 +156,13 @@ describe('online transport', () => {
       msg: JSON.stringify({ roundSeed: 12, army: other, left: true }),
       playerId: '2',
     }
+    for (const bits of [6, 7 << 18, 1 << 21]) {
+      receive!.onCustomMessageReceived({
+        ...incoming,
+        msg: JSON.stringify({ roundSeed: 12, army: { ...other, traits: [bits] }, left: true }),
+      })
+    }
+    expect(replay).not.toHaveBeenCalled()
     receive!.onCustomMessageReceived(incoming)
     receive!.onCustomMessageReceived(incoming)
     expect(replay).toHaveBeenCalledExactlyOnceWith(12, simulateBattle(12, other, mine, {}))

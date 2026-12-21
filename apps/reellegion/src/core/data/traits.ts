@@ -22,16 +22,20 @@ export const traitRates = {
   chaos: [0.35, 0.1, 0.12],
 } as const satisfies Record<TraitId, readonly number[]>
 
-// Wire order is stable. Each stack count occupies two bits, zero means absent.
+// Wire order is stable. Each stack count occupies three bits, zero means absent.
 export const traitIds = Object.values(signature)
+export const maxStacks = 5
 export const traitLimit = 5
 export function packTraits(traits: Traits = {}) {
-  return traitIds.reduce((bits, id, i) => bits | ((traits[id] ?? 0) << (2 * i)), 0)
+  return traitIds.reduce(
+    (bits, id, i) => bits | (Math.max(0, Math.min(maxStacks, traits[id] ?? 0)) << (3 * i)),
+    0,
+  )
 }
 export function unpackTraits(bits = 0): Traits {
   const traits: Traits = {}
   traitIds.forEach((id, i) => {
-    const stacks = (bits >> (2 * i)) & 3
+    const stacks = Math.min(maxStacks, (bits >> (3 * i)) & 7)
     if (stacks) traits[id] = stacks
   })
   return traits
@@ -42,8 +46,8 @@ export function imprint(recipient: Placement, donor: Placement, ally: boolean) {
   const changed = new Set<TraitId>()
   function add(id: TraitId, amount: number) {
     const old = traits[id] ?? 0
-    if (!amount || old === 3 || (!old && Object.keys(traits).length >= traitLimit)) return
-    traits[id] = Math.min(3, old + amount)
+    if (!amount || old >= maxStacks || (!old && Object.keys(traits).length >= traitLimit)) return
+    traits[id] = Math.min(maxStacks, old + amount)
     changed.add(id)
   }
   add(signature[donor.unitId], 1)

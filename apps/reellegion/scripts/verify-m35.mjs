@@ -11,6 +11,7 @@ import {
   serializeSave,
   applyAction,
   bosses,
+  waveArmy,
 } from '../dist/core/reellegion.js'
 
 const dir = 'qa/m35-shots'
@@ -87,7 +88,7 @@ try {
         promotionId: branches[id][i === 0 ? 0 : 1],
         row: i,
         col: i === 1 ? 2 : 0,
-        bonusHp: 300000,
+        bonusHp: waveArmy(s.wave).budget[0] * 10,
       }
     })
     if (index === 3) s.relicIds = ['ruby', 'comet']

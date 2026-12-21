@@ -30,7 +30,7 @@ const gate =
   hours(40) >= 15 &&
   hours(40) <= 30
 const lines = [
-  '# ReelLegion · M5 战役模拟',
+  '# ReelLegion · M7 战役模拟',
   '',
   '在 apps/reellegion 运行 npm run sim 可重新生成本报告。所有数值读取 src/core/data。机器人只提交玩家可用的操作，胜负取自同一战斗回放。',
   '',
@@ -65,7 +65,7 @@ const lines = [
   '',
   `按每波备战和战斗合计 40 秒估算，全树约 ${hours(40).toFixed(2)} 小时。若每波为 30 或 55 秒，则为 ${hours(30).toFixed(2)} 或 ${hours(55).toFixed(2)} 小时。时长取决于操作和播放速度，未经真人计时。机器人收益不能直接预测玩家胜率。`,
   '',
-  `M5 数值门槛${gate ? '通过' : '未通过'}。第 5 波按 M4 目标 88% 核验。`,
+  `M7 数值门槛${gate ? '通过' : '未通过'}。第 5 波按 M4 目标 88% 核验。`,
   '',
 ]
 mkdirSync('qa', { recursive: true })

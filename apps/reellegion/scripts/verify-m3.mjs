@@ -167,7 +167,7 @@ try {
     await click('close')
     await click('play')
     await click('spin')
-    await advance(1900)
+    await advance(3200) // Finish the win overlay before measuring the stationary reel bounds.
     assert.equal((await snap()).tutorial, 'nudge')
     const arrows = await p.locator('.arrows.show button').evaluateAll((nodes) =>
       nodes.map((el, i) => {

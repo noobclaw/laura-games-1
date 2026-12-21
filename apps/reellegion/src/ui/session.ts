@@ -77,6 +77,7 @@ export function dispatch(action: Action) {
   if (action.type === 'UNDO') report = stack.pop() ?? report
   else if (nextState.undo.length > previous.undo.length) stack.push(summary)
   if (!nextState.undo.length) stack = []
+  if (action.type === 'ABSORB_ALL_BENCH') report.fused += previous.bench.length
   if (action.type === 'ABSORB_UNIT' || action.type === 'FUSE_ALLY') report.fused++
   for (const event of events) {
     if (event.type === 'payout')

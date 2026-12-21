@@ -14,6 +14,8 @@ import {
   relics,
   serializeSave,
   simulateBattle,
+  levelAt,
+  packTraits,
   unpackTraits,
   type Base,
   type Fighter,
@@ -30,15 +32,15 @@ const signatures: [Base, TraitId][] = [
   ['wild_jester', 'chaos'],
 ]
 const absorb = { type: 'ABSORB_UNIT', index: 0, target: 0 } as const
-it.each(signatures)('imprints %s as %s up to three times', (base, trait) => {
+it.each(signatures)('imprints %s as %s up to five times', (base, trait) => {
   let s = createState()
   s.army[0] = { ...s.army[0], level: 3, xp: 3, promotionId: 'bastion_golem', locked: true }
-  s.bench = Array.from({ length: 4 }, () => fighter(base))
-  for (let i = 1; i <= 4; i++) {
+  s.bench = Array.from({ length: 6 }, () => fighter(base))
+  for (let i = 1; i <= 6; i++) {
     const { nextState, events } = applyAction(s, absorb)
-    expect(nextState.army[0].traits).toEqual({ [trait]: Math.min(i, 3) })
+    expect(nextState.army[0].traits).toEqual({ [trait]: Math.min(i, 5) })
     expect(events.filter((e) => e.type === 'imprint')).toEqual(
-      i > 3 ? [] : [{ type: 'imprint', target: 0, trait, stacks: i }],
+      i > 5 ? [] : [{ type: 'imprint', target: 0, trait, stacks: i }],
     )
     s = nextState
   }
@@ -81,12 +83,12 @@ it('protects a locked donor, accepts a locked recipient and undoes both actions 
   expect(computeStateHash(locked)).toBe(hash)
   expect(nextState.army).toHaveLength(1)
   expect(nextState.army[0]).toMatchObject({ locked: true, xp: 3, level: 3 })
-  expect(nextState.army[0].traits).toEqual({ lethal: 3, midas: 1, swift: 1, scorch: 2, pierce: 2 })
-  expect(nextState.army[0].bonusAtk).toBeCloseTo(attributes(s.army[0]).atk * 0.65)
+  expect(nextState.army[0].traits).toEqual({ lethal: 4, midas: 1, swift: 1, scorch: 2, pierce: 2 })
+  expect(nextState.army[0].bonusAtk).toBeCloseTo(attributes(s.army[0]).atk * 0.5)
   expect(events).toContainEqual(expect.objectContaining({ type: 'promotion', index: 0 }))
   expect(events.filter((e) => e.type === 'imprint')).toEqual([
     { type: 'imprint', target: 0, trait: 'pierce', stacks: 2 },
-    { type: 'imprint', target: 0, trait: 'lethal', stacks: 3 },
+    { type: 'imprint', target: 0, trait: 'lethal', stacks: 4 },
   ])
   const restored = applyAction(deserializeAndHealSave(serializeSave(nextState)), {
     type: 'UNDO',
@@ -120,7 +122,7 @@ it('repairs malformed traits and lock flags, and preserves legacy and valid unit
     army: [{ ...s.army[0], locked: 'true', traits }],
     bench: [{ ...fighter('lance_rider'), traits: { chaos: -5, lethal: null }, locked: 1 }],
   })
-  expect(healed.army[0].traits).toEqual({ bulwark: 2, pierce: 1, scorch: 3, lethal: 2, midas: 2 })
+  expect(healed.army[0].traits).toEqual({ bulwark: 2, pierce: 1, scorch: 5, lethal: 2, midas: 2 })
   expect(healed.army[0].locked).toBeUndefined()
   expect(healed.bench[0]).toEqual(fighter('lance_rider'))
   expect(deserializeAndHealSave(serializeSave(s))).toEqual(s)
@@ -130,15 +132,15 @@ it('packs eight fully geared, locked and imprinted heroes below 2048 bytes', () 
   const s = createState(1, { ...emptyMeta(), nodes: metaTree.map((t) => t[0]) }, 1)
   s.army = Array.from({ length: 8 }, (_, i) => ({
     ...fighter('clockwork_blade', 2),
-    level: 3,
-    xp: 100,
+    level: 101,
+    xp: 200,
     promotionId: 'twin_reaper',
     bonusHp: 99999998.99,
     bonusAtk: 99999998.99,
     locked: true,
     col: i % 3,
     row: Math.floor(i / 3),
-    traits: { swift: 3, scorch: 3, lethal: 3, midas: 3, chaos: 3 },
+    traits: { swift: 5, scorch: 5, lethal: 5, midas: 5, chaos: 5 },
   }))
   s.magnetStacks = 37
   s.crownReady = s.flameReady = true
@@ -146,6 +148,7 @@ it('packs eight fully geared, locked and imprinted heroes below 2048 bytes', () 
   s.relicIds = Object.keys(relics)
   s.decreeIds = Object.keys(decrees)
   const json = JSON.stringify(armySnapshot(s))
+  console.info('Full roster bytes', Buffer.byteLength(json))
   expect(Buffer.byteLength(json)).toBeLessThan(2048)
   for (const bits of JSON.parse(json).traits) expect(unpackTraits(bits)).toEqual(s.army[0].traits)
 })
@@ -232,4 +235,73 @@ it('shares life and shield limits across all trait damage within each second', (
     expect(total).toBeLessThanOrEqual(shield ? 36 : 18)
   }
   expect(totals.size).toBeGreaterThan(10)
+})
+
+it('uses three independent bits for each of the seven signatures', () => {
+  const traits = { bulwark: 5, pierce: 4, swift: 3, scorch: 2, lethal: 1, midas: 4, chaos: 5 }
+  expect(packTraits(traits)).toBe(0o5412345)
+  expect(unpackTraits(packTraits(traits))).toEqual(traits)
+})
+
+it('levels every two XP past the first promotion with no level ceiling', () => {
+  expect([0, 1, 2, 3, 4, 5, 7, 9, 11, 17, 19, 1999].map(levelAt)).toEqual([
+    1, 2, 2, 3, 3, 4, 5, 6, 7, 10, 11, 1001,
+  ])
+  let s = createState()
+  Object.assign(s.army[0], { level: 3, xp: 3, promotionId: 'bastion_golem' })
+  for (let level = 4; level <= 23; level++) {
+    s.bench = [fighter('aegis_pawn')]
+    s = applyAction(s, absorb).nextState
+    expect(s.army[0].level).toBe(level)
+  }
+})
+
+it.each([
+  ['aegis_pawn', 2, 0.65, 'bulwark'],
+  ['ember_weaver', 1, 0.5, 'scorch'],
+] as const)(
+  'transfers the stats and signature of %s from bench and field',
+  (id, xp, ratio, trait) => {
+    const donor = { ...fighter(id, 1), row: 0 }
+    for (const ally of [false, true]) {
+      const s = createState()
+      if (ally) s.army.push(donor)
+      else s.bench.push(donor)
+      const action = ally ? ({ type: 'FUSE_ALLY', index: 1, target: 0 } as const) : absorb
+      const u = applyAction(s, action).nextState.army[0]
+      expect(u.xp).toBe(xp)
+      expect(u.traits).toEqual({ [trait]: 1 })
+      expect(u.bonusHp).toBeCloseTo(attributes(donor).hp * ratio)
+      expect(u.bonusAtk).toBeCloseTo(attributes(donor).atk * ratio)
+    }
+  },
+)
+it('bulk feed grants each bonus, queues one promotion above Lv3 and undoes atomically', () => {
+  const s = createState()
+  s.bench = Array.from({ length: 6 }, () => fighter('aegis_pawn'))
+  s.coreIds = ['resonant_anvil']
+  s.relicIds = ['magnet']
+  const all = { type: 'ABSORB_ALL_BENCH', target: 0 } as const
+  const { nextState: fed, events } = applyAction(s, all)
+  expect(fed.bench).toHaveLength(0)
+  expect(fed.army[0]).toMatchObject({
+    xp: 18,
+    level: 10,
+    bonusHp: 864,
+    bonusAtk: 72,
+    traits: { bulwark: 5 },
+  })
+  expect([fed.gold, fed.magnetStacks]).toEqual([22, 6])
+  expect(events.filter((e) => e.type === 'promotion')).toHaveLength(1)
+  expect(applyAction(fed, { type: 'START_BATTLE' }).nextState).toBe(fed)
+  const promoted = applyAction(fed, {
+    type: 'CHOOSE_PROMOTION',
+    index: 0,
+    promotionId: 'bastion_golem',
+  }).nextState
+  expect(promoted.army[0].promotionId).toBe('bastion_golem')
+  expect(applyAction(promoted, all).nextState).toBe(promoted)
+  expect(
+    applyAction(deserializeAndHealSave(serializeSave(fed)), { type: 'UNDO' }).nextState,
+  ).toEqual(s)
 })

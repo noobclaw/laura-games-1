@@ -65,7 +65,7 @@ export function play(seed: number, greedy: boolean, profile = emptyMeta(), ascen
           : rng.int(s.army.length)
         act({ type: 'ABSORB_UNIT', index: 0, target })
         const p = s.army[target]
-        if (p.level === 3 && !p.promotionId)
+        if (p.level >= 3 && !p.promotionId)
           act({
             type: 'CHOOSE_PROMOTION',
             index: target,
@@ -183,7 +183,7 @@ export function play(seed: number, greedy: boolean, profile = emptyMeta(), ascen
           : available[rng.int(available.length)],
       })
       for (const [index, u] of s.army.entries())
-        if (u.level === 3 && !u.promotionId)
+        if (u.level >= 3 && !u.promotionId)
           act({ type: 'CHOOSE_PROMOTION', index, promotionId: branches[u.unitId][rng.int(2)] })
     }
     if (s.choices.length) {

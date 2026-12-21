@@ -72,6 +72,7 @@ function flash(text: string) {
   }, 1750)
 }
 function clearSelection() {
+  ui.fastFuse = false
   ui.bench = ui.move = -1
   ui.nudge = false
   ui.inspect = ''
@@ -142,7 +143,7 @@ function tease() {
     })
 }
 type Summon = { index: number; line: number }
-let batches: Summon[][] = []
+let batches: { summons: Summon[]; goldGained: number }[] = []
 function rollDrums(time: number) {
   if (prefs.reducedMotion) return
   root.querySelectorAll<HTMLElement>('.drum').forEach((drum, i) => {
@@ -169,15 +170,20 @@ function run(a: Action) {
     reject()
     return
   }
+  const keepFusing = ui.fastFuse && (a.type === 'ABSORB_UNIT' || a.type === 'CHOOSE_PROMOTION')
   clearSelection()
+  if (keepFusing && s.bench.length) {
+    ui.fastFuse = true
+    ui.bench = 0
+  }
   ui.lines = []
   ui.miss = false
   ui.callout = ''
   batches = []
   for (const e of events) {
-    if (e.type === 'payout') batches.push([])
+    if (e.type === 'payout') batches.push({ summons: [], goldGained: Number(e.goldGained) })
     if (e.type === 'summon')
-      batches[batches.length - 1].push({ index: Number(e.index), line: Number(e.line) })
+      batches[batches.length - 1].summons.push({ index: Number(e.index), line: Number(e.line) })
   }
   ui.panel = ''
   if (a.type === 'TOGGLE_LOCK_UNIT') ui.inspect = 'unit:' + a.index
@@ -215,7 +221,7 @@ function run(a: Action) {
     react('bravo')
     sound(a.type === 'CHOOSE_PROMOTION' ? 'evolve' : 'win')
   }
-  const fusion = a.type === 'ABSORB_UNIT' || a.type === 'FUSE_ALLY'
+  const fusion = a.type === 'ABSORB_ALL_BENCH' || a.type === 'ABSORB_UNIT' || a.type === 'FUSE_ALLY'
   if (a.type === 'FORGE_REEL_TILE' || a.type === 'CHOOSE_PROMOTION' || fusion) sound('forge')
   if (a.type === 'BUY_RELIC' || a.type === 'BUY_CORE' || a.type === 'CLAIM_DAILY_CHECKIN')
     sound('coin')
@@ -255,6 +261,7 @@ function run(a: Action) {
       el.style.left = Math.min(arenaWidth - half, Math.max(half, cell.offsetLeft)) + 'px'
       const clearance = cell.offsetHeight * (u.promotionId ? 1.1 : 0.75)
       el.style.top = Math.max(2, cell.offsetTop - clearance - el.offsetHeight) + 'px'
+      if (ui.fastFuse) el.style.top = '80%'
       const hint = root.querySelector<HTMLElement>('.hint')
       if (hint && hint.offsetTop + hint.offsetHeight > el.offsetTop) hint.hidden = true
       setTimeout(() => {
@@ -276,7 +283,16 @@ function run(a: Action) {
   }
 }
 function payout(spin = false) {
-  const summons = batches.shift() ?? []
+  const batch = batches.shift()
+  if (!batch) return
+  const { summons, goldGained } = batch
+  // Render replaces the wallet and tiles. Only animate this roll on its own board.
+  const lines = ui.lines, board = s
+  requestAnimationFrame(() => {
+    if (ui.home || s !== board || (ui.lines !== lines && ui.lines.length)) return
+    if (goldGained > 0) flyCoins(goldGained, lines)
+    if (summons.length && !prefs.reducedMotion) flySummons(summons)
+  })
   ui.revealed = ui.bonusPause ? ui.revealed + summons.length : Infinity
   ui.miss = spin && !ui.lines.length
   if (ui.miss) {
@@ -290,12 +306,10 @@ function payout(spin = false) {
     ? t('deployed', { unit: t('unit.' + s.army[first.index].unitId) }) +
       (summons.length > 1 ? ' +' + (summons.length - 1) : '')
     : ''
-  if (first && !prefs.reducedMotion) requestAnimationFrame(() => flySummons(summons))
 
   payoutTime = 1550
   react(ui.lines.length >= 3 ? 'hot' : 'bravo')
   sound(ui.lines.length >= 3 ? 'jackpot' : 'line')
-  if (!prefs.reducedMotion && !prefs.reducedFlash) requestAnimationFrame(flyCoins)
 }
 function flySummons(summons: Summon[]) {
   const tiles = root.querySelectorAll('.column .tile')
@@ -331,23 +345,25 @@ function flySummons(summons: Summon[]) {
     animation.onfinish = () => image.remove()
   })
 }
-function flyCoins() {
-  if (
-    !ui.lines.length ||
-    ui.home ||
-    (ui.spinning && !ui.bonusPause) ||
-    prefs.reducedMotion ||
-    prefs.reducedFlash
-  )
-    return
-  const target = root.querySelector('.wallet')?.getBoundingClientRect()
+function flyCoins(goldGained: number, lines: number[]) {
+  const wallet = root.querySelector('.wallet')
+  if (!wallet) return
+  const target = wallet.getBoundingClientRect()
+  const pop = document.createElement('strong')
+  pop.className = 'goldPop'
+  pop.textContent = '+' + t('currency', { n: goldGained })
+  pop.style.left = target.left + target.width / 2 + 'px'
+  pop.style.top = target.bottom + 'px'
+  root.append(pop)
+  setTimeout(() => pop.remove(), 1350)
+  if (prefs.reducedMotion || prefs.reducedFlash) return
   const tiles = root.querySelectorAll('.column .tile')
-  if (!target || tiles.length !== 9) return
-  const cells = [...new Set(ui.lines.flatMap((id) => paylines[id]))]
+  if (tiles.length !== 9) return
+  const cells = lines.length ? [...new Set(lines.flatMap((id) => paylines[id]))] : [4]
   const x = target.left + target.width / 2,
     y = target.top + target.height / 2
   root.querySelectorAll('.flyingCoin').forEach((el) => el.remove())
-  for (let i = 0; i < (ui.lines.length >= 3 ? 18 : cells.length); i++) {
+  for (let i = 0; i < Math.min(goldGained, 18); i++) {
     const cell = cells[i % cells.length]
     const from = tiles[(cell % 3) * 3 + Math.floor(cell / 3)].getBoundingClientRect()
     const img = texture('coin').cloneNode() as HTMLImageElement
@@ -539,7 +555,17 @@ function action(cmd: string) {
       return run({ type: 'START_BATTLE' })
     case 'nudge':
       return run({ type: 'NUDGE', col: i, direction: +dir === 1 ? 1 : -1 })
+    case 'fastFuse': {
+      const enable = !ui.fastFuse && s.phase === 'prepare' && s.bench.length > 0
+      clearSelection()
+      ui.fastFuse = enable
+      if (enable) ui.bench = 0
+      break
+    }
+    case 'feedAll':
+      return run({ type: 'ABSORB_ALL_BENCH', target: i })
     case 'bench':
+      ui.fastFuse = false
       if (s.phase === 'combat') {
         ui.inspect = 'recruit:' + i
         break
@@ -678,6 +704,7 @@ document.addEventListener('pointermove', (e) => {
     if (Math.hypot(e.clientX - g.x, e.clientY - g.y) <= 9) return
     // Capture on the persistent root before replacing the original touch target.
     root.setPointerCapture(e.pointerId)
+    ui.fastFuse = false
     g.dragging = true
     ui.bench = g.kind === 'bench' ? g.index : -1
     ui.move = g.kind === 'ally' ? g.index : -1
@@ -870,6 +897,7 @@ Object.assign(window, {
       tutorial: s.tutorial,
       army: s.army,
       bench: s.bench,
+      fastFuse: ui.fastFuse,
       grid: ui.firstRoll ?? windowAt(s),
       pity: s.pity,
       castProgress: s.castProgress,

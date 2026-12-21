@@ -187,7 +187,7 @@ export function applyAction(
     food = s.bench[index]
   const capacity = 6 + (mod.army || 0)
 
-  if (prep && s.army.some((u) => u.level === 3 && !u.promotionId) && a.type !== 'CHOOSE_PROMOTION')
+  if (prep && s.army.some((u) => u.level >= 3 && !u.promotionId) && a.type !== 'CHOOSE_PROMOTION')
     return reject()
   let reversible = true
   function refresh() {
@@ -204,7 +204,9 @@ export function applyAction(
   }
   function reward(win: ReturnType<typeof roll>) {
     const { lines, multiplier } = win
-    events.push({ type: 'payout', ...win, cells: windowAt(s) })
+    const beforeGold = s.gold // Spin price has already been paid.
+    const payout = { type: 'payout', ...win, cells: windowAt(s), goldGained: 0 }
+    events.push(payout)
     if (!lines.length && a.type === 'SPIN') s.gold++
     const over = lines.length >= 3
     if (over) {
@@ -254,6 +256,8 @@ export function applyAction(
         discover(s, line.symbol)
       }
     }
+    payout.goldGained = Math.max(0, s.gold - beforeGold)
+    return payout
   }
   switch (a.type) {
     case 'VISIT_SHRINE': {
@@ -293,10 +297,11 @@ export function applyAction(
           }
         }
         const win = roll(s, rng)
-        reward(win)
+        const payout = reward(win)
         if (attempt || !win.lines.length || !mod.golden_lever || rng.next() >= mod.golden_lever)
           break
         s.gold += cost
+        payout.goldGained += cost
         events.push({ type: 'free_spin', refund: cost })
       }
       if (s.tutorial && s.spins > 1) s.tutorial = s.bench.length ? 'absorb' : 'battle'
@@ -342,39 +347,43 @@ export function applyAction(
       if (!prep || !valid(index, s.army.length)) return reject()
       s.army[index] = { ...unit, locked: !unit.locked }
       break
+    case 'ABSORB_ALL_BENCH':
     case 'FUSE_ALLY':
     case 'ABSORB_UNIT': {
       const ally = a.type === 'FUSE_ALLY'
       const source = ally ? s.army : s.bench
-      if (!prep || !valid(index, source.length) || !valid(a.target, s.army.length)) return reject()
-      const donorUnit = source[index]
-      if (ally && (index === a.target || donorUnit.locked)) return reject()
-      const target = s.army[a.target]
-      const { traits, changed } = imprint(target, donorUnit, ally)
-      if (mod.magnet) s.magnetStacks++
-      if (mod.resonant_anvil) s.gold += mod.resonant_anvil
-      const donor = attributes(donorUnit),
-        ratio = 0.65 + (mod.absorb || 0),
-        xp =
-          target.xp +
-          1 +
-          (mod.xp || 0) +
-          Number(s.tutorial && target.xp === 0 && donorUnit.starTier === 2)
-      const level = levelAt(xp)
-      source.splice(index, 1)
+      const donorIndex = a.type === 'ABSORB_ALL_BENCH' ? 0 : index
+      if (!prep || !valid(donorIndex, source.length) || !valid(a.target, s.army.length))
+        return reject()
+      if (ally && (index === a.target || source[index].locked)) return reject()
+      // One undo point and one promotion choice, even if a batch crosses several levels.
+      const count = a.type === 'ABSORB_ALL_BENCH' ? source.length : 1
       const recipient = recipientIndex(a)
-      const gain = (v: number) => Math.round(v * ratio * 100) / 100
-      s.army[recipient] = {
-        ...target,
-        traits,
-        level,
-        xp,
-        bonusHp: Math.round((gain(donor.hp) + target.bonusHp) * 100) / 100,
-        bonusAtk: Math.round((gain(donor.atk) + target.bonusAtk) * 100) / 100,
+      let target = s.army[a.target]
+      for (let n = 0; n < count; n++) {
+        const [donorUnit] = source.splice(donorIndex, 1)
+        const sameClass = target.unitId === donorUnit.unitId
+        const { traits, changed } = imprint(target, donorUnit, ally)
+        if (mod.magnet) s.magnetStacks++
+        if (mod.resonant_anvil) s.gold += mod.resonant_anvil
+        const donor = attributes(donorUnit)
+        const ratio = (sameClass ? 0.65 : 0.5) + (mod.absorb || 0)
+        const xp = target.xp + (sameClass ? 2 : 1) + (mod.xp || 0)
+        const inherit = (base: number, value: number) =>
+          Math.min(1e103, (Math.round(base * 100) + Math.round(value * ratio * 100)) / 100)
+        target = {
+          ...target,
+          traits,
+          xp,
+          level: levelAt(xp),
+          bonusHp: inherit(target.bonusHp, donor.hp),
+          bonusAtk: inherit(target.bonusAtk, donor.atk),
+        }
+        for (const trait of changed)
+          events.push({ type: 'imprint', target: recipient, trait, stacks: traits[trait] })
       }
-      for (const trait of changed)
-        events.push({ type: 'imprint', target: recipient, trait, stacks: traits[trait] })
-      if (level === 3 && !target.promotionId)
+      s.army[recipient] = target
+      if (target.level >= 3 && !target.promotionId)
         events.push({ type: 'promotion', index: recipient, options: branches[target.unitId] })
       if (s.tutorial) s.tutorial = 'battle'
       unlock(s, 'absorb')
@@ -384,7 +393,7 @@ export function applyAction(
       if (
         !prep ||
         !unit ||
-        unit.level !== 3 ||
+        unit.level < 3 ||
         unit.promotionId ||
         !branches[unit.unitId].some((id) => id === a.promotionId)
       )

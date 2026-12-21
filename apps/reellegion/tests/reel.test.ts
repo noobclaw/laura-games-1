@@ -160,3 +160,20 @@ for (const [blueprint, guild] of blueprints.entries()) {
     },
   )
 }
+
+it('accounts for paid spins and nudges separately for every kind of payout', () => {
+  const kinds = new Set<string>()
+  for (let seed = 1; seed <= 100; seed++) {
+    const state = { ...createState(seed), wave: 2, spins: 1 }
+    const { nextState, events } = applyAction(state, { type: 'SPIN' })
+    expect(events[0].goldGained).toBe(nextState.gold - state.gold + 2)
+    for (const { col, direction, lines } of computeNudgePreviews(nextState)) {
+      const nudge = applyAction(nextState, { type: 'NUDGE', col, direction })
+      const gain = nudge.nextState.gold - nextState.gold
+      expect(nudge.events[0].goldGained).toBe(gain)
+      if (lines.length) kinds.add(gain > 0 ? 'gold' : 'summon')
+      else expect(gain).toBe(0)
+    }
+  }
+  expect(kinds.size).toBe(2)
+})

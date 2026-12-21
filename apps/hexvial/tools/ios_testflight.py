@@ -46,6 +46,8 @@ def verify():
     assert not info['NSAppTransportSecurity'].get('NSAllowsArbitraryLoads')
     assert not plistlib.loads((APP/'PrivacyInfo.xcprivacy').read_bytes())['NSPrivacyTracking']
     project=(IOS/'project.yml').read_text('utf8')
+    version = json.loads((ROOT / 'package.json').read_text('utf8'))['version']
+    assert f'MARKETING_VERSION: "{version}"' in project
     assert 'com.laura.hexvial' in project
     family=[line for line in project.splitlines() if line.strip().startswith('TARGETED_DEVICE_FAMILY:')]
     assert family==['    TARGETED_DEVICE_FAMILY: "1"','        TARGETED_DEVICE_FAMILY: "1"'], 'Expected iPhone-only project and target settings'
@@ -68,6 +70,7 @@ def verify():
     with Image.open(ICON/'icon-1024.png') as im:assert im.size==(1024,1024) and im.mode=='RGB'
     print('PASS TestFlight configuration: Xcode selection and SDK check before build, iPhone-only device family, full screen, orientations, export compliance')
     print('PASS iOS static verification: local ATS, root + target paths, dark WKWebView, retry, ready, privacy, icon, 10 locales, no ad or purchase SDK')
+    return version
 
 def signing_credentials(source):
     # PowerShell 5.1 can prepend a UTF-8 BOM to exported secrets.
@@ -80,7 +83,7 @@ def signing_credentials(source):
     return values
 
 def upload():
-    verify()
+    version = verify()
     assert os.environ.get('RUNNER_OS')=='macOS' and os.environ.get('GITHUB_ACTIONS')=='true'
     assert (IOS/'sim-launch.png').is_file()
     subprocess.run(['python3',str(ROOT/'tools/check_sim_launch.py'),str(IOS/'sim-launch.png')],check=True)
@@ -109,7 +112,7 @@ def upload():
             build=str(int(os.environ['GITHUB_RUN_NUMBER'])*100+int(os.environ['GITHUB_RUN_ATTEMPT']))
             run('xcodebuild','archive','-scheme','HexVial','-project','HexVial.xcodeproj','-configuration','Release',
                 '-destination','generic/platform=iOS','-archivePath',archive,'DEVELOPMENT_TEAM='+env['APPLE_TEAM_ID'],
-                'CURRENT_PROJECT_VERSION='+build,*auth)
+                'CURRENT_PROJECT_VERSION='+build,'MARKETING_VERSION='+version,*auth)
             options=temp/'Export.plist'
             options.write_bytes(plistlib.dumps(dict(method='app-store-connect',destination='upload',signingStyle='automatic',
                 teamID=env['APPLE_TEAM_ID'],manageAppVersionAndBuildNumber=False,uploadSymbols=True)))

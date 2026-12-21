@@ -61,7 +61,7 @@ export function orchestra(settings) {
     tone(bus,87,t+gap,.14,vol*.72,'sine',50,.009)
     tone(bus,148,t,.11,vol*.18,'triangle',100)
   }
-  function tick(tense) {
+  function tick(tense,critical) {
     if(!ctx || ctx.state!=='running'||ctx.currentTime+.12<next) return
     next=Math.max(ctx.currentTime,next)
     const root=roots[Math.floor(beat/8)%4]
@@ -69,7 +69,10 @@ export function orchestra(settings) {
     tone(music,f,next,1.65,.09,'triangle')
     tone(music,2*f,next,.45,.024)
     if(beat%8===0) for(const r of [1,1.5,2]) tone(music,root*r/2,next,4,.085,'sine',root*r/2,.45)
-    if(tense && beat%2===0) pulse(music,next,.14,.14)
+    if(tense && critical) {
+      pulse(music,next,.21,.105)
+      tone(music,58,next,.27,.18,'sine',35)
+    } else if(tense && beat%2===0) pulse(music,next,.14,.14)
     beat++
     next+=.39
   }
@@ -79,6 +82,21 @@ export function orchestra(settings) {
   function sound(name) {
     if(!ctx || settings().sfxOff)return
     const t=ctx.currentTime
+    if(name==='seal') {
+      for(let i=0;i<3;i++) air(t+i*.087,.10,.14,'bandpass',3700,1100,2)
+      air(t+.32,.15,.49,'lowpass',2100,140)
+      tone(fx,175,t+.32,.37,.51,'triangle',46,.003)
+      tone(fx,1175,t+.37,.6,.09)
+      return
+    }
+    if(name==='lock') {
+      for(const offset of [0,.062,.096]) {
+        air(t+offset,.09,.42,'highpass',3100)
+        for(const hz of [946,1707,2830]) tone(fx,hz,t+offset,.29,.08,'sine',hz*.89,.002)
+      }
+      tone(fx,108,t+.10,.79,.68,'sine',29,.004)
+      return
+    }
     if(name==='tension') {
       const speed=settings().motion?.36:1
       pulse(fx,t,.29,.16*speed)

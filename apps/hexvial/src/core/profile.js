@@ -1,4 +1,4 @@
-import {ITEMS,RELICS,clone,lessonRack} from './game.js'
+import {ITEMS,RELICS,clone,lessonRack,lockSouls} from './game.js'
 
 export function savedRun(previous,game) {
   return !game || game.practice || game.mode==='online'?previous:game
@@ -17,7 +17,7 @@ function guidedState(s) {
     (s.phase==='PLAYER_TURN' || (s.phase==='RESOLVING' && s.target===Number(step===5)))
 }
 export function valid(s) {
-  return s && ['story','daily','endless'].includes(s.mode) &&
+  const ok=s && ['story','daily','endless'].includes(s.mode) &&
     ['REVEAL_RACK','SHUFFLING','PLAYER_TURN','RIVAL_TURN','RESOLVING','STAKE','RELIC_PICK','END'].includes(s.phase) &&
     (s.phase!=='RESOLVING'||[0,1].includes(s.target)) &&
     (s.phase!=='PLAYER_TURN'||s.turn===0) && (s.phase!=='RIVAL_TURN'||s.turn===1) &&
@@ -32,10 +32,18 @@ export function valid(s) {
       Array.isArray(p.bag) && Array.isArray(p.known) && p.bag.length<=8 && p.bag.every(id=>ITEMS.includes(id)) && p.known.length===s.q.length && p.known.every((k,i)=>k===null || k===s.q[i]) &&
       Number.isInteger(p.ward) && p.ward>=0) &&
     s.relics.concat(s.offers).every(r=>RELICS.includes(r)) && guidedState(s)
+  if(!ok) return false
+  // Do not consume RNG or replace a partially played rack during migration.
+  const old=Array.isArray(s.marks)?s.marks:[]
+  const allowed=[[],[],['STAR'],['VOLATILE'],['STAR','VOLATILE']][s.act]
+  s.marks=s.q.map((_,i)=>allowed.includes(old[i]) && old.indexOf(old[i])===i?old[i]:null)
+  for(const p of s.p) p.locked=(s.act>=3 || s.mode==='endless') && p.locked===true
+  lockSouls(s,[])
+  return true
 }
 export function restore(raw,now) {
   const base={version:1,installed:now,lastReview:0,day:'',checks:0,gold:0,streak:0,daily:'',
-    skins:[0],skin:0,level:0,unlocked:0,seen:[],music:45,sfx:75,icons:true,done:false,run:null,best:0,lastTurns:0}
+    skins:[0],skin:0,level:0,unlocked:0,seen:[],music:45,sfx:75,icons:true,signed:false,seal:0,done:false,run:null,best:0,lastTurns:0}
   try {
     const v=JSON.parse(raw)
     if (!v || v.version!==1) return base
@@ -48,6 +56,7 @@ export function restore(raw,now) {
     if (Array.isArray(v.seen)) base.seen=RELICS.filter(r=>v.seen.includes(r))
     if (Array.isArray(v.skins)) base.skins=[0].concat(v.skins.filter(i=>Number.isInteger(i)&&i>0&&i<=8))
     if (!base.skins.includes(base.skin)) base.skin=0
+    if(base.seal>3) base.seal=0
     base.sfx=Math.min(base.sfx,100)
     base.music=Math.min(base.music,100)
     base.unlocked=Math.min(10,base.unlocked)

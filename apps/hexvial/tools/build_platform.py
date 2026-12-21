@@ -98,7 +98,14 @@ def build(args):
             assert all(n.startswith('hexvial/') and n.isascii() for n in z.namelist())
         print('PASS',NAME,size,'bytes <=',LIMIT,', single ASCII folder hexvial/')
     if args.target=='ios':
-        subprocess.run([sys.executable,str(ROOT/'tools/ios_testflight.py'),'prepare'],check=True)
+        # Reuse an already prepared native tree without rewriting platform files.
+        app=ROOT/'platforms/ios/App'
+        catalog=app/'Assets.xcassets'
+        icon=catalog/'AppIcon.appiconset/icon-1024.png'
+        ready=all((catalog/name/'Contents.json').is_file() for name in ('','AppIcon.appiconset','Midnight.colorset'))
+        ready=ready and icon.exists() and icon.read_bytes()==(ASSETS/'hd/icon-1024.png').read_bytes()
+        ready=ready and len(list(app.glob('*.lproj/InfoPlist.strings')))>=10
+        subprocess.run([sys.executable,str(ROOT/'tools/ios_testflight.py'),'verify' if ready else 'prepare'],check=True)
     if args.target=='steam':
         shutil.copyfile(ROOT/'platforms/steam/Launch.cmd',dest/'Launch.cmd')
         shutil.copyfile(ROOT/'platforms/steam/launch.sh',dest/'launch.sh')

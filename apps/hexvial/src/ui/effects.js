@@ -59,7 +59,7 @@ export function effects(canvas) {
         smoke:hex && i%4===0,color:hex?(i%2?'#cf80ff':'#ff6088'):'#ffe47e'})
     }
   }
-  function tick(dt,reduced,wide) {
+  function tick(dt,reduced,wide,locked) {
     c.clearRect(0,0,width,height)
     if(reduced) {wave.life=0;return}
     clock+=dt
@@ -74,6 +74,13 @@ export function effects(canvas) {
       const y=height*(wide?.11:.17),r=width*.10*(1+.08*Math.sin(clock*10+x))
       c.globalAlpha=.20+.09*Math.sin(clock*14+x*20)
       c.drawImage(glow,x*width-r,y-r,r*2,r*2)
+    }
+    if(locked) for(let i=0;i<28;i++) {
+      const x=width*(i%2?.94:.06)+28*Math.sin(i*2+clock)
+      const y=height-(i*91+clock*(46+i))%height
+      c.globalAlpha=.55+.4*Math.sin(i+clock*3)
+      c.fillStyle=i%3?'#ff4625':'#ffbc69'
+      c.fillRect(x,y,2,4)
     }
     if(wave.life>0) ripple(dt)
     for(const p of points) if(p.life>0) {

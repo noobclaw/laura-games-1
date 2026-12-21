@@ -19,7 +19,18 @@ function roll(s,n) {
 const has = (s,id) => s.relics.includes(id)
 const give = (p,id) => p.bag.length < 8 && p.bag.push(id)
 const draw = s => ITEMS[roll(s,ITEMS.length)]
-const heal = (p,n) => p.hp = Math.min(p.max,p.hp+n)
+function heal(p,n) {
+  if(!p.locked) p.hp=Math.min(p.max,p.hp+n)
+}
+export function lockSouls(s,events) {
+  if(s.tutorial || s.mode==='online' || (s.act<3 && s.mode!=='endless')) return
+  s.p.forEach((p,target)=>{
+    if(!p.locked && p.hp>0 && p.hp<=2) {
+      p.locked=true
+      events.push({type:'SOUL_LOCK',target})
+    }
+  })
+}
 export function start(options={}) {
   const s = Object.assign({mode:'story',act:1,level:0,seed:1,relics:[],gold:0,stake:0,
     wins:0,turns:0,tutorial:0,revived:false},options)
@@ -30,7 +41,7 @@ export function start(options={}) {
   const online=s.mode==='online'
   const hp=online?4:(s.act===1?4:6)+Number(has(s,'heart'))-Number(s.level>=5)-Number(s.level>=10)
   const rival=online?4:s.act+2+Math.floor((s.level+2)/4)
-  s.p=[hp,rival].map(max=>({hp:max,max,ward:0,bag:[],known:[],frozen:false,cd:0}))
+  s.p=[hp,rival].map(max=>({hp:max,max,ward:0,bag:[],known:[],locked:false,frozen:false,cd:0}))
   s.p[1].ward=Number(s.act===4 && !online)+Number(s.level>=3)+Number(s.level>=6)
   s.p[0].ward=Number(has(s,'dawn'))
   s.round=0
@@ -54,6 +65,13 @@ function rack(s,events) {
   const n=s.round===1 && s.act===1 ? 4 : 2+roll(s,7)
   const h=s.tutorial?2:1+roll(s,n-1)
   s.q=Array.from({length:n},(_,i)=>i<h?'HEX':'ELIXIR')
+  // Marks belong to rack positions. The shuffle hides contents, never the sigils.
+  s.marks=s.q.map(()=>null)
+  if(!s.tutorial && s.mode!=='online' && s.act>1) {
+    const first=roll(s,n)
+    s.marks[first]=s.act===3?'VOLATILE':'STAR'
+    if(s.act===4 && n>1) s.marks[(first+1+roll(s,n-1))%n]='VOLATILE'
+  }
   s.p.forEach(p=>p.known=s.q.map(()=>null))
   if (s.round>1 && has(s,'tonic')) heal(s.p[0],1)
   if (has(s,'veil')) s.p[0].ward++
@@ -98,7 +116,8 @@ export function available(s,side,id) {
   const p=s.p[side]
   switch(id) {
     case 'SHACKLES':return !p.cd && !s.p[1-side].frozen
-    case 'HONEY':return p.hp<p.max
+    case 'HONEY':return !p.locked && p.hp<p.max
+    case 'WILDBREW':return !p.locked
     case 'CATALYST':return s.power===1
     case 'LENS':return !p.known[0]
     case 'ORACLE':return p.known.some(x=>!x)
@@ -108,6 +127,7 @@ export function available(s,side,id) {
 }
 function pop(s) {
   s.p.forEach(p=>p.known.shift())
+  s.marks.shift()
   const kind=s.q.shift()
   s.history.push(kind)
   return kind
@@ -162,12 +182,14 @@ function use(s,a,events) {
   return true
 }
 function impact(s,events) {
-  const i=s.turn, target=s.target,p=s.p[target],kind=pop(s)
+  const i=s.turn, target=s.target,p=s.p[target],mark=s.marks[0],kind=pop(s)
   const extra=target===i && kind==='ELIXIR'
-  const e={type:'IMPACT',target,kind,damage:0}
+  const e={type:'IMPACT',target,kind,mark,damage:0}
   events.push(e)
+  if(mark==='STAR' && !give(s.p[i],draw(s))) events.push({type:'FULL',side:i})
+  if(mark==='VOLATILE' && kind==='ELIXIR') p.ward++
   if (kind==='HEX') {
-    let dmg=s.power+Number(!!p.weak)
+    let dmg=s.power+Number(!!p.weak)+Number(mark==='VOLATILE')
     if (i && s.act===3 && s.p[1].hp<=2) dmg++
     if (i && s.level>=9 && s.history.length===1) dmg++
     if (!i && target && s.first && has(s,'glass')) dmg++
@@ -207,6 +229,7 @@ function impact(s,events) {
   }
 }
 function settle(s,events) {
+  lockSouls(s,events)
   const dead=s.p.findIndex(p=>p.hp<=0)
   if (dead!==-1) {
     s.winner=1-dead
@@ -236,6 +259,7 @@ export function apply(state,a) {
   } else if (a.type==='REVIVE' && s.phase==='END' && s.mode==='endless' && !s.revived) {
     s.revived=true
     s.p[0].hp=2
+    lockSouls(s,events)
     delete s.winner
     s.phase=phases[s.turn]
     if (!s.q.length) rack(s,events)

@@ -31,7 +31,9 @@ def phase(p,name):
 
 def shot(p,name):
     p.wait_for_timeout(240)
-    p.screenshot(path=OUT/(name+'.png'))
+    # Keep earlier release evidence intact while checking fresh regression captures.
+    folder=OUT if name.startswith('v11_') else regression
+    p.screenshot(path=folder/(name+'.png'))
 
 def frame_rate(p,label):
     # Measure steady play after the viewport and backdrop have settled.
@@ -119,7 +121,7 @@ def check_fit(p):
     assert not bad,bad
 
 def chalice(name):
-    with Image.open(OUT/(name+'.png')) as shot_image:
+    with Image.open(regression/(name+'.png')) as shot_image:
         crop=shot_image.convert('RGB').crop((58,40,332,197))
         light=ImageStat.Stat(crop.convert('L')).mean[0]
         gold=sum(r>185 and g>110 and r>b*1.45 for r,g,b in zip(*[band.tobytes() for band in crop.split()]))/(crop.width*crop.height)
@@ -226,6 +228,8 @@ def replay_tutorial(browser,url):
     p.goto(url)
     assert p.locator('html').get_attribute('lang')=='zh-Hans'
     click(p,'play')
+    click(p,'skipPact')
+    assert not stored(p)['signed']
     guided(p,1,'mixNow')
     click(p,'skipTut')
     assert stored(p)['done'] and not stored(p)['run']['tutorial']
@@ -279,6 +283,7 @@ def audit_screens(browser,web,cn):
         p=watch(browser.new_page(viewport=portrait,locale='en-US'))
         p.goto(url)
         click(p,'play')
+        click(p,'skipPact')
         initial=stored(p)
         game=initial['run']
         game.update(act=4,mode='endless',tutorial=0,turn=0,phase='PLAYER_TURN',
@@ -390,6 +395,7 @@ def story(browser,url):
     click(p,'tutorial')
     click(p,'close')
     click(p,'play')
+    click(p,'skipPact')
     phase(p,'REVEAL_RACK')
     track_impacts(p)
     guided(p,1,'mixNow')
@@ -468,6 +474,8 @@ def story(browser,url):
     shot(p,'portrait_victory')
     assert p.evaluate("nativeEvents.filter(v=>v==='ready').length")==1
     assert p.locator('.card').count()==3
+    assert 'screw' in p.locator('.farewell').inner_text()
+    layout(p,'.farewell','.winhead')
     chalice('portrait_victory')
     layout(p,'.winhead','.cards',12)
     assert p.evaluate("nativeEvents.filter(v=>v==='review').length")==1
@@ -495,6 +503,147 @@ def story(browser,url):
     print('PASS tutorial, peek, drink, duplicate guard, force, victory, relic, card, settings and 10 languages',flush=True)
     return min(fps,guided_fps)
 
+def v11(browser,url):
+    p=watch(browser.new_page(viewport=portrait,locale='en-US'))
+    p.goto(url)
+    langs=['en','zh-Hans','zh-Hant','ja','ko','de','fr','es','pt-BR','it']
+    def load(data):
+        p.evaluate("x=>localStorage.setItem('hexvial.v1',JSON.stringify(x))",data)
+        p.reload()
+        click(p,'play')
+    def bounds(selector):
+        bad=p.locator(selector).evaluate_all("""els=>els.filter(el=>{
+          const r=el.getBoundingClientRect(),stage=document.querySelector('#stage').getBoundingClientRect()
+          return !r.width || r.top<stage.top-1 || r.bottom>stage.bottom+1 || r.left<stage.left-1 ||
+            r.right>stage.right+1 || (!el.matches('.parchment,.ending') && el.scrollWidth>el.clientWidth+2)
+        }).map(el=>el.outerHTML.slice(0,110))""")
+        assert not bad,(lang,bad)
+        check_fit(p)
+    for lang in langs:
+        load(dict(version=1,lang=lang,done=True))
+        phase(p,'PACT')
+        assert p.locator('.signet').count()==4 and p.locator('input,textarea').count()==0
+        bounds('.decree,.decree p,.press,.signet,.skipPact')
+        layout(p,'.skipPact','.decree')
+        if lang in ('en','zh-Hans'):
+            click(p,'seal2')
+            shot(p,'v11_contract_'+('en' if lang=='en' else 'zh'))
+            p.set_viewport_size(landscape)
+            p.wait_for_selector('body.wide')
+            bounds('.decree,.signet,.skipPact')
+            layout(p,'.quill','.signets')
+            if lang=='en':shot(p,'v11_landscape_contract')
+            p.set_viewport_size(portrait)
+            p.evaluate("document.querySelector('#stage').style.inset='59px 0 34px'")
+            p.wait_for_function("!document.body.classList.contains('wide') && document.querySelector('main').clientHeight<=752")
+            bounds('.decree,.press,.skipPact')
+    for i in range(4):
+        click(p,'seal'+str(i))
+        assert p.locator('.signet.selected').get_attribute('data-do')=='seal'+str(i)
+    click(p,'sealPact')
+    assert p.locator('.signing').count()==1
+    phase(p,'REVEAL_RACK')
+    initial=stored(p)
+    assert initial['signed'] and initial['seal']==3 and initial['run']['act']==1
+    assert p.locator('.speech').is_visible()
+    load(dict(version=1,lang='en',signed=True,seal=3,done=True))
+    phase(p,'REVEAL_RACK')
+    print('PASS 10 pact layouts, safe area, landscape, 4 selectable seals, stamp and signed replay',flush=True)
+    game=initial['run']
+    game.update(phase='PLAYER_TURN',q=['HEX','HEX','ELIXIR','HEX','ELIXIR'],turns=8)
+    for side in game['p']:
+        side.update(hp=6,max=6,ward=0,known=[None]*5)
+    me,foe=game['p']
+    me.update(bag=['LENS','WARD','HONEY','WILDBREW'])
+    foe.update(bag=['ORACLE','CATALYST','SHACKLES','WARD'])
+    initial.update(lang='en',motion=False)
+    game.update(act=2,phase='REVEAL_RACK',marks=[None,'STAR',None,None,None])
+    load(initial)
+    assert p.locator('.speech').inner_text()=='I read your fate in the dregs.'
+    assert p.locator('.STAR').count()==1 and p.locator('.VOLATILE').count()==0
+    shot(p,'v11_act2_astral')
+    click(p,'actRule')
+    assert 'draw' in p.locator('.notice').inner_text()
+    game.update(act=3,phase='PLAYER_TURN',marks=[None,None,'VOLATILE',None,None])
+    foe.update(hp=3)
+    load(initial)
+    click(p,'force')
+    p.wait_for_selector('.soul-lock:not(.still) .stamp.lock')
+    assert 'SOUL LOCKED' in p.locator('.stamp').inner_text() and stored(p)['run']['p'][1]['locked']
+    assert p.locator('.portrait.dying').count()==1 and 'forge' in p.locator('.speech').inner_text()
+    assert p.locator('.VOLATILE').count()==1 and p.locator('.green.locked').count()==1
+    shot(p,'v11_act3_soullock')
+    game.update(act=4,marks=['STAR',None,'VOLATILE',None,None])
+    me.update(hp=2)
+    foe.update(hp=2)
+    for lang in langs:
+        initial.update(lang=lang)
+        load(initial)
+        assert p.locator('.soul-lock[data-act="4"] .locked').count()==2
+        assert p.locator('.STAR,.VOLATILE').count()==2
+        click(p,'actRule')
+        bounds('.notice,.act-rule,.info,.health')
+        layout(p,'.act-rule','.info')
+        if lang=='en':
+            shot(p,'v11_act4_arcane')
+            p.set_viewport_size(landscape)
+            p.wait_for_selector('body.wide')
+            for other in ('.count','.foe-bag','.info'):
+                layout(p,'.act-rule',other)
+            p.set_viewport_size(portrait)
+            p.wait_for_selector('body:not(.wide)')
+            for slot in (2,3):
+                click(p,'item'+str(slot))
+                assert p.locator('[data-do=use]').is_disabled()
+            click(p,'bell')
+            assert 'waiter' in p.locator('.speech').inner_text()
+            click(p,'force')
+            p.wait_for_selector('.stamp.blast')
+            assert len(stored(p)['run']['p'][0]['bag'])==5
+    # Follow the live planner, its visible telegraphs and the resulting reaction.
+    initial.update(lang='en',motion=True)
+    game.update(turn=1,phase='RIVAL_TURN',marks=[None,'STAR','VOLATILE',None,None])
+    game['q'][0]='ELIXIR'
+    foe.update(hp=6,bag=['TRANSMUTE','CATALYST'],known=['ELIXIR']+[None]*4)
+    me.update(hp=6)
+    load(initial)
+    assert p.locator('.foe-bag .using').get_attribute('data-do')=='foe0'
+    p.wait_for_function("document.querySelectorAll('.foe-bag button').length===1")
+    assert stored(p)['run']['q'][0]=='HEX'
+    assert 'Catalyst' in p.locator('.speech').inner_text()
+    p.wait_for_selector('.boost')
+    p.wait_for_selector('.portrait.smug')
+    assert stored(p)['run']['p'][0]['hp']==4
+    assert 'perfect reaction' in p.locator('.speech').inner_text()
+    me.update(hp=4)
+    load(initial)
+    p.wait_for_selector('.health .locked')
+    assert 'pulse' in p.locator('.speech').inner_text()
+    assert stored(p)['run']['p'][0]['hp']==2
+    print('PASS live Malakor Transmute, Catalyst, Force, smug reaction and player lock taunt',flush=True)
+    game.update(turn=0,phase='PLAYER_TURN')
+    game['q'][0]='HEX'
+    foe.update(hp=1,known=[None]*5)
+    for lang in langs:
+        game.update(mode='daily' if lang=='fr' else 'story',level=10 if lang=='zh-Hans' else 0,wins=3)
+        initial.update(lang=lang)
+        load(initial)
+        click(p,'force')
+        p.wait_for_selector('.victory .ending')
+        assert p.locator('.portrait.defeated').count()==1 and p.locator('.portrait.vanquished').count()==4
+        assert p.locator('.tier.secret').count()==int(game['level']==10)
+        assert stored(p)['unlocked']==min(10,game['level']+1)
+        bounds('.ending,.tier,.scroll,.farewell,.honor')
+        layout(p,'.ending small','.loot')
+        layout(p,'.scroll','.farewell')
+        if lang in ('zh-Hans','en'):
+            assert ('Thornbinder' if lang=='en' else '缚棘师') in p.locator('.honor').inner_text()
+            shot(p,'v11_true_ending_'+('en' if lang=='en' else 'zh'))
+        click(p,'home')
+        assert not stored(p)['run']
+    p.close()
+    print('PASS Astral, Forge lock impact, Arcane, healing blocks, 10 epilogues, Daily and Ascension 10',flush=True)
+
 def device_preferences(browser,url):
     p=watch(browser.new_page(viewport=portrait,locale='en-US'))
     p.add_init_script("""Object.defineProperty(navigator,'languages',{
@@ -514,7 +663,7 @@ def foley(browser):
     p.add_script_tag(content=synth)
     levels=p.evaluate("""async () => {
       const peaks={}
-      for(const name of ['hex','crit','elixir','tension','catalyst','ice','cork','ward']) {
+      for(const name of ['hex','crit','elixir','tension','catalyst','ice','cork','ward','seal','lock']) {
         const ctx=new OfflineAudioContext(1,48000,48000)
         let buffers=0
         const make=ctx.createBuffer.bind(ctx)
@@ -536,7 +685,7 @@ def foley(browser):
     }""")
     assert all(.01<v<1 for v in levels.values()),levels
     p.close()
-    print('PASS WebAudio single noise buffer, 8 audible unclipped offline renders, peaks',
+    print('PASS WebAudio single noise buffer, 10 audible unclipped offline renders, peaks',
           {name:round(v,3) for name,v in levels.items()},flush=True)
 
 def local_card(browser):
@@ -549,7 +698,7 @@ def local_card(browser):
     click(p,'share')
     with p.expect_download() as pending:
         click(p,'send')
-    target=OUT/'exported_card.png'
+    target=regression/'exported_card.png'
     pending.value.save_as(target)
     with Image.open(target) as image:
         assert image.size==(1080,1350)
@@ -638,6 +787,7 @@ def tap_test(browser,url):
     click(guest,'online')
     click(guest,'match')
     click(guest,'solo')
+    click(guest,'skipPact')
     phase(guest,'REVEAL_RACK')
     guest.close()
     print('PASS missing SDK fallback to solo')
@@ -645,6 +795,7 @@ def tap_test(browser,url):
 
 signing_bom()
 with tempfile.TemporaryDirectory(dir=ROOT/'dist') as folder,sync_playwright() as engine:
+    regression=Path(folder)
     with zipfile.ZipFile(next((ROOT/'dist/taptap_cn').glob('*.zip'))) as z:z.extractall(folder)
     server=ThreadingHTTPServer(('127.0.0.1',0),partial(Static,directory=str(ROOT/'dist')))
     Thread(target=server.serve_forever,daemon=True).start()
@@ -653,6 +804,7 @@ with tempfile.TemporaryDirectory(dir=ROOT/'dist') as folder,sync_playwright() as
     print('Chrome',browser.version,flush=True)
     try:
         dynamic_island(browser,url)
+        v11(browser,url+'web/hexvial/')
         fps=story(browser,url)
         device_preferences(browser,url)
         foley(browser)

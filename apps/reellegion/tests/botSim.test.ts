@@ -32,18 +32,22 @@ it('guarantees the tutorial combo, absorb and wave one victory for 500 seeds', (
   for (let seed = 1; seed <= 500; seed++) expect(verifyTutorial(seed)).toBe(true)
 })
 it('meets the 500 paired seed campaign gates using only reducer actions', () => {
-  const [a, b] = simulate()
+  const bots = simulate()
   console.info(
     '500 paired seeds, waves 1/5/10/15/20',
-    [a, b].map((bot) => [1, 5, 10, 15, 20].map((w) => bot.wins[w])),
+    bots.map((bot) => [bot.strategy, ...[1, 5, 10, 15, 20].map((w) => bot.wins[w])]),
   )
-  for (const bot of [a, b]) expect(bot.wins.every((w) => w >= 0 && w <= 500)).toBe(true)
-  expect([a.wins[1], b.wins[1]]).toEqual([500, 500])
-  expect(a.wins[5]).toBeGreaterThanOrEqual(440)
-  expect(a.wins[20]).toBeGreaterThanOrEqual(200)
-  expect(a.wins[20]).toBeLessThanOrEqual(340)
-  expect(b.wins[20]).toBeLessThan(75)
-  expect(a.wins[20] - b.wins[20]).toBeGreaterThanOrEqual(150)
+  expect(bots.map((bot) => bot.strategy)).toEqual(['tall', 'wide', 'random'])
+  for (const bot of bots) {
+    expect(bot.wins.every((w) => w >= 0 && w <= 500)).toBe(true)
+    expect(bot.wins[1]).toBe(500)
+    if (bot.strategy === 'random') expect(bot.wins[20]).toBeLessThan(25)
+    else {
+      expect(bot.wins[5]).toBeGreaterThanOrEqual(440)
+      expect(bot.wins[20]).toBeGreaterThanOrEqual(175)
+      expect(bot.wins[20]).toBeLessThanOrEqual(410)
+    }
+  }
 })
 it('tracks 30 runs and continues until the last permanent node', () => {
   const rows = progression()

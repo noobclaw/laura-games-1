@@ -1492,6 +1492,12 @@ h1 {
   background: #3bfcd512;
   box-shadow: inset 0 0 0 1px #4bffde85;
 }
+.cell.donorTarget {
+  outline: 2px dashed #b4faff;
+  outline-offset: -3px;
+  background: linear-gradient(#38dfff38, #279bff0d 55%, #38dfff30);
+  box-shadow: inset 0 0 12px #13a9ff;
+}
 .cell.fuseTarget {
   background: linear-gradient(#22ffbf48, #06f99712 55%, #79ff9245);
   box-shadow: inset 0 0 0 2px #fff394, inset 0 0 10px 3px #16ff98, 0 0 6px #00f6bc;
@@ -1685,7 +1691,7 @@ dialog .shrine button {
   .corners {left:calc(var(--left) + 12px); right:calc(var(--right) + 12px)}
   .hero {grid-area:1/1/4/2; height:auto; width:min(100%,86vh)}
   .hero .mini {width:33%}
-  .hero .owl {width:25%}
+  .hero .owl {width:25%;bottom:2%}
   .emblem {max-width:100%}
   h1 {font-size:min(calc((100vw - var(--left) - var(--right)) * .066),14vh)}
   h1:lang(ja) {font-size:min(calc((100vw - var(--left) - var(--right)) * .056),12vh)}
@@ -1733,7 +1739,6 @@ dialog .shrine button {
   }
   .dock span {font-size:28px}
   .dock small {color:#ffda70; font-size:11px}
-  .collapsed.prepare .roster {grid-template-columns:40% 1fr auto}
   .quickBattle {display:block; align-self:center; height:90%; padding-inline:.8em; white-space:nowrap}
   .cabinet {
     --shaft:clamp(19px,calc(var(--panel) * .095),32px);
@@ -1781,13 +1786,17 @@ dialog .shrine button {
   .progress {font-size:.75em}
   .roster {grid-template:100% / 48% 51%; gap:1%; padding:2px 1%}
   .synergy,.bench {min-width:0;gap:1.5%}
+  .synergy {padding-inline-end:1px}
   .synergy button {height:94%;font-size:clamp(12px,1.6vw,21px);border-radius:10px;display:grid;align-content:center;justify-items:center;line-height:1.05}
   .synergy .illustration {display:block;margin:0 auto;width:100%;height:1.4em}
   .synergy .inventory {flex:.95}
   .bench .slot {flex:0 0 18%; height:auto; max-height:94%; min-width:44px; min-height:44px}
   .bench i.slot {flex-shrink:1;min-width:0;min-height:0}
-  .roster:has(.fastFuse) {grid-template-columns:43% 56%}
-  .collapsed.prepare .roster:has(.fastFuse) {grid-template-columns:35% 1fr auto}
+  .prepare .roster {grid-template-columns:minmax(0,43%) auto}
+  .collapsed.prepare .roster {grid-template-columns:minmax(0,35%) 1fr auto}
+  /* Reserve five 44px slots plus gaps and end margins, even before recruitment. */
+  .prepare .reserves {min-width:auto}
+  .prepare .reserves .bench {min-width:clamp(0px, calc(var(--usable) - 480px), 244px)}
   .bench .slot .illustration {position:absolute}
   .bench .guide:after {right:0;top:0;font-size:1.3em}
   .arena {--stat-size:clamp(9px,calc((100vw - var(--left) - var(--right)) * .012),17px)}
@@ -1841,6 +1850,7 @@ dialog .shrine button {
     min-height:min(56vh,460px);font-size:clamp(14px,2vh,18px);
   }
   dialog .champion + .champion {background:radial-gradient(ellipse at 50% 30%,#864fba,#382360 57%,#15142d);border-color:#d299ff}
+  .levelGain {justify-self:center;max-width:90%}
   .levelGain span {display:inline;margin-left:1em}
   .champion strong {font-size:1.2em; color:#ffdf8b}
   .champion .illustration {width:min(32vh,250px);height:min(32vh,250px)}
@@ -1916,9 +1926,10 @@ dialog .shrine button {
 .reserves .bench {flex:1; min-width:0; height:100%}
 .fastFuse, .feedAll {min-height:44px; min-width:44px; touch-action:manipulation}
 .fastFuse {
-  flex:none; padding:0 6px; border-radius:10px; height:92%;
+  flex:none; padding:0 6px; border-radius:10px; height:92%; white-space:nowrap;
   font-size:clamp(12px,1.55vw,19px); color:#ffdf77; border:2px solid #d9a043;
 }
+.fastFuse:disabled {opacity:.58}
 .fastFuse[aria-pressed=true] {
   color:#082c26; background:linear-gradient(#fff7a2,#4dffb2);
   border-color:#fff6b0; box-shadow:0 0 9px #16ff98;
@@ -1937,3 +1948,7 @@ dialog .shrine button {
   30%,75% {transform:scale(1);opacity:1}
   100% {transform:translateY(-6px);opacity:0}
 }
+
+.shop .cards .manual {border-color:#50dfc8;background:linear-gradient(#163e52,#121c36)}
+.manual strong,.mastery {color:#86ffec}
+.counter {color:#ffdf96;border:1px solid #fb974e;background:#301532ed}

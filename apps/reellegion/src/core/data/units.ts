@@ -1,3 +1,4 @@
+import { manualPerks, manualPower } from './manuals'
 import type { Traits } from './traits'
 
 export const branches = {
@@ -13,39 +14,39 @@ export type Base = keyof typeof branches
 export type Promotion = (typeof branches)[Base][number]
 export type Faction = 'ironwall' | 'ember' | 'zephyr' | 'mythril'
 export const bases = Object.keys(branches) as Base[]
-// HP and attack compound. Shield, armor, speed and crit add percentage points per level.
+// HP and attack scale linearly between breakthroughs. Shield, armor, speed and crit add percentage points per level.
 const growth = {
   tank: {
-    hpGrowth: 0.28,
-    atkGrowth: 0.12,
+    hpGrowth: 0.36,
+    atkGrowth: 0.11,
     shieldGrowth: 0.06,
-    armorGrowth: 0.018,
+    armorGrowth: 0.02,
     speedGrowth: 0,
     critGrowth: 0,
   },
   bruiser: {
-    hpGrowth: 0.22,
-    atkGrowth: 0.16,
+    hpGrowth: 0.27,
+    atkGrowth: 0.18,
     shieldGrowth: 0.035,
-    armorGrowth: 0.01,
+    armorGrowth: 0.012,
     speedGrowth: 0,
     critGrowth: 0,
   },
   carry: {
     hpGrowth: 0.11,
-    atkGrowth: 0.28,
+    atkGrowth: 0.36,
     shieldGrowth: 0,
     armorGrowth: 0,
-    speedGrowth: 0.03,
-    critGrowth: 0.015,
+    speedGrowth: 0.035,
+    critGrowth: 0.018,
   },
   support: {
-    hpGrowth: 0.15,
-    atkGrowth: 0.24,
+    hpGrowth: 0.18,
+    atkGrowth: 0.25,
     shieldGrowth: 0,
     armorGrowth: 0,
-    speedGrowth: 0.03,
-    critGrowth: 0.015,
+    speedGrowth: 0.025,
+    critGrowth: 0.012,
   },
 }
 // Range in cells, cooldown in simulation ticks.
@@ -63,7 +64,7 @@ export const units = {
   aegis_pawn: stats('tank', 180, 15, 1, 31, 'ironwall'),
   bastion_golem: stats('tank', 280, 19, 1, 32, 'ironwall'),
   cinder_zealot: stats('bruiser', 205, 26, 1, 26, 'ironwall', 'ember'),
-  bolt_marksman: stats('carry', 92, 21, 5, 28, 'zephyr'),
+  bolt_marksman: stats('carry', 114, 21, 5, 28, 'zephyr'),
   gale_volley: stats('carry', 122, 22, 6, 29, 'zephyr'),
   star_cannon: stats('carry', 130, 48, 9, 38, 'zephyr'),
   lance_rider: stats('bruiser', 145, 18, 1.6, 27, 'ironwall', 'zephyr'),
@@ -98,21 +99,50 @@ export type Placement = {
 export function recruit(unitId: Base, col = 2, row = 1, starTier = 0): Placement {
   return { unitId, col, row, starTier, level: 1, promotionId: null, bonusHp: 0, bonusAtk: 0 }
 }
-export function attributes(u: Placement) {
+export function attributes(u: Placement, rank = 0) {
   const v = units[u.promotionId ?? u.unitId]
   const stars = 1 + u.starTier * 0.3
   const levels = u.level - 1
-  // Leave arithmetic headroom for extreme endless runs and malformed saves.
+  const apex = u.level >= 6
+  const mythic = u.level >= 10
+  const milestone = mythic ? 1.35 : apex ? 1.15 : 1
+  const front = v.role === 'tank' || v.role === 'bruiser'
+  const perk = manualPerks(u.unitId, rank)
+  const form = u.promotionId
   const grow = (base: number, bonus: number, rate: number) =>
-    Math.min(1e100, (base * stars + bonus) * (1 + rate) ** levels)
+    Math.round(
+      (base * stars * (1 + levels * rate) + bonus * (1 + levels * rate * 0.35)) * milestone,
+    )
+  const power = 1 + rank * manualPower
   return {
     ...v,
-    hp: grow(v.hp, u.bonusHp, v.hpGrowth),
-    atk: grow(v.atk, u.bonusAtk, v.atkGrowth),
-    shield: levels * v.shieldGrowth,
+    hp: Math.round(grow(v.hp, u.bonusHp, v.hpGrowth) * power),
+    atk: Math.round(grow(v.atk, u.bonusAtk, v.atkGrowth) * power),
+    shield: Math.min(levels, 9) * v.shieldGrowth + (apex && front ? 0.1 : 0) + perk.shield,
     armor: Math.min(0.5, levels * v.armorGrowth),
-    speed: 1 + levels * v.speedGrowth,
-    crit: levels * v.critGrowth,
+    speed: 1 + levels * v.speedGrowth + (apex && !front ? 0.15 : 0) + perk.speed,
+    crit: levels * v.critGrowth + (apex && v.role === 'carry' ? 0.06 : 0) + perk.crit,
+    stun: Math.min(
+      1,
+      (mythic ? 1.5 : 1) *
+        (perk.stun +
+          (apex && front ? 0.12 : 0) +
+          (form === 'bastion_golem' || form === 'vanguard_charger' ? 0.18 : 0)),
+    ),
+    chill: perk.chill || form === 'gale_volley' || form === 'volt_lancer',
+    poison: perk.poison + (form === 'shade_blink' || form === 'boom_sapper' ? 1 : 0),
+    lifesteal:
+      perk.lifesteal +
+      (apex && v.role === 'support' ? 0.12 : 0) +
+      (form === 'cinder_zealot'
+        ? 0.22
+        : form === 'twin_reaper' || form === 'sun_cleric'
+          ? 0.15
+          : 0),
+    move: perk.move,
+    potency: perk.potency,
+    bounty: perk.bounty,
+    mythic,
   }
 }
 export function synergies(army: Placement[]) {

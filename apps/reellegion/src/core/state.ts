@@ -1,12 +1,15 @@
+import type { Manuals } from './data/manuals'
 import { createRng, seedFromString, type RngState } from './prng'
 import { blueprints, type Tile } from './data/blueprints'
 import { permanent, type Gear } from './data/effects'
 import { packTraits } from './data/traits'
-import { recruit, synergies, type Placement, type Promotion, type Base } from './data/units'
+import { bases, recruit, synergies, type Placement, type Promotion, type Base } from './data/units'
 
 export type ArmySnapshot = Gear & {
   units: Placement[]
   traits?: number[]
+  manuals?: number[] // Wire order follows bases, as for formation digits.
+  waveTrait?: 'ambush' | 'thorns' | 'swarm'
   synergies: ReturnType<typeof synergies>
   boss: number | null
   budget?: number[]
@@ -48,6 +51,7 @@ export type Run = Gear & {
   paid: string[]
   army: Fighter[]
   bench: Fighter[]
+  manuals: Manuals
   offers: string[]
   choices: string[]
   battleSeed: number | null
@@ -84,6 +88,7 @@ export type Action =
   | { type: 'ABSORB_UNIT' | 'FUSE_ALLY'; index: number; target: number }
   | { type: 'ABSORB_ALL_BENCH'; target: number }
   | { type: 'CHOOSE_PROMOTION'; index: number; promotionId: Promotion }
+  | { type: 'BUY_MANUAL'; id: Base }
   | { type: 'BUY_CORE' | 'BUY_RELIC' | 'BUY_META_NODE' | 'CHOOSE_DECREE'; id: string }
   | { type: 'REROLL_SHOP'; pricing?: 'sunforge' }
   | {
@@ -141,6 +146,7 @@ export function createState(seed = 1, meta = emptyMeta(), blueprint = 0): GameSt
     army: [fighter(guild.starter)],
     bench: [],
     offers: [],
+    manuals: {},
     choices: [],
     battleSeed: null,
     jackpots: 0,
@@ -169,6 +175,7 @@ export function armySnapshot(s: Run): ArmySnapshot {
   return {
     units: army.map(({ xp, traits, locked, ...u }) => u),
     ...(packed.some(Boolean) ? { traits: packed } : {}),
+    ...(Object.keys(s.manuals).length ? { manuals: bases.map((id) => s.manuals[id] ?? 0) } : {}),
     synergies: synergies(army),
     passive: combat,
     relicIds: [...relicIds],

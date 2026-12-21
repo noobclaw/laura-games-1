@@ -131,9 +131,33 @@ async function exercise(lang, width = 844, height = 390, inset = 0) {
         const box = s => rect(root.querySelector(s))
         if (box('.bench').left < box('.synergy').right || box('.arena').height < (bottom * .70)) bad.push('roster or arena')
         const machine = box('.machine'), arena = box('.arena'), usable = innerWidth - 2*inset
-        const fast = root.querySelector('.fastFuse')
-        if (fast && (rect(fast).height < 44 || rect(fast).width < 44)) bad.push('fast fuse size')
         if (root.matches('.prepare')) {
+          const roster = root.querySelector('.roster')
+          const fast = roster.querySelector('.fastFuse')
+          if (!fast || !visible(fast) || !Number(getComputedStyle(fast).opacity)) bad.push('missing fast fuse')
+          else {
+            const r = rect(fast)
+            if (r.height < 44 || r.width < 44 || r.top < rect(roster).top || r.bottom > rect(roster).bottom ||
+                r.left < box('.synergy').right || r.right > box('.bench').left)
+              bad.push(['fast fuse size or overlap', r.width, r.height])
+          }
+          // Check glyph bounds too. Hidden overflow can mask truncated labels.
+          const walker = document.createTreeWalker(roster, NodeFilter.SHOW_TEXT)
+          const range = document.createRange()
+          while (walker.nextNode()) {
+            const node = walker.currentNode
+            if (!node.textContent.trim()) continue
+            const r = rect(node.parentElement.closest('button,.slot') || node.parentElement)
+            range.selectNodeContents(node)
+            for (const text of range.getClientRects()) {
+              if (text.left < r.left || text.right > r.right || text.top < r.top || text.bottom > r.bottom)
+                bad.push(['roster text clipped', node.textContent])
+            }
+          }
+          for (const el of [roster, ...roster.querySelectorAll('.reserves,.synergy,.bench,button')]) {
+            if (el.scrollWidth > el.clientWidth || el.scrollHeight > el.clientHeight)
+              bad.push(['roster overflow',el.dataset.act || el.className])
+          }
           const cells = root.querySelectorAll('.arena .cell')
           if (cells.length !== 18) bad.push('incomplete grid')
           for (const cell of cells) {
@@ -214,13 +238,49 @@ async function exercise(lang, width = 844, height = 390, inset = 0) {
     await act('close')
   }
   await act('play')
+  const fast = p.locator('.roster .fastFuse')
+  await check('single ally')
+  assert(await fast.isDisabled(), id)
+  const initialButton = await fast.boundingBox()
   await act('lever')
+  assert(await fast.isVisible() && await fast.isDisabled(), id)
   await advance(4000)
   await p.waitForSelector('.arrows.show')
   await check('nudge')
   await measure()
   if (gestures) await p.waitForFunction(() => !document.querySelector('.summon,.flyingCoin'))
   await shot('02-hud-prep')
+  const board = await snap()
+  assert.equal(board.bench.length, 0)
+  assert(board.army.length >= 3 && await fast.isEnabled(), id)
+  assert.deepEqual(await fast.boundingBox(), initialButton, id)
+  await act('fastFuse')
+  assert.equal(await p.locator('.donorTarget').count(), board.army.length)
+  const prompt = await p.innerText('.gain')
+  assert(prompt.trim(), id)
+  if (gestures) assert.equal(prompt, 'Tap an ally to feed')
+  await check('pick donor')
+  await act('cell:0')
+  assert.equal(await p.locator('dialog[open],.donorTarget').count(), 0)
+  assert.equal(await p.locator('.fuseTarget .fuseBadge').count(), board.army.length - 1)
+  assert.match(await p.innerText('.gain'), /✦/)
+  await check('board fuse preview')
+  await act('cell:5')
+  const fused = await snap()
+  assert.equal(fused.army.length, board.army.length - 1)
+  assert(!fused.army.some(u => u.col === 0 && u.row === 0))
+  const recipient = state => state.army.find(u => u.col === 2 && u.row === 1)
+  for (const key of ['xp','bonusHp','bonusAtk'])
+    assert(recipient(fused)[key] > recipient(board)[key], id + ' ' + key)
+  assert(fused.fastFuse)
+  assert.equal(await p.locator('.donorTarget').count(), fused.army.length)
+  assert.equal(await p.innerText('.gain:not(.burstStats)'), prompt)
+  await act('fastFuse')
+  assert.equal((await snap()).fastFuse, false)
+  assert.equal(await p.locator('.donorTarget,.fuseTarget,.cell.picked,dialog[open]').count(), 0)
+  await act('undo')
+  assert.deepEqual((await snap()).army, board.army)
+  await act('toggle')
   await act('nudge:1:-1')
   await advance(2500)
   if (gestures) {
@@ -230,6 +290,7 @@ async function exercise(lang, width = 844, height = 390, inset = 0) {
     assert.equal(await p.locator('.flyingCoin').count(), 3)
   }
   await check('fusion')
+  assert.deepEqual(await fast.boundingBox(), initialButton, id)
   if (gestures) {
     const before = await snap()
     await act('cell:3')
@@ -285,12 +346,6 @@ async function exercise(lang, width = 844, height = 390, inset = 0) {
   await shot('02b-hud-fuse')
   await act('drawer')
   await check('dock')
-  if (!full) {
-    await act('battle')
-    await check('battle')
-    await p.close()
-    return
-  }
   await act('drawer')
   await p.locator('[data-act="cell:5"]')[phone ? 'tap' : 'click']({position:{x:8,y:8}})
   assert.equal((await snap()).bench.length,1)
@@ -318,6 +373,27 @@ async function exercise(lang, width = 844, height = 390, inset = 0) {
   await shot('08-shop-de')
   await act('more')
   await check('cores')
+  const manual = p.locator('.cards .manual .detail')
+  const base = (await manual.getAttribute('data-act')).split(':')[1]
+  await shot('13-manual')
+  await act('manual:' + base)
+  await check('manual details',true)
+  await act('close')
+  const gold = (await snap()).gold
+  assert(gold >= 7)
+  await act('buy:' + base)
+  assert.equal((await snap()).manuals[base],1)
+  assert.equal((await snap()).gold,gold-7)
+  await check('manual bought')
+  await p.locator('dialog [data-act=undo]').click()
+  assert.deepEqual((await snap()).manuals,{})
+  assert.equal((await snap()).gold,gold)
+  assert(await manual.isVisible())
+  if (!full) {
+    await p.close()
+    console.log(id, 'manual and layout passed')
+    return
+  }
   await act('next')
   await act('cell:5')
   await check('inspect',true)
@@ -335,6 +411,31 @@ async function exercise(lang, width = 844, height = 390, inset = 0) {
     await act('continue')
   }
   if (gestures) {
+    for (const wave of [4,6,8,12,17]) {
+      const run = createState(614)
+      run.wave = wave
+      run.army = [{...fighter('aegis_pawn'), level:6,xp:9,promotionId:'bastion_golem'},
+        {...fighter('bolt_marksman'),col:0,level:10,xp:17,promotionId:'gale_volley'}]
+      await loadRun(run)
+      assert(await p.locator('.hint.counter').isVisible())
+      await check('counter ' + wave)
+      if (wave === 12) {
+        await act('cell:3')
+        assert.match(await p.innerText('.mastery'), /Mythic Overdrive/)
+        await check('mythic',true)
+        await act('close')
+        await act('cell:5')
+        assert.match(await p.innerText('.mastery'), /Apex Mastery/)
+        await check('apex',true)
+        await act('close')
+      }
+      if (wave === 12) await shot('14-storm')
+      if (wave === 6) {
+        await act('battle')
+        await advance(1350)
+        await shot('15-status')
+      }
+    }
     // Observe actual creations, including elements removed between two assertion frames.
     for (const [seed, gain, summons] of [[1,0,2],[5,12,2],[2,1,0]]) {
       const run = createState(seed)
@@ -372,6 +473,7 @@ async function exercise(lang, width = 844, height = 390, inset = 0) {
     Object.assign(chain.army[0], {level:5,xp:7,promotionId:'bastion_golem'})
     chain.bench = Array.from({length:5}, () => fighter('aegis_pawn'))
     await loadRun(chain)
+    await check('five recruits')
     await act('fastFuse')
     assert.match(await p.innerText('.gain'), /Same-Class · 2× XP/)
     const target = await p.locator('[data-act="cell:5"]').boundingBox()
@@ -414,6 +516,38 @@ async function exercise(lang, width = 844, height = 390, inset = 0) {
     await act('cell:5')
     assert.equal((await snap()).army[0].level,4)
     assert.equal((await snap()).bench.length,2)
+
+    // A locked carry can receive both donors, including after an index shift and promotion.
+    const pair = createState(78)
+    pair.army = [
+      {...fighter('aegis_pawn'), col:0},
+      {...fighter('aegis_pawn'), locked:true, level:2, xp:1},
+      {...fighter('bolt_marksman'), col:1},
+    ]
+    await loadRun(pair)
+    await act('fastFuse')
+    assert.equal(await p.locator('.donorTarget').count(), 2)
+    await act('cell:5')
+    assert(await p.locator('body > output').isVisible())
+    assert.equal(await p.locator('dialog[open],.cell.picked').count(), 0)
+    await act('cell:3')
+    assert.match(await p.innerText('.gain'), /Same-Class · 2× XP/)
+    await act('cell:5')
+    await act('promote:bastion_golem')
+    assert((await snap()).fastFuse)
+    assert.equal(await p.locator('.donorTarget').count(), 1)
+    await act('cell:4')
+    assert.match(await p.innerText('.gain'), /Cross-Imprint · 50%/)
+    await act('cell:5')
+    const carry = await snap()
+    assert.equal(carry.army.length, 1)
+    assert.equal(carry.army[0].xp, 4)
+    assert.equal(carry.fastFuse, false)
+    assert(await fast.isVisible() && await fast.isDisabled())
+    pair.army.forEach(u => { u.locked = true })
+    await loadRun(pair)
+    assert(await fast.isVisible() && await fast.isDisabled())
+    console.log(id, 'board fusion, locked donor rejection, promotion and auto-exit passed')
   }
 
   // Independent last-wave fixture. Combat, rewards, and the poster use the production client.
@@ -453,9 +587,9 @@ try {
   }
   assert.equal(measurements.length,80)
   console.table(measurements.filter(m => m.lang === 'en'))
-  assert.equal(shots.length,12)
+  assert.equal(shots.length,15)
   assert.deepEqual(errors,[])
-  console.log('M7 passed',shots.sort())
+  console.log('M8 passed', measurements.length, 'layouts and board fusions', shots.sort())
 } finally {
   if (errors.length) console.error(JSON.stringify(errors))
   await browser?.close()

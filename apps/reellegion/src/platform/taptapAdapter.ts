@@ -153,7 +153,9 @@ function call(fn: Request, data?: object) {
 const roomCfg = { type: 'ReelLegion', maxPlayerCount: 2, matchParams: { level: '1', score: '0' } }
 function valid(s: ArmySnapshot) {
   return (
-    s?.boss === null &&
+    s?.boss === null && s.waveTrait === undefined &&
+    (s.manuals === undefined || (Array.isArray(s.manuals) && s.manuals.length === bases.length &&
+      s.manuals.every(n => Number.isSafeInteger(n) && n >= 0))) &&
     Array.isArray(s.units) &&
     s.units.length > 0 &&
     s.units.length <= 9 &&

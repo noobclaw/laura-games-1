@@ -1,6 +1,6 @@
 import './ui/style.css'
 import {
-  cores,
+  cores, bases,
   recipientIndex,
   lockedReplay,
   paylines,
@@ -29,7 +29,9 @@ import {
   modal,
   result,
   promotion,
+  canFastFuse,
   canFuse,
+  showDropTargets,
   unitStats,
   imprintNames,
   fusionPreview,
@@ -71,9 +73,10 @@ function flash(text: string) {
     toast.hidden = true
   }, 1750)
 }
-function clearSelection() {
-  ui.fastFuse = false
-  ui.bench = ui.move = -1
+function resetSelection(fastFuse = false) {
+  ui.fastFuse = fastFuse && s.phase === 'prepare' && canFastFuse()
+  ui.bench = ui.fastFuse && s.bench.length ? 0 : -1
+  ui.move = -1
   ui.nudge = false
   ui.inspect = ''
 }
@@ -86,7 +89,7 @@ function draw() {
     arena.draw(
       ui.spinning ? { ...s, army: s.army.slice(0, ui.revealed) } : s,
       ui.home,
-      ui.bench >= 0 || ui.move >= 0,
+      showDropTargets(),
     )
 }
 function render() {
@@ -170,12 +173,9 @@ function run(a: Action) {
     reject()
     return
   }
-  const keepFusing = ui.fastFuse && (a.type === 'ABSORB_UNIT' || a.type === 'CHOOSE_PROMOTION')
-  clearSelection()
-  if (keepFusing && s.bench.length) {
-    ui.fastFuse = true
-    ui.bench = 0
-  }
+  const keepFusing = ui.fastFuse &&
+    (a.type === 'ABSORB_UNIT' || a.type === 'FUSE_ALLY' || a.type === 'CHOOSE_PROMOTION')
+  resetSelection(keepFusing)
   ui.lines = []
   ui.miss = false
   ui.callout = ''
@@ -223,7 +223,7 @@ function run(a: Action) {
   }
   const fusion = a.type === 'ABSORB_ALL_BENCH' || a.type === 'ABSORB_UNIT' || a.type === 'FUSE_ALLY'
   if (a.type === 'FORGE_REEL_TILE' || a.type === 'CHOOSE_PROMOTION' || fusion) sound('forge')
-  if (a.type === 'BUY_RELIC' || a.type === 'BUY_CORE' || a.type === 'CLAIM_DAILY_CHECKIN')
+  if (a.type === 'BUY_MANUAL' || a.type === 'BUY_RELIC' || a.type === 'BUY_CORE' || a.type === 'CLAIM_DAILY_CHECKIN')
     sound('coin')
   if (['BUY_META_NODE', 'CLAIM_DAILY_CHECKIN'].includes(a.type)) ui.panel = 'tree'
   render()
@@ -438,14 +438,28 @@ function place(i: number) {
         ? { type: 'ABSORB_UNIT', index: ui.bench, target }
         : { type: 'PLACE_UNIT', index: ui.bench, col, row },
     )
+  if (ui.fastFuse) {
+    if (target < 0 || target >= ui.revealed) return reject()
+    if (ui.move < 0 && s.army[target].locked) {
+      if (!prefs.reducedMotion)
+        root.querySelector(`[data-act="cell:${i}"]`)?.animate(
+          { transform: ['none', 'translateX(-4px)', 'translateX(4px)', 'none'] }, 180,
+        )
+      return reject()
+    }
+    if (ui.move < 0 || target === ui.move) {
+      ui.move = target === ui.move ? -1 : target
+      return render()
+    }
+  }
   if (ui.move >= 0 && target !== ui.move) {
     if (target < 0) return run({ type: 'MOVE_UNIT', index: ui.move, col, row })
     if (canFuse(target)) return run({ type: 'FUSE_ALLY', index: ui.move, target })
-    clearSelection()
+    resetSelection()
     render()
     return reject()
   }
-  clearSelection()
+  resetSelection()
   if (target >= 0) ui.inspect = 'unit:' + target
   render()
 }
@@ -481,7 +495,7 @@ function action(cmd: string) {
       ui.miss = false
       ui.panel = ''
       ui.react = ''
-      clearSelection()
+      resetSelection()
       arena.load()
       break
     case 'practice': {
@@ -489,7 +503,7 @@ function action(cmd: string) {
       // always starts in a detached state and points back to the untouched save.
       ui.home = false
       ui.panel = ''
-      clearSelection()
+      resetSelection()
       startPractice()
       break
     }
@@ -527,6 +541,7 @@ function action(cmd: string) {
       ui.tab = i
       break
     case 'syn':
+    case 'manual':
     case 'enemy':
       ui.inspect = cmd
       break
@@ -555,13 +570,9 @@ function action(cmd: string) {
       return run({ type: 'START_BATTLE' })
     case 'nudge':
       return run({ type: 'NUDGE', col: i, direction: +dir === 1 ? 1 : -1 })
-    case 'fastFuse': {
-      const enable = !ui.fastFuse && s.phase === 'prepare' && s.bench.length > 0
-      clearSelection()
-      ui.fastFuse = enable
-      if (enable) ui.bench = 0
+    case 'fastFuse':
+      resetSelection(!ui.fastFuse)
       break
-    }
     case 'feedAll':
       return run({ type: 'ABSORB_ALL_BENCH', target: i })
     case 'bench':
@@ -609,6 +620,7 @@ function action(cmd: string) {
         symbol: ui.target,
       })
     case 'buy':
+      if (bases.includes(id as Base)) return run({type:'BUY_MANUAL',id:id as Base})
       return run({ type: s.offers.includes(id) && id in cores ? 'BUY_CORE' : 'BUY_RELIC', id })
     case 'more':
       ui.showCores = !ui.showCores
@@ -689,6 +701,7 @@ function hover(cell?: HTMLElement | null) {
   const previous = root.querySelector('.cell.hover')
   if (previous !== cell) previous?.classList.remove('hover')
   const target = cell ? allyAt(actIndex(cell)) : -1
+  if (ui.fastFuse && ui.move >= 0 && !canFuse(target)) return
   if (target < 0 || canFuse(target)) cell?.classList.add('hover')
   preview(target)
 }
@@ -718,7 +731,7 @@ document.addEventListener('pointermove', (e) => {
 })
 function cancelGesture() {
   if (gesture?.dragging) {
-    clearSelection()
+    resetSelection()
     ghost.hidden = true
     render()
   }
@@ -743,7 +756,7 @@ document.addEventListener('pointerup', (e) => {
     const cell = cellAt(e)
     if (cell && !cell.classList.contains('picked')) place(actIndex(cell))
     else {
-      clearSelection()
+      resetSelection()
       render()
     }
   }
@@ -902,6 +915,7 @@ Object.assign(window, {
       pity: s.pity,
       castProgress: s.castProgress,
       magnetStacks: s.magnetStacks,
+      manuals: s.manuals,
       nudges: s.nudges,
       spinning: ui.spinning,
       tick: arena.tick,

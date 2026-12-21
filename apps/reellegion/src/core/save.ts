@@ -82,13 +82,17 @@ function healSnapshot(raw: Dict): Snapshot {
   s.forged = raw.forged === true
   s.relicIds = strings(raw.relicIds, Object.keys(relics))
   s.coreIds = strings(raw.coreIds, Object.keys(cores))
-  if (s.relicIds.includes('magnet')) s.magnetStacks = num(raw.magnetStacks)
+  if (s.relicIds.includes('magnet')) s.magnetStacks = num(raw.magnetStacks, 0, relics.magnet.magnet)
   if (s.coreIds.includes('consolation')) s.pity = num(raw.pity)
   if (s.coreIds.includes('hot_cast')) s.castProgress = num(raw.castProgress, 0, 2)
   s.crownReady = s.relicIds.includes('crown') && raw.crownReady === true
   s.flameReady = s.coreIds.includes('crossfire') && raw.flameReady === true
   s.decreeIds = strings(raw.decreeIds, Object.keys(decrees))
-  s.offers = strings(raw.offers, [...Object.keys(relics), ...Object.keys(cores)]).filter(
+  for (const base of bases) {
+    const rank = num(obj(raw.manuals)[base])
+    if (rank) s.manuals[base] = rank
+  }
+  s.offers = strings(raw.offers, [...bases, ...Object.keys(relics), ...Object.keys(cores)]).filter(
     (id) => !s.coreIds.includes(id) && !s.relicIds.includes(id),
   )
   s.choices = strings(raw.choices, Object.keys(decrees))
@@ -127,8 +131,11 @@ function healSnapshot(raw: Dict): Snapshot {
       const level = levelAt(xp)
       const promotionId =
         level >= 3 ? (branches[id].find((p) => p === u.promotionId) ?? null) : null
-      const bonus = (v: unknown) =>
-        typeof v === 'number' && Number.isFinite(v) ? Math.max(0, v) : 0
+      // Pre-manual saves could have banked exponentially scaled donors.
+      const bonus = (v: unknown, legacyLimit: number) => {
+        if (typeof v !== 'number' || !Number.isFinite(v)) return 0
+        return Math.max(0, raw.manuals === undefined ? Math.min(v, legacyLimit) : v)
+      }
       const traits: Traits = {}
       const saved = obj(u.traits)
       for (const key of traitIds) {
@@ -143,8 +150,8 @@ function healSnapshot(raw: Dict): Snapshot {
         level,
         xp,
         promotionId,
-        bonusHp: bonus(u.bonusHp),
-        bonusAtk: bonus(u.bonusAtk),
+        bonusHp: bonus(u.bonusHp, 2400),
+        bonusAtk: bonus(u.bonusAtk, 240),
         ...(Object.keys(traits).length ? { traits } : {}),
         ...(typeof u.locked === 'boolean' ? { locked: u.locked } : {}),
       })

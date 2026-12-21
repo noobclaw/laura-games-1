@@ -32,6 +32,13 @@ const gold = '#ffbd35',
   cyan = '#38f2e6',
   red = '#ff5555',
   violet = '#c484ff'
+// Sky, ground, sparks, highlights and relative rise speed.
+const acts = [
+  ['#ffaf3747', '#8a3c1014', '#ffb32d', '#fff4ac', 1],
+  ['#57001991', '#fc39044d', '#ff491c', '#ffc144', 1.8],
+  ['#23229099', '#00cfff33', '#37ebff', '#c7ffff', 1.35],
+  ['#32095ea8', '#7926ac47', '#ffc748', '#f0bcff', 0.55],
+] as const
 type LabelBox = { x: number; y: number; half: number; size: number }
 const clamp = (x: number) => Math.max(0, Math.min(1, x))
 type Effect = { e: BattleEvent; start: number; life: number }
@@ -61,6 +68,7 @@ export class Arena {
   stop = 0
   slow = 0
   shake = 0
+  statuses: { stun: number; chill: number; venom: number }[] = []
   flashes: number[] = []
   hurt: number[] = []
   attacks: number[] = []
@@ -78,6 +86,7 @@ export class Arena {
   load(r?: BattleReplay) {
     this.replay = r
     this.roster = r?.initial.flatMap((t) => t.units) ?? []
+    this.statuses = this.roster.map(() => ({ stun: 0, chill: 0, venom: 0 }))
     this.scars = []
     this.warningFlash = -1000
     this.nextWarning = r?.events.find((e) => e.type === 'warning')?.tick ?? Infinity
@@ -131,6 +140,10 @@ export class Arena {
       dead = k === 'death',
       chief = dead && !!this.chief(b)
     if (k === 'haste') return
+    if (k === 'stun' || k === 'chill' || k === 'venom') {
+      this.statuses[b][k] = e.tick + (k === 'venom' ? 90 : v)
+      return
+    }
     if (k === 'warning' && !prefs.reducedFlash && this.clock >= this.nextFlash) {
       this.warningFlash = this.clock
       this.nextFlash = this.clock + 340
@@ -140,9 +153,10 @@ export class Arena {
         this.replay!.events.find((v) => v.tick > e.tick && v.type === 'warning')?.tick ?? Infinity
     if (k === 'meteor') this.scars.push({ ...this.pos(b), start: this.clock })
     const hit =
-      v > 0 && !['boss_skill', 'projectile', 'gold', 'shield', 'heal', 'block'].includes(k)
+      v > 0 &&
+      !['boss_skill', 'projectile', 'gold', 'shield', 'heal', 'lifesteal', 'block'].includes(k)
     if (hit) this.hp[b] -= v
-    if (k === 'heal') this.hp[b] += v
+    if (k === 'heal' || k === 'lifesteal') this.hp[b] += v
     if (k === 'block') this.shield[b] -= v
     if (k === 'shield') this.shield[b] += v
     if (dead) {
@@ -394,21 +408,33 @@ export class Arena {
       }
       if (k === 'ricochet') this.line(violet, 3, a.x, a.y, x, y)
       if (k === 'chain') lightning(c, a.x, a.y, x, y, s)
-      if (!prefs.reducedMotion && (k === 'blink' || k === 'charge')) {
+      if (!prefs.reducedMotion && (k === 'blink' || k === 'charge' || k === 'ambush')) {
         for (let j = 1; j < 6; j++) {
           c.globalAlpha = (1 - p) * 0.45
-          const img = texture(k === 'blink' ? 'shade_blink' : 'vanguard_charger')
+          const img = texture(
+            k === 'ambush'
+              ? this.roster[e.source].unitId
+              : k === 'blink'
+                ? 'shade_blink'
+                : 'vanguard_charger',
+          )
           if (img.naturalWidth) c.drawImage(img, a.x - j * s * 0.46, a.y - s * 0.5, s, s)
         }
       }
-      if (k === 'heal' || k === 'shield')
-        this.ring(x, y, s * (0.42 + p * 0.42), k === 'heal' ? '#5bff83' : cyan)
+      if (k === 'heal' || k === 'lifesteal' || k === 'shield')
+        this.ring(x, y, s * (0.42 + p * 0.42), k === 'shield' ? cyan : '#46ffa4')
       if (v > 0 && elapsed < 0.87) {
-        const kind = ['heal', 'shield', 'block', 'gold', 'crit'].includes(k) ? k : 'damage'
-        const prev = readouts.get(e.target)
+        const kind =
+          k === 'lifesteal'
+            ? 'heal'
+            : ['heal', 'shield', 'block', 'gold', 'crit'].includes(k)
+              ? k
+              : 'damage'
+        const key = k === 'lifesteal' ? ~e.target : e.target
+        const prev = readouts.get(key)
         const sum = prev && prev.kind === kind ? prev.value : 0
         if (!prev || prev.kind !== 'crit' || kind === 'crit')
-          readouts.set(e.target, { value: sum + v, kind, age: elapsed })
+          readouts.set(key, { value: sum + v, kind, age: elapsed })
       }
     }
     for (const q of this.particles) {
@@ -433,7 +459,7 @@ export class Arena {
       }
     }
     for (const [target, { kind, value, age }] of readouts) {
-      const point = this.pos(target)
+      const point = this.pos(target < 0 ? ~target : target)
       const crit = kind === 'crit',
         gain = ['heal', 'shield', 'gold'].includes(kind)
       const str = crit ? t('crit', { n: compact(value) }) : (gain ? '+' : '') + compact(value)
@@ -474,6 +500,60 @@ export class Arena {
     }
     c.globalAlpha = 1
   }
+  drawStatus(i: number, x: number, y: number, size: number, now: number) {
+    const { stun, chill, venom } = this.statuses[i]
+    const c = this.c
+    if (chill > this.tick) {
+      c.save()
+      c.translate(x, y + size * 0.18)
+      c.scale(size, size)
+      c.fillStyle = '#75ecff35'
+      c.strokeStyle = '#affaff'
+      c.lineWidth = 0.026
+      c.beginPath()
+      for (let k = 0; k < 16; k++) {
+        const f = (k * Math.PI) / 8
+        const r = k % 2 ? 0.39 : 0.59
+        c.lineTo(Math.cos(f) * r, Math.sin(f) * r * 0.64)
+      }
+      c.closePath()
+      c.fill()
+      c.stroke()
+      c.restore()
+    }
+    if (venom > this.tick) {
+      c.save()
+      c.lineWidth = 1.5
+      c.strokeStyle = '#62ffad'
+      c.fillStyle = '#009e61aa'
+      for (let j = 0; j < 5; j++) {
+        const p = (j * 0.37 + now / 940) % 1
+        c.beginPath()
+        c.arc(
+          x + size * (j % 2 ? 1 : -1) * (0.26 + 0.12 * Math.cos(j + p * 5)),
+          y + size * (0.35 - p),
+          size * (0.034 + 0.035 * p),
+          0,
+          2 * Math.PI,
+        )
+        c.fill()
+        c.stroke()
+      }
+      c.restore()
+    }
+    if (stun > this.tick) {
+      for (let j = 0; j < 3; j++) {
+        const f = now / 135 + (j * 2 * Math.PI) / 3
+        this.label(
+          '★',
+          x + Math.cos(f) * size * 0.34,
+          Math.max(15, y - size * (0.74 + 0.08 * Math.sin(f))),
+          Math.max(12, size * 0.23),
+          '#ffdb3e',
+        )
+      }
+    }
+  }
   draw(state: GameState, home: boolean, selected = false) {
     const c = this.c,
       el = this.canvas,
@@ -494,17 +574,24 @@ export class Arena {
     c.fillStyle = '#11152c'
     c.fillRect(0, 0, w, h)
     cover(c, backdrop, w, h)
+    const [sky, ground, spark, light, rise] =
+      acts[home ? 0 : Math.min(3, Math.floor((state.wave - 1) / 5))]
+    const tint = c.createLinearGradient(0, 0, 0, h)
+    tint.addColorStop(0, sky)
+    tint.addColorStop(1, ground)
+    c.fillStyle = tint
+    c.fillRect(0, 0, w, h)
     const bw = Math.max(w, (h * 16) / 9),
       bh = (bw * 9) / 16
     for (const dir of [-1, 1])
       for (const off of [0.34, 0.47]) {
         const x = w / 2 + bw * dir * off,
           y = h / 2 + (off === 0.34 ? 0 : 0.19) * bh
-        c.shadowColor = '#ff7416'
+        c.shadowColor = spark
         c.shadowBlur = 13
         for (let i = 0; i < 3; i++) {
           const r = bh * (0.028 + 0.009 * Math.sin(now * 0.012 + i + dir)) * (1 - i * 0.23)
-          c.fillStyle = ['#ff5f19', '#ffbe38', '#fff4a3'][i]
+          c.fillStyle = [spark, light, '#fff4db'][i]
           c.beginPath()
           c.moveTo(x - r * 0.38, y)
           c.lineTo(x + Math.sin(now * 0.01 + i) * r * 0.28, y - r)
@@ -514,11 +601,11 @@ export class Arena {
       }
     c.shadowBlur = 0
     for (let j = 0; j < 38; j++) {
-      c.fillStyle = j % 2 ? '#ffba46' : '#fff4b7'
+      c.fillStyle = j % 2 ? spark : light
       c.globalAlpha = 0.54 + 0.35 * Math.sin(j * 31 + now * 0.003)
       c.fillRect(
         w * ((j * 0.618 + now * 0.000018) % 1),
-        h * (1 - ((j * 0.273 + now * ((j % 5) + 1) * 0.000037) % 1)),
+        h * (1 - ((j * 0.273 + now * rise * ((j % 5) + 1) * 0.000037) % 1)),
         2,
         3,
       )
@@ -586,9 +673,21 @@ export class Arena {
     for (const { u, i, right, key, x, y, moving } of actors.sort((a, b) => a.y - b.y)) {
       const dir = right ? -1 : 1,
         img = texture(key, right),
-        size = s * (r || !landscape
-          ? key.startsWith('boss') ? (r ? 1.46 : 1.24) : u.promotionId ? 1.15 : 1
-          : key.startsWith('boss') ? 1.04 : u.promotionId ? 0.91 : 0.96)
+        size =
+          s *
+          (r || !landscape
+            ? key.startsWith('boss')
+              ? r
+                ? 1.46
+                : 1.24
+              : u.promotionId
+                ? 1.15
+                : 1
+            : key.startsWith('boss')
+              ? 1.04
+              : u.promotionId
+                ? 0.91
+                : 0.96)
       const age = now - (this.attacks[i] ?? -9999)
       const kick = prefs.reducedMotion ? 0 : Math.exp(-(now - (this.hurt[i] ?? -9999)) / 122)
       const dying = clamp((this.clock - (this.deaths[i] ?? Infinity)) / 390)
@@ -607,10 +706,20 @@ export class Arena {
       const py =
         y -
         size *
-          (0.14 * Math.abs(stride) + 0.44 * Math.sin(dying * Math.PI) + (r ? 0 : !landscape ? (right ? 0 : 0.16) : 0.14))
+          (0.14 * Math.abs(stride) +
+            0.44 * Math.sin(dying * Math.PI) +
+            (r ? 0 : !landscape ? (right ? 0 : 0.16) : 0.14))
       const echo = u.echoOf !== undefined
       const branchA = branches[u.unitId][0] === u.promotionId
-      const rim = echo ? cyan : u.level >= 10 ? gold : u.level >= 6 ? cyan : branchA ? '#ffcc39' : violet
+      const rim = echo
+        ? cyan
+        : u.level >= 10
+          ? gold
+          : u.level >= 6
+            ? cyan
+            : branchA
+              ? '#ffcc39'
+              : violet
       c.fillStyle = '#080b20aa'
       c.beginPath()
       c.ellipse(px, y + size * 0.36, size * 0.47, size * 0.13, 0, 0, Math.PI * 2)
@@ -652,13 +761,33 @@ export class Arena {
         const flash = this.clock - this.flashes[i] < 100 && !prefs.reducedFlash
         c.drawImage(flash ? silhouette(img) : img, -size / 2, -size * 0.56, size, size)
       }
-      if (u.promotionId && !echo) {
+      if (u.level >= 10 && !echo) {
+        c.save()
+        c.strokeStyle = '#ffe584'
+        c.shadowColor = gold
+        c.shadowBlur = prefs.reducedFlash ? 0 : 8
+        c.lineWidth = 2
+        c.beginPath()
+        c.ellipse(
+          0,
+          -size * 0.58,
+          size * 0.33,
+          size * 0.085,
+          0.12 * Math.sin(now / 450),
+          0,
+          2 * Math.PI,
+        )
+        c.stroke()
+        c.restore()
+      }
+      if ((u.promotionId || u.level >= 10) && !echo) {
         const crown = texture('crown')
         if (crown.naturalWidth)
           c.drawImage(crown, -size * 0.22, -size * 0.79, size * 0.44, size * 0.44)
       }
       c.restore()
       if (r && this.hp[i] > 0) {
+        this.drawStatus(i, px, py, size, now)
         if (this.shield[i] > 0) this.ring(px, py, size * 0.55, cyan)
         const barY = py - size * (u.promotionId && !echo ? 0.84 : 0.64)
         c.fillStyle = '#08091a'

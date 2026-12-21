@@ -22,6 +22,12 @@ for (const id of locales) {
 const check = (k) => {
   if (!en[k]) errors.push('missing source ' + k)
 }
+for (const id of core.bases) {
+  check('manual.' + id)
+  check('perk.' + id)
+}
+for (const id of ['stun','chill','poison','lifesteal']) check('status.' + id)
+for (const id of ['ambush','thorns','swarm']) check('wave.' + id)
 for (const id of core.traitIds) {
   check('trait.' + id)
   check('bonus.' + id)

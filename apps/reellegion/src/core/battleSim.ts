@@ -1,5 +1,5 @@
 import { traitRates, unpackTraits } from './data/traits'
-import { attributes } from './data/units'
+import { attributes, bases } from './data/units'
 import { effects } from './data/effects'
 import { bosses } from './data/waves'
 import { createRng, seedFromString } from './prng'
@@ -42,7 +42,7 @@ function deploy(snapshot: ArmySnapshot, side: number, offset: number) {
   const { ironwall, zephyr, ember } = snapshot.synergies
   return snapshot.units.map((u, i) => {
     const traits = unpackTraits(snapshot.traits?.[u.echoOf ?? i])
-    const stats = attributes(u),
+    const stats = attributes(u, snapshot.manuals?.[bases.indexOf(u.unitId)]),
       form = u.promotionId ?? u.unitId
     const buff = u.echoOf === undefined ? 1 : mod.ruby
     const chief = snapshot.boss !== null && (i === 0 || (snapshot.boss === 1 && i === 1))
@@ -72,6 +72,15 @@ function deploy(snapshot: ArmySnapshot, side: number, offset: number) {
       id: offset + i,
       side,
       form,
+      stats,
+      ambush: snapshot.waveTrait === 'ambush' && i < 2 ? (i ? -1 : 1) : 0,
+      thorns: snapshot.waveTrait === 'thorns' && u.col === 2,
+      stunnedUntil: 0,
+      immuneUntil: 0,
+      chilledUntil: 0,
+      venom: [] as { source: number; power: number }[],
+      poisonTick: 0,
+      poisonedUntil: 0,
       traits,
       attacks: 0,
       mod,
@@ -83,10 +92,17 @@ function deploy(snapshot: ArmySnapshot, side: number, offset: number) {
       x: side ? 10 - u.col : u.col,
       y: u.row,
       range: stats.range + (mod.range || 0),
-      step: 0.065 * (1 + zephyr * 0.13 + (mod.move || 0)),
+      step:
+        0.065 *
+        (1 + zephyr * 0.13 + stats.move + (mod.move || 0)) *
+        (snapshot.waveTrait === 'swarm' ? 1.7 : 1),
       stacks: 0,
       speed:
-        stats.speed + zephyr * 0.12 + (traits.swift ?? 0) * traitRates.swift[0] + (mod.speed || 0),
+        stats.speed +
+        (stats.mythic ? 0.2 : 0) +
+        zephyr * 0.12 +
+        (traits.swift ?? 0) * traitRates.swift[0] +
+        (mod.speed || 0),
       period: stats.cooldown,
       ready: 0,
       shield: Math.round(
@@ -168,12 +184,15 @@ export function simulateBattle(
     }
     return best
   }
-  function heal(a: Unit, b: Unit, value: number) {
+  function heal(a: Unit, b: Unit, value: number, type = 'heal') {
     if (!b.hp || tick >= 1200) return
-    const amount = Math.min(b.max - b.hp, Math.round(value * (1 + (a.mod.heal || 0))))
+    const amount = Math.min(
+      b.max - b.hp,
+      Math.round(value * (1 + (a.mod.heal || 0)) * (1 + a.stats.potency)),
+    )
     if (amount > 0) {
       b.hp += amount
-      emit('heal', a, b, amount)
+      emit(type, a, b, amount)
       empower(b)
     }
   }
@@ -242,6 +261,10 @@ export function simulateBattle(
     if (!dealt) return 0
     if (killed) {
       emit('death', a, b)
+      if (a.stats.bounty && rng.next() < a.stats.bounty) {
+        bonusGold[a.side]++
+        emit('gold', a, a, 1)
+      }
       if (a.mod.fang) {
         heal(a, a, a.max * a.mod.fang)
         const ally = nearest(a)
@@ -257,8 +280,9 @@ export function simulateBattle(
     if (type === 'hit' || type === 'crit') {
       const reflect = (b.mod.reflect || 0) + (b.form === 'bastion_golem' ? 0.23 : 0)
       if (reflect) hit(b, a, dealt * reflect, 'reflect')
-      const drain = (a.mod.drain || 0) + (a.form === 'cinder_zealot' ? 0.22 : 0)
-      if (drain) heal(a, a, dealt * drain)
+      if (b.thorns && a.stats.range < 3) hit(b, a, dealt * 0.18, 'thorns')
+      const drain = (a.mod.drain || 0) + a.stats.lifesteal
+      if (drain) heal(a, a, dealt * drain, 'lifesteal')
     }
     return dealt
   }
@@ -266,7 +290,34 @@ export function simulateBattle(
     if (rate > 0 && b.hp) {
       b.burner = a.id
       b.burningUntil = tick + 90
-      b.burn = Math.min(b.max * 0.25, b.burn + a.atk * rate)
+      b.burn = Math.min(b.max * 0.25, b.burn + a.atk * rate * (1 + a.stats.potency))
+    }
+  }
+  function chill(a: Unit, b: Unit) {
+    if (!b.hp) return
+    b.chilledUntil = tick + 60
+    emit('chill', a, b, 60)
+  }
+  function onHit(a: Unit, b: Unit) {
+    if (!b.hp) return
+    const { stun, poison, mythic, potency } = a.stats
+    if (stun && tick >= b.immuneUntil && rng.next() < stun) {
+      const duration = b.chief ? 9 : 18
+      b.stunnedUntil = tick + duration
+      b.immuneUntil = b.stunnedUntil + (b.chief ? 45 : 0)
+      emit('stun', a, b, duration)
+    }
+    if (a.stats.chill || potency) chill(a, b)
+    if (potency && a.form !== 'nova_archmage')
+      for (const c of teams[b.side]) if (c !== b && distance(b, c) <= 5) chill(a, c)
+    if (poison) {
+      if (!b.venom.length) b.poisonTick = tick + 15
+      b.poisonedUntil = tick + 90
+      for (let i = 0; i < Math.min(12, poison + Number(mythic)); i++) {
+        if (b.venom.length === 12) b.venom.shift()
+        b.venom.push({ source: a.id, power: a.atk * 0.055 })
+      }
+      emit('venom', a, b, b.venom.length)
     }
   }
   function strike(a: Unit, b: Unit, power: number) {
@@ -297,6 +348,7 @@ export function simulateBattle(
         (crit ? 1.7 + (a.mod.critDamage || 0) + (a.traits.lethal ?? 0) * traitRates.lethal[1] : 1),
       crit ? 'crit' : 'hit',
     )
+    onHit(a, b)
     if (crit && a.mod.comet) {
       burn(a, b, 0.12)
       const next = nearest(b, 9)
@@ -327,6 +379,7 @@ export function simulateBattle(
             if (!nova) emit('chain', previous, c)
             previous = c
             hit(a, c, power * 0.55, 'splash')
+            if (!nova || a.stats.potency) chill(a, c)
           }
         }
     }
@@ -399,12 +452,13 @@ export function simulateBattle(
   }
   for (const a of all) {
     if (!a.hp) continue
-    const b = target(a, a.form === 'shade_blink')
+    const b = target(a, !!a.ambush || a.form === 'shade_blink')
     if (!b) continue
-    if (a.form === 'shade_blink') {
+    if (a.ambush || a.form === 'shade_blink') {
+      const flank = a.ambush * (b.y === 1 ? 0.56 : 0.33)
       a.x = b.x + (a.side ? -0.6 : 0.6)
-      a.y = b.y
-      emit('blink', a, b)
+      a.y = b.y + flank
+      emit(a.ambush ? 'ambush' : 'blink', a, b)
     }
     if (a.form === 'vanguard_charger') {
       a.x = b.x + (a.side ? 1 : -1)
@@ -435,6 +489,16 @@ export function simulateBattle(
     for (let i = 0; i < all.length; i++) {
       const a = all[(i + start) % all.length]
       if (!a.hp) continue
+      if (a.venom.length && tick === a.poisonTick) {
+        a.poisonTick += 15
+        // Preserve kill credit for each contributor. Damage shares the normal per-second cap.
+        const amounts = new Map<number, number>()
+        for (const { source, power } of a.venom)
+          amounts.set(source, (amounts.get(source) ?? 0) + power)
+        for (const [source, power] of amounts) hit(all[source], a, power, 'poison')
+        if (tick >= a.poisonedUntil) a.venom.length = 0
+        if (!a.hp) continue
+      }
       if (tick % 30 === 0) {
         if (tick > 1200) {
           const loss = Math.min(a.hp, Math.ceil((a.max * (tick - 1200)) / 3000))
@@ -450,7 +514,10 @@ export function simulateBattle(
         if (a.mod.regen) heal(a, a, a.max * a.mod.regen)
       }
       if (!a.hp) continue
-      if (tick === 135 && a.barrel) explode(a)
+      if (tick < a.stunnedUntil) continue
+      if (tick >= 135 && a.barrel) explode(a)
+      const chilled = tick < a.chilledUntil
+      if (chilled && a.ready > tick) a.ready += 0.3
       const b = target(a)
       if (!b) continue
       if (a.boss) {
@@ -460,7 +527,7 @@ export function simulateBattle(
       if (!a.hp || !b.hp) continue
       const dist = Math.sqrt(distance(a, b))
       if (dist > a.range) {
-        const step = Math.min(dist, a.step) / dist
+        const step = Math.min(dist, a.step * (chilled ? 0.7 : 1)) / dist
         a.x += (b.x - a.x) * step
         a.y += (b.y - a.y) * step
         continue

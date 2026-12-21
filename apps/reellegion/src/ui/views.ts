@@ -12,7 +12,7 @@ import {
   armySnapshot,
   type Run,
   attributes,
-  bases,
+  bases, manualPrice, xpForLevel,
   blueprints,
   branches,
   computeNudgePreviews,
@@ -136,7 +136,7 @@ function stat(values: Record<string, number>) {
     .join(' · ')
 }
 export function deployedStats(u: Placement, run: Run) {
-  const base = attributes(u)
+  const base = attributes(u, run.manuals[u.unitId])
   const mods = effects(armySnapshot(run))
   return {
     hp: Math.max(1, Math.round(base.hp * (1 + (mods.hp || 0)))),
@@ -163,12 +163,19 @@ function badge(i: number) {
   if (!u || i >= ui.revealed) return ''
   const { hp, atk } = deployedStats(u, s)
   const total = u.level >= 3 ? 2 : 3
-  const pips = u.level >= 3 ? (u.xp - 3) % 2 : u.xp
+  const pips = u.level >= 3 ? Math.floor(2 * (u.xp - xpForLevel(u.level)) / (xpForLevel(u.level+1) - xpForLevel(u.level))) : u.xp
   const tier = u.level >= 10 ? 'legend' : u.level >= 6 ? 'heroic' : ''
   const count = Object.keys(u.traits ?? {}).length
-  const mark = (u.locked ? '🔒' : '') + (count ? '✦' + count : '')
+  const mark = (u.level >= 10 ? '♛' : u.level >= 6 ? '◆' : '') + (u.locked ? '🔒' : '') + (count ? '✦' + count : '')
   return `<span class="badge ${tier}" title="${unitStats(u)}">${mark ? `<strong>${mark}</strong>` : ''}<b>${t('badgeLevel', { n: u.level })} ${'★'.repeat(u.starTier)} <i>${'●'.repeat(pips) + '○'.repeat(total - pips)}</i></b>${power({atk,hp})}</span>`
 }
+export function canFastFuse() {
+  return !ui.spinning && (
+    s.bench.length > 0 || (s.army.length >= 2 && s.army.some((u, i) => i < ui.revealed && !u.locked))
+  )
+}
+const pickingDonor = () => ui.fastFuse && s.bench.length === 0 && ui.move < 0
+export const showDropTargets = () => ui.bench >= 0 || (!ui.fastFuse && ui.move >= 0)
 export function canFuse(target: number) {
   return target >= 0 && target < ui.revealed && (
     ui.bench >= 0 || (ui.move >= 0 && target !== ui.move && !s.army[ui.move]?.locked)
@@ -188,8 +195,9 @@ function targets(enemy: ReturnType<typeof waveArmy>) {
         const u = (right ? enemy.units : s.army)[i]
         const picked = !right && i >= 0 && ui.move === i
         const fuse = !right && canFuse(i)
-        const drop = !right && i < 0 && (ui.bench >= 0 || ui.move >= 0)
-        const cls = picked ? 'picked' : fuse ? 'fuseTarget' : drop ? 'dropTarget' : ''
+        const donor = !right && pickingDonor() && i >= 0 && i < ui.revealed && !s.army[i].locked
+        const drop = !right && i < 0 && showDropTargets()
+        const cls = picked ? 'picked' : fuse ? 'fuseTarget' : donor ? 'donorTarget' : drop ? 'dropTarget' : ''
         const name = u ? t('unit.' + (u.promotionId ?? u.unitId)) : t('cell')
         const label = fuse ? t('fuse') + ' · ' + name : name
         const statsLabel = right
@@ -222,8 +230,8 @@ function bench() {
   const battle = ui.collapsed && s.phase === 'prepare'
     ? b('battle', t('battle') + ' ▶', 'mint quickBattle', ui.spinning)
     : ''
-  const fast = s.phase === 'prepare' && s.bench.length
-    ? `<button class="fastFuse" data-act="fastFuse" aria-pressed="${ui.fastFuse}" aria-label="${t('fastFuse')}" ${ui.spinning ? 'disabled' : ''}>⚡ ${t('fuse')}</button>`
+  const fast = s.phase === 'prepare'
+    ? `<button class="fastFuse" data-act="fastFuse" aria-pressed="${ui.fastFuse}" aria-label="${t('fastFuse')}" ${canFastFuse() ? '' : 'disabled'}>⚡ ${t('fuse')}</button>`
     : ''
   return `<section class="roster"><div class="synergy">${counts()
     .map((n, i) =>
@@ -291,8 +299,8 @@ export function game() {
   const tip = ui.spinning ? null : s.tutorial === 'absorb' && ui.bench >= 0 ? 'place' : s.tutorial
   const enemy = waveArmy(s.wave, s.ascension)
   return `<div class="game ${s.phase} ${ui.collapsed ? 'collapsed' : ''}"><div class="right">${hud()}<div class="arena">${s.phase === 'prepare' ? targets(enemy) : ''}
- ${tip ? '<strong class="hint">' + t('tip' + tip) + '</strong>' : enemy.boss !== null ? '<strong class="hint">' + t('boss' + enemy.boss) + '</strong>' : ''}
- <div class="gain" hidden></div></div>${bench()}</div>${machine()}</div>`
+ ${tip ? '<strong class="hint">' + t('tip' + tip) + '</strong>' : s.phase === 'prepare' && enemy.waveTrait ? '<strong class="hint counter">⚠ ' + t('wave.' + enemy.waveTrait) + '</strong>' : enemy.boss !== null ? '<strong class="hint">' + t('boss' + enemy.boss) + '</strong>' : ''}
+ ${pickingDonor() ? '<div class="gain">' + t('pickDonor') + '</div>' : '<div class="gain" hidden></div>'}</div>${bench()}</div>${machine()}</div>`
 }
 export function shop() {
   const costs = forgeCost(s, ui.target === 'wild_gear', 'sunforge'),
@@ -301,16 +309,22 @@ export function shop() {
     target = ui.target === 'wild_gear' ? ui.target : 'gold_' + ui.target
   const source = strip[ui.tile]
   const relicOffers = s.offers.filter((id) => id in relics)
-  const coreOffers = s.offers.filter((id) => id in cores)
+  const coreOffers = s.offers.filter((id) => id in cores || bases.includes(id as Base))
   const corePage = !relicOffers.length || (ui.showCores && coreOffers.length > 0)
   const cards = (corePage ? coreOffers : relicOffers)
     .map((id) => {
+      const base = bases.find(key => key === id)
+      if (base) {
+        const title = t('manual.' + base) + ' ×' + ((s.manuals[base] ?? 0) + 1)
+        const body = art(base) + '<strong>' + title + '</strong><em>♥ ⚔ +18%<br>' + t('unit.' + base) + '</em>'
+        return `<article class="manual">${b('manual:' + base, body, 'detail')}${b('buy:' + base, price(manualPrice), 'gold', s.gold < manualPrice)}</article>`
+      }
       const cost = id in cores ? corePrice : relicPrice
       return `<article>${b('inspect:' + id, picture(id) + '<strong>' + t('item.' + id) + '</strong><em>' + description(id) + '</em>', 'detail')}${b('buy:' + id, price(cost), 'gold', s.gold < cost)}</article>`
     })
     .join('')
-  return `<div class="shopTop"><b>${price(s.gold)}</b><h2>${t('shop')}</h2>${close()}</div>
- <div class="cards">${cards || t('sold')}</div>${relicOffers.length && coreOffers.length ? b('more', t('cores') + ' ⇄ ' + t('relics'), 'more' + (corePage ? ' on' : '')) : ''}<div class="smith"><h3>✦ ${t('strip')} ✦</h3>
+  return `<div class="shopTop"><b>${price(s.gold)}</b><h2>${t('shop')}</h2><div>${b('undo','↶','',!s.undo.length,t('undo'))}${close()}</div></div>
+ <div class="cards">${cards || t('sold')}</div>${relicOffers.length && coreOffers.length ? b('more', t('manuals') + ' · ' + t('cores') + ' ⇄ ' + t('relics'), 'more' + (corePage ? ' on' : '')) : ''}<div class="smith"><h3>✦ ${t('strip')} ✦</h3>
  <div class="row">${seq(3, (i) => b('col:' + i, t('column', { n: i + 1 }), i === ui.col ? 'on' : ''))}</div>
  <div class="row strip">${strip.map((id, i) => b('tile:' + i, tile(id), i === ui.tile ? 'picked' : '', false, String(i + 1))).join('')}</div>
  <div class="transform">${tile(source)}<b>➜</b>${art('hammer')}<b>➜</b>${tile(target)}</div>
@@ -350,7 +364,9 @@ export function fusionPreview(index: number, target: number, ally = false) {
     stats = deployedStats(next, nextState)
   const names = imprintNames(events)
   const donor = (ally ? s.army : s.bench)[index]
-  const mode = donor.unitId === unit.unitId ? t('sameClass') : t('crossImprint')
+  const ratio = 0.5 + (effects(s).absorb || 0)
+  const mode = donor.unitId === unit.unitId ? t('sameClass') : t('crossImprint') +
+    (unit.bonusHp <= 720 && unit.bonusAtk <= 60 ? ' · ' + Math.round(100 * ratio) + '%' : '')
   return (
     `✦ ${mode} · ` +
     `${statChange(old, stats)} · +${next.xp - unit.xp} ${t('xp')}` +
@@ -405,6 +421,12 @@ function unitActions(index: number) {
 export function inspect(id: string) {
   const [kind, num] = id.split(':'),
     i = +num
+  if (kind === 'manual') {
+    const rank = s.manuals[num as Base] ?? 0
+    const count = s.phase === 'shop' ? rank + ' → ' + (rank+1) : '×' + rank
+    return shell('manual.' + num, art(num) + '<h3>' + t('unit.' + num) + ' · ' + count +
+      '</h3><p>' + t('manualRule') + '</p><p>' + t('perk.' + num) + '</p>')
+  }
   if (kind === 'syn')
     return shell(
       factions[i],
@@ -416,10 +438,25 @@ export function inspect(id: string) {
       u = right ? enemy.units[i] : kind === 'unit' ? s.army[i] : s.bench[i]
     const form = u.promotionId ?? u.unitId,
       boss = right && bossKey(enemy.boss, i)
+    const rank = right ? 0 : s.manuals[u.unitId] ?? 0
+    const stats = attributes(u,rank)
+    const statuses = (['stun','chill','poison','lifesteal'] as const)
+      .filter(key => stats[key] || (key === 'chill' && stats.potency))
+      .map(key => {
+        if (key === 'chill') return t('status.' + key)
+        const value = key === 'poison' ? '+' + (stats.poison + Number(stats.mythic))
+          : Math.round(Math.min(1, stats[key]) * 100) + '%'
+        return t('status.' + key) + ' ' + value
+      })
+    const mastery = u.level >= 10 ? '♛ ' + t('mythic') + ' +35%' : u.level >= 6 ? '◆ ' + t('apex') + ' +15%' : ''
+    const breakthrough: Record<string, number> = stats.role === 'carry' ? {speed:0.15,crit:0.06}
+      : stats.role === 'support' ? {speed:0.15} : {shield:0.1}
+    if (stats.mythic) breakthrough.speed = (breakthrough.speed ?? 0) + 0.2
+    const details = [mastery, u.level >= 6 ? stat(breakthrough) : '', rank ? t('manual.' + u.unitId) + ' ×' + rank : '', ...statuses].filter(Boolean).join(' · ')
     return shell(
       boss || 'unit.' + form,
       '<div class="unitInfo">' + art(boss || form, right) +
-        `<h3>${t('level', { n: u.level })} ${'★'.repeat(u.starTier)} ${'xp' in u ? t('xp') + ' ' + u.xp : ''}</h3>${right ? t('armyTotal') + ' · ' + t('hp') + ' ' + compact(enemy.budget![0]) + ' · ' + t('atk') + ' ' + compact(enemy.budget![1]) : unitStats(u)}
+        `<h3>${t('level', { n: u.level })} ${'★'.repeat(u.starTier)} ${'xp' in u ? t('xp') + ' ' + u.xp + '/' + xpForLevel(u.level + 1) : ''}</h3>${right ? t('armyTotal') + ' · ' + t('hp') + ' ' + compact(enemy.budget![0]) + ' · ' + t('atk') + ' ' + compact(enemy.budget![1]) : unitStats(u)}
  <p>${
    boss
      ? ''
@@ -428,7 +465,7 @@ export function inspect(id: string) {
        attributes(u)
          .factions.map((f) => t(f))
          .join(' / ')
- }</p></div><div class="unitTools">${traitList(u)}${kind === 'unit' ? unitActions(i) : ''}</div>`,
+ }</p><strong class="mastery">${details}</strong></div><div class="unitTools">${traitList(u)}${kind === 'unit' ? unitActions(i) : ''}</div>`,
     )
   }
   if (id in units)
@@ -559,7 +596,9 @@ export function modal() {
     case 'gear':
       return shell(
         'gear',
-        [...s.relicIds, ...s.coreIds, ...s.decreeIds]
+        bases.filter(id => s.manuals[id])
+          .map(id => b('manual:' + id, art(id) + t('manual.' + id) + ' ×' + s.manuals[id], 'wide'))
+          .join('') + [...s.relicIds, ...s.coreIds, ...s.decreeIds]
           .map((id) => b('inspect:' + id, picture(id) + t('item.' + id), 'wide'))
           .join('') || t('empty'),
       )

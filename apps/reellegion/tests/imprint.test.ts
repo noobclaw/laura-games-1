@@ -15,6 +15,10 @@ import {
   serializeSave,
   simulateBattle,
   levelAt,
+  xpForLevel,
+  bases,
+  branches,
+  enemyStats,
   packTraits,
   unpackTraits,
   type Base,
@@ -142,7 +146,8 @@ it('packs eight fully geared, locked and imprinted heroes below 2048 bytes', () 
     row: Math.floor(i / 3),
     traits: { swift: 5, scorch: 5, lethal: 5, midas: 5, chaos: 5 },
   }))
-  s.magnetStacks = 37
+  s.magnetStacks = 10
+  s.manuals = Object.fromEntries(bases.map((id) => [id, 999]))
   s.crownReady = s.flameReady = true
   s.coreIds = Object.keys(cores)
   s.relicIds = Object.keys(relics)
@@ -243,15 +248,17 @@ it('uses three independent bits for each of the seven signatures', () => {
   expect(unpackTraits(packTraits(traits))).toEqual(traits)
 })
 
-it('levels every two XP past the first promotion with no level ceiling', () => {
+it('keeps M7 timing up to Mythic and increases XP costs thereafter without a ceiling', () => {
   expect([0, 1, 2, 3, 4, 5, 7, 9, 11, 17, 19, 1999].map(levelAt)).toEqual([
-    1, 2, 2, 3, 3, 4, 5, 6, 7, 10, 11, 1001,
+    1, 2, 2, 3, 3, 4, 5, 6, 7, 10, 10, 40,
   ])
   let s = createState()
   Object.assign(s.army[0], { level: 3, xp: 3, promotionId: 'bastion_golem' })
   for (let level = 4; level <= 23; level++) {
-    s.bench = [fighter('aegis_pawn')]
-    s = applyAction(s, absorb).nextState
+    s.bench = Array.from({ length: (xpForLevel(level) - xpForLevel(level - 1)) / 2 }, () =>
+      fighter('aegis_pawn'),
+    )
+    s = applyAction(s, { type: 'ABSORB_ALL_BENCH', target: 0 }).nextState
     expect(s.army[0].level).toBe(level)
   }
 })
@@ -304,4 +311,93 @@ it('bulk feed grants each bonus, queues one promotion above Lv3 and undoes atomi
   expect(
     applyAction(deserializeAndHealSave(serializeSave(fed)), { type: 'UNDO' }).nextState,
   ).toEqual(s)
+})
+
+it('migrates old saves, sanitizes ranks and preserves undo across a shop reload', () => {
+  const start = createState()
+  start.gold = 100
+  const shop = applyAction(start, { type: 'OPEN_SHOP' }).nextState
+  const id = bases.find((key) => shop.offers.includes(key))!
+  const buy = { type: 'BUY_MANUAL', id } as const
+  const first = applyAction(shop, buy).nextState
+  expect(first.gold).toBe(93)
+  expect(first.manuals).toEqual({ [id]: 1 })
+  expect(applyAction(first, buy).nextState).toBe(first)
+  const poor = { ...shop, gold: 6 }
+  expect(applyAction(poor, buy).nextState).toBe(poor)
+  expect(
+    applyAction(deserializeAndHealSave(serializeSave(first)), { type: 'UNDO' }).nextState,
+  ).toEqual(shop)
+  const legacy = deserializeAndHealSave({
+    ...shop,
+    manuals: undefined,
+    undo: [{ ...start, manuals: undefined }],
+  })
+  expect(legacy.manuals).toEqual({})
+  expect(legacy.undo[0].manuals).toEqual({})
+  expect(
+    deserializeAndHealSave({ ...shop, manuals: { unknown: 2, aegis_pawn: -1, lance_rider: 2.7 } })
+      .manuals,
+  ).toEqual({ lance_rider: 2 })
+})
+it.each(bases)('stacks %s manuals and carries their bonus through either promotion', (id) => {
+  const buy = { type: 'BUY_MANUAL', id } as const
+  let s = createState()
+  s.gold = 100
+  s.army = [fighter(id), { ...fighter(id), row: 0 }]
+  s.bench = [fighter(id), fighter(id)]
+  s.phase = 'shop'
+  for (let n = 1; n <= 2; n++) {
+    s.offers = [id]
+    s = applyAction(s, buy).nextState
+    expect(s.manuals[id]).toBe(n)
+  }
+  s = applyAction(s, { type: 'CLOSE_SHOP' }).nextState
+  s = applyAction(s, { type: 'ABSORB_ALL_BENCH', target: 0 }).nextState
+  for (const promotionId of branches[id]) {
+    const promoted = applyAction(s, { type: 'CHOOSE_PROMOTION', index: 0, promotionId }).nextState
+    const saved = deserializeAndHealSave(serializeSave(promoted))
+    const snap = armySnapshot(saved)
+    expect(snap.manuals?.[bases.indexOf(id)]).toBe(2)
+    expect(saved.army[0].promotionId).toBe(promotionId)
+    snap.passive = {}
+    const deployed = enemyStats(snap)
+    saved.army.forEach((u, i) => {
+      const base = attributes(u)
+      expect(deployed[i]).toEqual({
+        hp: Math.round(base.hp * 1.36),
+        atk: Math.round(base.atk * 1.36),
+      })
+    })
+  }
+})
+it('applies signature class bonuses per rank and preserves role breakthroughs', () => {
+  const stats = (id: Base) => attributes(fighter(id), 2)
+  expect(stats('aegis_pawn')).toMatchObject({ stun: 0.16, shield: 0.16 })
+  expect(stats('bolt_marksman')).toMatchObject({ speed: 1.2, chill: true })
+  expect(stats('lance_rider')).toMatchObject({ lifesteal: 0.2, move: 0.16 })
+  expect(stats('ember_weaver').potency).toBe(0.4)
+  expect(stats('clockwork_blade')).toMatchObject({ crit: 0.16, poison: 2 })
+  expect(stats('alch_tinker')).toMatchObject({ poison: 2, bounty: 0.5 })
+  expect(stats('wild_jester')).toMatchObject({ lifesteal: 0.16, crit: 0.16 })
+  expect(attributes({ ...fighter('aegis_pawn'), level: 6 })).toMatchObject({
+    stun: 0.12,
+    shield: 0.4,
+  })
+  expect(
+    attributes({ ...fighter('ember_weaver'), level: 6, promotionId: 'sun_cleric' }).lifesteal,
+  ).toBe(0.27)
+  const mythic = attributes({
+    ...fighter('bolt_marksman', 2),
+    level: 10,
+    bonusHp: 100,
+    bonusAtk: 55,
+  })
+  expect(mythic.hp).toBe(
+    Math.round((114 * 1.6 * (1 + 9 * 0.11) + 100 * (1 + 9 * 0.11 * 0.35)) * 1.35),
+  )
+  expect(mythic.atk).toBe(
+    Math.round((21 * 1.6 * (1 + 9 * 0.36) + 55 * (1 + 9 * 0.36 * 0.35)) * 1.35),
+  )
+  expect(mythic.mythic).toBe(true)
 })

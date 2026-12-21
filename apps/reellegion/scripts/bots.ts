@@ -4,6 +4,8 @@ import {
   createState,
   computeNudgePreviews,
   branches,
+  bases,
+  manualPrice,
   shrineAt,
   shrineOptions,
   spinCost,
@@ -27,7 +29,9 @@ function checkNumbers(value: unknown): void {
   if (value && typeof value === 'object')
     for (const child of Object.values(value)) checkNumbers(child)
 }
-export function play(seed: number, greedy: boolean, profile = emptyMeta(), ascension = 0) {
+export type Strategy = 'tall' | 'wide' | 'random'
+export function play(seed: number, strategy: Strategy, profile = emptyMeta(), ascension = 0) {
+  const greedy = strategy !== 'random'
   const rng = createRng(seed ^ 0x72cb1d)
   let s = createState(seed, profile)
   const wins: number[] = []
@@ -42,6 +46,17 @@ export function play(seed: number, greedy: boolean, profile = emptyMeta(), ascen
   act({ type: 'START_RUN', seed, tutorial: false, ascension })
   function arrange() {
     while (s.bench.length) {
+      // Free a slot for a missing backline rather than keeping six identical frontliners.
+      if (greedy && s.army.length >= 6 && !s.army.some((p) => p.unitId === s.bench[0].unitId)) {
+        const index = s.army.findIndex(
+          (p, i) => i > 0 && !p.xp && s.army.some((q, j) => j < i && q.unitId === p.unitId),
+        )
+        if (index > 0) {
+          act({ type: 'FUSE_ALLY', index, target: 0 })
+          if (s.army[0].level >= 3 && !s.army[0].promotionId)
+            act({ type: 'CHOOSE_PROMOTION', index: 0, promotionId: branches[s.army[0].unitId][0] })
+        }
+      }
       const u = s.bench[0],
         ranged = ['bolt_marksman', 'ember_weaver', 'alch_tinker', 'wild_jester'].includes(u.unitId)
       const cells = Array.from({ length: 9 }, (_, i) => ({
@@ -50,19 +65,20 @@ export function play(seed: number, greedy: boolean, profile = emptyMeta(), ascen
       })).filter((c) => !s.army.some((p) => p.col === c.col && p.row === c.row))
       const same = s.army.findIndex((p) => p.unitId === u.unitId)
       const open = s.army.length < 6 + (s.passive.army || 0)
-      if (open && (greedy ? same < 0 && s.army.length < 5 : rng.int(4) !== 0)) {
+      if (open && (greedy ? same < 0 : rng.int(4) !== 0)) {
         const cell = greedy ? cells[ranged ? 0 : cells.length - 1] : cells[rng.int(cells.length)]
         act({ type: 'PLACE_UNIT', index: 0, ...cell })
       } else {
-        const carry = s.army.findIndex((p) => p.unitId === 'bolt_marksman')
-        const healer = s.army.findIndex((p) => p.unitId === 'ember_weaver' && !p.promotionId)
-        const target = greedy
-          ? healer >= 0 && s.army[0].xp >= 2
-            ? healer
-            : carry >= 0 && s.army[0].xp >= 3 && s.army[carry].xp < s.army[0].xp * 1.7
-              ? carry
-              : 0
-          : rng.int(s.army.length)
+        // Focus a marksman and guard, or distribute XP across the full formation.
+        let target = 0
+        if (!greedy) target = rng.int(s.army.length)
+        else if (strategy === 'wide') {
+          const score = (i: number) => s.army[i].xp - Number(s.army[i].unitId === u.unitId) * 3
+          for (let i = 1; i < s.army.length; i++) if (score(i) < score(target)) target = i
+        } else {
+          const carry = s.army.findIndex((p) => p.unitId === 'bolt_marksman')
+          if (carry >= 0 && s.army[carry].xp <= s.army[0].xp * 1.6) target = carry
+        }
         act({ type: 'ABSORB_UNIT', index: 0, target })
         const p = s.army[target]
         if (p.level >= 3 && !p.promotionId)
@@ -78,7 +94,7 @@ export function play(seed: number, greedy: boolean, profile = emptyMeta(), ascen
     }
   }
   while (s.phase === 'prepare') {
-    const limit = greedy ? 4 : 1 + rng.int(5)
+    const limit = greedy ? 4 : rng.int(5)
     for (let n = 0; n < limit; n++) {
       const cost = spinCost(s.spins, s)
       if (
@@ -131,8 +147,15 @@ export function play(seed: number, greedy: boolean, profile = emptyMeta(), ascen
         'treasury',
         'bell',
       ]
+      const manual = bases.find((id) => s.offers.includes(id))
+      const matching =
+        manual &&
+        s.army.some((u) => u.unitId === manual) &&
+        (strategy === 'wide' || manual === 'bolt_marksman' || manual === 'aegis_pawn')
       const choice = greedy
-        ? priority.find((id) => s.offers.includes(id))
+        ? matching
+          ? manual
+          : priority.find((id) => s.offers.includes(id))
         : s.offers[rng.int(s.offers.length)]
       const col = s.wave % 3
       const tile = windowAt(s).find(
@@ -140,6 +163,8 @@ export function play(seed: number, greedy: boolean, profile = emptyMeta(), ascen
       )
       if (
         greedy &&
+        !matching &&
+        !choice &&
         tile &&
         s.gold >= forgeCost(s, true, 'sunforge') + 6 &&
         s.strips[col].filter((t) => t === 'wild_gear').length < 2
@@ -153,11 +178,25 @@ export function play(seed: number, greedy: boolean, profile = emptyMeta(), ascen
         })
       } else if (
         choice &&
-        s.gold >= (choice in cores ? corePrice : relicPrice) + (greedy && s.wave % 5 ? 6 : 0)
+        s.gold >=
+          (choice === manual ? manualPrice : choice in cores ? corePrice : relicPrice) +
+            (greedy && s.wave % 5 ? 6 : 0)
       ) {
-        act({ type: choice in cores ? 'BUY_CORE' : 'BUY_RELIC', id: choice })
+        if (choice === manual) act({ type: 'BUY_MANUAL', id: manual })
+        else act({ type: choice in cores ? 'BUY_CORE' : 'BUY_RELIC', id: choice })
       }
       act({ type: 'CLOSE_SHOP' })
+    }
+    if (!greedy && s.army.length > 1 && rng.int(2)) {
+      const [index, target] = rng.sample(
+        s.army.map((_, i) => i),
+        2,
+      )
+      act({ type: 'FUSE_ALLY', index, target })
+      const i = target - Number(index < target)
+      const u = s.army[i]
+      if (u.level >= 3 && !u.promotionId)
+        act({ type: 'CHOOSE_PROMOTION', index: i, promotionId: branches[u.unitId][rng.int(2)] })
     }
     const w = s.wave
     act({ type: 'START_BATTLE' })
@@ -210,15 +249,15 @@ export function play(seed: number, greedy: boolean, profile = emptyMeta(), ascen
   return { wins, s }
 }
 export function simulate(count = 500) {
-  return [true, false].map((greedy) => {
+  return (['tall', 'wide', 'random'] as const).map((strategy) => {
     const wins = Array<number>(21).fill(0)
     let jackpots = 0
     for (let i = 1; i <= count; i++) {
-      const run = play(i, greedy)
+      const run = play(i, strategy)
       for (const w of run.wins) wins[w]++
       jackpots += run.s.jackpots
     }
-    return { greedy, wins, jackpots, average: jackpots / count }
+    return { strategy, wins, jackpots, average: jackpots / count }
   })
 }
 export function progression() {
@@ -227,7 +266,7 @@ export function progression() {
   for (let i = 1; i <= 200; i++) {
     const before = meta.shards,
       ascension = Math.min(10, Math.floor((i - 1) / 3))
-    let { s } = play(5000 + i, true, meta, ascension)
+    let { s } = play(5000 + i, 'tall', meta, ascension)
     const earned = s.meta.shards - before
     for (const [id, cost] of metaTree) {
       if (s.meta.nodes.includes(id)) continue

@@ -1,3 +1,4 @@
+import { manualPrice } from './data/manuals'
 import {
   armySnapshot,
   createState,
@@ -200,6 +201,7 @@ export function applyAction(
         Object.keys(cores).filter((id) => !s.coreIds.includes(id)),
         2,
       ),
+      ...rng.sample(bases, 1),
     ]
   }
   function reward(win: ReturnType<typeof roll>) {
@@ -364,20 +366,25 @@ export function applyAction(
         const [donorUnit] = source.splice(donorIndex, 1)
         const sameClass = target.unitId === donorUnit.unitId
         const { traits, changed } = imprint(target, donorUnit, ally)
-        if (mod.magnet) s.magnetStacks++
+        if (s.magnetStacks < mod.magnet) s.magnetStacks++
         if (mod.resonant_anvil) s.gold += mod.resonant_anvil
+        // Bound a single transfer so a chain of trained donors cannot compound.
         const donor = attributes(donorUnit)
         const ratio = (sameClass ? 0.65 : 0.5) + (mod.absorb || 0)
         const xp = target.xp + (sameClass ? 2 : 1) + (mod.xp || 0)
-        const inherit = (base: number, value: number) =>
-          Math.min(1e103, (Math.round(base * 100) + Math.round(value * ratio * 100)) / 100)
+        const inherit = (base: number, value: number, threshold: number) => {
+          // Full early inheritance, diminishing gains beyond the training threshold.
+          const excess = Math.max(0, base / threshold - 1)
+          const gain = (Math.min(value, threshold * 2.5) * ratio) / (1 + (4 * excess) ** 3)
+          return Math.round((base + gain) * 100) / 100
+        }
         target = {
           ...target,
           traits,
           xp,
           level: levelAt(xp),
-          bonusHp: inherit(target.bonusHp, donor.hp),
-          bonusAtk: inherit(target.bonusAtk, donor.atk),
+          bonusHp: inherit(target.bonusHp, donor.hp, 720),
+          bonusAtk: inherit(target.bonusAtk, donor.atk, 60),
         }
         for (const trait of changed)
           events.push({ type: 'imprint', target: recipient, trait, stacks: traits[trait] })
@@ -418,6 +425,13 @@ export function applyAction(
       refresh()
       break
     }
+    case 'BUY_MANUAL':
+      if (!shop || s.gold < manualPrice || !bases.includes(a.id) || !s.offers.includes(a.id))
+        return reject()
+      s.gold -= manualPrice
+      s.manuals = { ...s.manuals, [a.id]: (s.manuals[a.id] ?? 0) + 1 }
+      s.offers = s.offers.filter((id) => id !== a.id)
+      break
     case 'BUY_RELIC':
     case 'BUY_CORE': {
       const relic = a.type === 'BUY_RELIC',

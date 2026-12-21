@@ -150,7 +150,7 @@ it('offers three decrees on judgments and continues past wave 20', () => {
         army: [
           {
             ...fighter('bolt_marksman'),
-            bonusHp: 10 * waveArmy(wave).budget![0],
+            bonusHp: 30 * waveArmy(wave).budget![0],
             bonusAtk: waveArmy(wave).budget![0],
           },
         ],
@@ -211,6 +211,22 @@ it('recovers banked M6 XP and preserves high levels, traits and large fusion bon
     bonusHp: 1e20,
   })
   const upgraded = load(save(s))
-  expect(upgraded.army[0]).toEqual({ ...s.army[0], level: 21 })
+  expect(upgraded.army[0]).toEqual({ ...s.army[0], level: 12 })
   expect(load(save(upgraded))).toEqual(upgraded)
+})
+
+it('normalizes exponential M7 inheritance on legacy heroes and their undo snapshots', () => {
+  const s = createState()
+  Object.assign(s.army[0], {
+    level: 100,
+    xp: 197,
+    promotionId: 'bastion_golem',
+    bonusHp: 1e26,
+    bonusAtk: 1e18,
+  })
+  const legacy = { ...s, manuals: undefined }
+  const migrated = load({ ...legacy, undo: [legacy] })
+  expect(migrated.army[0]).toMatchObject({ xp: 197, level: 19, bonusHp: 2400, bonusAtk: 240 })
+  expect(migrated.undo[0].army).toEqual(migrated.army)
+  expect(load(save(migrated))).toEqual(migrated)
 })

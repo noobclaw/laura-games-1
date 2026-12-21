@@ -10,7 +10,7 @@ export const relics = {
   compass: { diagonal: 0.5 },
   spool: { maxNudge: 1 },
   prism: { wild: 0.08 },
-  magnet: { magnet: 1, absorb: 0.15 },
+  magnet: { magnet: 10, absorb: 0.15 },
   lens: { crit: 0.12 },
   talon: { critDamage: 0.6 },
   fang: { fang: 0.12 },

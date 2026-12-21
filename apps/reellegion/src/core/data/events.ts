@@ -35,7 +35,17 @@ export function shrineOptions(s: Run) {
       return []
   }
 }
-export const levelAt = (xp: number) => (xp >= 3 ? 3 + Math.floor((xp - 3) / 2) : xp >= 1 ? 2 : 1)
+// Mythic levels cost 4, 8, 12 ... XP. Keep the original awakening and mastery timing.
+export const xpForLevel = (level: number) =>
+  level > 10 ? 17 + 2 * (level - 10) * (level - 9) : Math.max(0, 2 * level - 3)
+export const levelAt = (xp: number) =>
+  xp > 17
+    ? 10 + Math.floor((Math.sqrt(1 + 2 * (xp - 17)) - 1) / 2)
+    : xp >= 3
+      ? 3 + Math.floor((xp - 3) / 2)
+      : xp >= 1
+        ? 2
+        : 1
 export function visit(s: Run, choice: number) {
   const rng = createRng(seedFromString('offering/' + s.seed + '/' + s.wave))
   switch (shrineAt(s)) {

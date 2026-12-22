@@ -81,17 +81,17 @@ export const platformBridge = {
     adapter?.ready()
   },
   mirrorSave(raw: string) {
-    adapter?.write(raw)
+    return adapter?.write(raw)
   },
   loadMirroredSave() {
     return adapter?.read()
   },
   isOnlinePvpEnabled: () => !!adapter?.online.available,
-  isRewardedAdsEnabled: () => !!adapter?.ads.available,
+
   get online() {
     return adapter?.online
   },
-  get ads() {
-    return adapter?.ads
-  },
+}
+export function tapRuntime(){
+  return adapter
 }

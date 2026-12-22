@@ -15,7 +15,14 @@ export type ArmySnapshot = Gear & {
   budget?: number[]
 }
 export type Fighter = Placement & { xp: number }
+export type Theme = 'classic' | 'sunforge' | 'eclipse'
 export type Profile = {
+  themes: string[]
+  activeTheme: Theme
+  collectorPass?: boolean
+  allBlueprints?: boolean
+  adCount?: number
+  shortcutBonus?: boolean
   shards: number
   nodes: string[]
   receipts: Record<string, true>
@@ -36,6 +43,7 @@ export type Run = Gear & {
   blueprint: number
   tutorial: 'spin' | 'nudge' | 'absorb' | 'battle' | null
   gold: number
+  revived?: boolean
   hearts: number
   magnetStacks: number
   pity: number
@@ -61,6 +69,12 @@ export type Run = Gear & {
 export type Snapshot = Run & { meta: Profile }
 export type GameState = Snapshot & { undo: Snapshot[]; practice: GameState | null }
 export type Action =
+  | {type:'GRANT_IAP'; productId:string; transactionId:string}
+  | {type:'RESTORE_ENTITLEMENTS'; productIds:string[]}
+  | {type:'SET_THEME'; theme: Theme}
+  | {type:'REVIVE_RUN'; receipt?: string}
+  | {type:'GRANT_GROWTH'; receipt:string; inRun?:boolean}
+  | {type:'GRANT_VIDEO'; receipt:string; slot:'gold'|'refill'|'supply'|'bonus'; amount?:number}
   | {
       type: 'START_RUN'
       seed: number
@@ -105,6 +119,8 @@ export const fighter = (unitId: Base, starTier = 0): Fighter => ({
   xp: 0,
 })
 export const emptyMeta = (): Profile => ({
+  themes: ['classic'],
+  activeTheme: 'classic',
   shards: 0,
   nodes: [],
   receipts: {},

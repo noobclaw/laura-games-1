@@ -1,3 +1,4 @@
+import { growthEnabled, storeEnabled } from './channel'
 import {
   createState,
   emptyMeta,
@@ -37,6 +38,15 @@ const strings = (v: unknown, pool?: string[]) => [
 ]
 function healMeta(m: Dict): Profile {
   const meta = emptyMeta()
+  meta.themes.push(...strings(m.themes,['sunforge','eclipse']))
+  if (m.allBlueprints === true) meta.allBlueprints = true
+  if (storeEnabled && m.collectorPass === true) meta.collectorPass = true
+  if (growthEnabled) {
+    if (m.shortcutBonus === true) meta.shortcutBonus = true
+    if (num(m.adCount)) meta.adCount = num(m.adCount)
+  }
+  if ((m.activeTheme === 'eclipse' || m.activeTheme === 'sunforge') && meta.themes.includes(m.activeTheme))
+    meta.activeTheme = m.activeTheme
   meta.shards = num(m.shards ?? m.emberShards)
   meta.nodes = strings(m.nodes ?? m.unlockedNodes ?? m.metaNodes)
   meta.achievements = strings(m.achievements)
@@ -76,6 +86,7 @@ function healSnapshot(raw: Dict): Snapshot {
   const rng = list(raw.rng)
   if (rng.length === 4 && rng.every((x) => num(x, -1, 4294967295) === x) && rng.some(Boolean))
     s.rng = rng as typeof s.rng
+  if (growthEnabled && raw.revived === true) s.revived = true
   s.gold = num(raw.gold, s.gold)
   s.spins = num(raw.spins, 0, 1000000)
   s.jackpots = num(raw.jackpots)
@@ -97,7 +108,7 @@ function healSnapshot(raw: Dict): Snapshot {
   )
   s.choices = strings(raw.choices, Object.keys(decrees))
   s.extraNudges = shrineAt(s) === 'vault' ? num(raw.extraNudges, 0, 2) : 0
-  s.nudges = num(raw.nudges, 1, nudgeCap(s) + (shrineAt(s) === 'pawn' ? 2 : 0))
+  s.nudges = num(raw.nudges, 1, nudgeCap(s) + (shrineAt(s) === 'pawn' ? 2 : 0) + (growthEnabled ? 2 : 0))
   s.strips = s.strips.map((strip, col) => {
     const tiles = list(list(raw.strips)[col])
     return tiles.length >= 6 &&

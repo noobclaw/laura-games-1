@@ -9,6 +9,7 @@ struct WebGameView: UIViewRepresentable {
     func updateUIView(_ uiView: WKWebView, context: Context) {}
 }
 
+@MainActor
 private final class Handler: NSObject, WKScriptMessageHandler {
     weak var owner: GameHost?
     func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
@@ -16,11 +17,17 @@ private final class Handler: NSObject, WKScriptMessageHandler {
     }
 }
 
+@MainActor
 final class GameHost: NSObject, ObservableObject, WKNavigationDelegate {
     @Published var ready = false
     @Published var failed = false
     let web: WKWebView
     private let server = LocalStaticServer(root: Bundle.main.bundleURL.appendingPathComponent("WebBundle"))
+    private lazy var store = StoreKitManager { [weak self] payload in
+        self?.web.callAsyncJavaScript(
+            "window.dispatchEvent(new CustomEvent('reellegion-iap', {detail: payload}))",
+            arguments: ["payload": payload], in: nil, in: .page, completionHandler: nil)
+    }
     private var address: URL?
     private var retries = 0
     private var generation = 0
@@ -35,6 +42,7 @@ final class GameHost: NSObject, ObservableObject, WKNavigationDelegate {
         web = WKWebView(frame: .zero, configuration: config)
         super.init()
         handler.owner = self
+        _ = store
         web.navigationDelegate = self
         web.isOpaque = false
         web.backgroundColor = UIColor(red: 17/255, green: 21/255, blue: 44/255, alpha: 1)
@@ -101,7 +109,11 @@ final class GameHost: NSObject, ObservableObject, WKNavigationDelegate {
               let payload = message.body as? [String: Any], let action = payload["action"] as? String else { return }
         let value = payload["value"] as? String ?? ""
         switch action {
+        case "purchaseIap": Task { await store.purchase(value) }
+        case "restoreIap": Task { await store.restore() }
+        case "ackIap": Task { await store.acknowledge(value) }
         case "ready":
+            Task { await store.ready() }
             watchdog?.cancel()
             ready = true
             retries = 0

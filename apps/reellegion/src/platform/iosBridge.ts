@@ -1,4 +1,4 @@
-type Action = 'ready' | 'openPrivacy' | 'requestReview' | 'shareImage' | 'haptic'
+type Action = 'purchaseIap' | 'restoreIap' | 'ackIap' | 'ready' | 'openPrivacy' | 'requestReview' | 'shareImage' | 'haptic'
 declare global {
   interface Window {
     webkit?: {

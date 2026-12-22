@@ -2,15 +2,18 @@ import { defineConfig, loadEnv } from 'vite'
 export default defineConfig(({ mode }) => {
   const tap = loadEnv(mode, process.cwd()).VITE_CHANNEL === 'taptap_h5'
   return {
+    define: { __H5__: JSON.stringify(tap) },
     plugins: [
       {
         name: 'channel-resources',
         enforce: 'pre',
         transform(code, id) {
-          if (!tap && /src\/i18n\/[^/]+\.json$/.test(id)) {
+          if (/src\/i18n\/[^/]+\.json$/.test(id)) {
             const dict = JSON.parse(code)
-            delete dict.upgrade
-            delete dict.video
+            for (const key of Object.keys(dict)) {
+              const growth = key.startsWith('gift.') || ['upgrade','video'].includes(key)
+              if (tap ? key.startsWith('iap.') : growth) delete dict[key]
+            }
             return JSON.stringify(dict)
           }
         },

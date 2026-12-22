@@ -1,3 +1,4 @@
+import {growthEnabled,storeEnabled} from '../core/channel'
 import {
   createState,
   applyAction,
@@ -55,7 +56,15 @@ function persist(next: typeof state, report: typeof summary, stack: typeof histo
     platformBridge.mirrorSave(raw)
   } catch {}
 }
-export function dispatch(action: Action) {
+export function dispatch(action: Action): ReturnType<typeof applyAction>['events'] | null {
+  const delivery = storeEnabled && (action.type==='GRANT_IAP' || action.type==='RESTORE_ENTITLEMENTS')
+  if(delivery && state.practice){
+    const practice=state
+    state=practice.practice!
+    const result=dispatch(action)
+    state={...practice,practice:state}
+    return result
+  }
   const previous = state
   // Home actions may be taken while a tutorial, promotion or combat lock is saved.
   // Keep the active run frozen and only apply permanent purchases to the profile.
@@ -73,6 +82,7 @@ export function dispatch(action: Action) {
   }
   let report = { ...summary },
     stack = history.slice()
+  if(growthEnabled && action.type==='GRANT_VIDEO' && action.slot==='bonus') report.shards*=2
   if (action.type === 'START_RUN') report = fresh()
   if (action.type === 'UNDO') report = stack.pop() ?? report
   else if (nextState.undo.length > previous.undo.length) stack.push(summary)
@@ -103,7 +113,7 @@ export function dispatch(action: Action) {
     }
   } catch {
     storageError = true
-    if (action.type === 'CLAIM_DAILY_CHECKIN' || action.type === 'BUY_META_NODE') return null
+    if (metaOnly || delivery || action.type==='SET_THEME' || (growthEnabled && ['GRANT_GROWTH','GRANT_VIDEO','REVIVE_RUN'].includes(action.type))) return null
   }
   state = nextState
   summary = report
@@ -115,27 +125,3 @@ export function startPractice() {
   state = { ...temp, practice: state }
 }
 
-export async function doubleShards() {
-  const current = state
-  if (!summary.shards || !['defeat', 'cleared'].includes(state.phase)) return false
-  return platformBridge.ads?.show(
-    state.meta.runs + '-' + Number(state.endless),
-    state.meta.receipts,
-    (id) => {
-      if (current !== state || state.meta.receipts[id]) return false
-      const next = {
-        ...state,
-        meta: {
-          ...state.meta,
-          shards: state.meta.shards + summary.shards,
-          receipts: { ...state.meta.receipts, [id]: true as const },
-        },
-      }
-      const report = { ...summary, shards: summary.shards * 2 }
-      persist(next, report, history)
-      state = next
-      summary = report
-      return true
-    },
-  )
-}

@@ -1,3 +1,6 @@
+import { growthEnabled, storeEnabled } from './channel'
+import { grantProduct } from './data/iap'
+import { applyGrowth } from './growth'
 import { manualPrice } from './data/manuals'
 import {
   armySnapshot,
@@ -106,7 +109,8 @@ function resolve(s: GameState, events: GameEvent[], rng: ReturnType<typeof creat
     if (win && s.hearts === 1) unlock(s, 'survivor')
     if (win && s.ascension) unlock(s, 'ascend')
     if (win && s.ascension === 10) unlock(s, 'apex')
-    const shards = 4 + (s.endless ? s.wave - 20 : s.wave) + s.ascension + (win ? 5 : 0)
+    const base = 4 + (s.endless ? s.wave - 20 : s.wave) + s.ascension + (win ? 5 : 0)
+    const shards = storeEnabled && s.meta.collectorPass ? Math.floor(base * 1.5) : base
     if (receipt(s, 'result/' + s.meta.runs + '/' + (s.endless ? 'endless' : 'campaign'), shards))
       events.push({ type: 'shards', shards })
   } else if (win && boss) {
@@ -134,6 +138,24 @@ export function applyAction(
   const events: GameEvent[] = []
   const reject = () => ({ nextState: state, events })
   const done = (nextState: GameState) => ({ nextState, events })
+  // These are irreversible. Never allow an older undo frame to roll back a receipt.
+  const delivery = {...state, meta:{...state.meta},undo:[]}
+  if (!state.practice && storeEnabled) {
+    if (a.type==='GRANT_IAP')
+      return a.transactionId && grantProduct(delivery.meta,a.productId,a.transactionId) ? done(delivery) : reject()
+    if (a.type==='RESTORE_ENTITLEMENTS') {
+      let changed=false
+      for(const id of a.productIds) if(grantProduct(delivery.meta,id)) changed=true
+      return changed ? done(delivery) : reject()
+    }
+  }
+  if(!state.practice && a.type==='SET_THEME'){
+    if(!state.meta.themes.includes(a.theme)) return reject()
+    delivery.meta.activeTheme=a.theme
+    return done(delivery)
+  }
+  if(growthEnabled && (a.type==='GRANT_GROWTH'||a.type==='GRANT_VIDEO'||a.type==='REVIVE_RUN'))
+    return applyGrowth(delivery,a) ? done(delivery) : reject()
   if (state.phase === 'combat' && a.type !== 'RESOLVE_BATTLE') return reject()
   if (a.type === 'UNDO') return done(undoLastAction(state))
   if (a.type === 'EXIT_PRACTICE') return done(state.practice ?? state)
@@ -157,7 +179,7 @@ export function applyAction(
     if (
       !valid(guild, 6) ||
       (!daily &&
-        guild &&
+        guild && !meta.allBlueprints &&
         !metaTree.some(
           ([id, , p]) => 'blueprint' in p && p.blueprint === guild && meta.nodes.includes(id),
         ))
@@ -166,6 +188,7 @@ export function applyAction(
     const tutorial = !daily && (a.tutorial ?? meta.runs === 0)
     meta.runs++
     const start = createState(daily?.seed ?? a.seed, meta, guild)
+    if (growthEnabled && meta.shortcutBonus) start.nudges++
     start.ascension = daily ? 0 : (a.ascension ?? 0)
     if (daily) {
       start.passive = permanent([], guild)
@@ -527,7 +550,7 @@ export function applyAction(
     }
     case 'BUY_META_NODE': {
       const item = metaTree.find(([id]) => id === a.id)
-      if (!item || meta.nodes.includes(a.id) || meta.shards < item[1]) return reject()
+      if (!item || (meta.allBlueprints && "blueprint" in item[2]) || meta.nodes.includes(a.id) || meta.shards < item[1]) return reject()
       meta.shards -= item[1]
       meta.nodes = meta.nodes.concat(a.id)
       reversible = false

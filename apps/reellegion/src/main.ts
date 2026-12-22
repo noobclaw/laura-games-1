@@ -19,7 +19,7 @@ import {
   storageError,
   startPractice,
   restore,
-  doubleShards,
+
 } from './ui/session'
 import {
   ui,
@@ -39,6 +39,9 @@ import {
   deployedStats,
 } from './ui/views'
 import { initPlatform, platformBridge } from './platform/bridge'
+import { claim } from './ui/benefits'
+import { listenForPurchases, requestPurchase } from './ui/treasury'
+import type { Theme } from './core'
 import { poster } from './ui/poster'
 const arena = new Arena(),
   root = document.querySelector('main')!,
@@ -463,10 +466,40 @@ function place(i: number) {
   if (target >= 0) ui.inspect = 'unit:' + target
   render()
 }
+let waiting=false
 function action(cmd: string) {
   const [k, id, dir] = cmd.split(':'),
     i = +id
-  if (ui.spinning) return
+  if (ui.spinning || waiting) return
+  if (import.meta.env.VITE_CHANNEL === 'taptap_h5') {
+    if(k==='benefits'){
+      ui.panel=k
+      return render()
+    }
+    if(['shortcut','confirmGuide','friends','supply','gold','refill','bonus','revive'].includes(k)){
+      waiting=true
+      const balance=s.meta.shards
+      void claim(k,!ui.home).then(result=>{
+        if(result==='guide') ui.panel='guide'
+        if(k==='confirmGuide') ui.panel='benefits'
+        if(k==='revive' && result) {resetSelection();arena.load();ui.lines=[]}
+        render()
+        if(!result) flash(t(storageError?'save':'gift.failed'))
+        else if(s.meta.shards>balance) flash('◆ +'+(s.meta.shards-balance))
+      }).catch(reject).finally(()=>{waiting=false})
+      return
+    }
+  }else{
+    if(k==='treasury'){
+      ui.panel=k
+      return render()
+    }
+    if(k==='purchase'||k==='restore') return requestPurchase(k,id,flash)
+  }
+  if(k==='theme'){
+    if(!dispatch({type:'SET_THEME',theme:id as Theme})) return reject()
+    return render()
+  }
   switch (k) {
     case 'close':
     case 'resume':
@@ -526,13 +559,6 @@ function action(cmd: string) {
       return platformBridge.openExternalUrl('https://256btc.com/support/')
     case 'rate':
       return platformBridge.rate()
-    case 'bonus':
-      if (import.meta.env.VITE_CHANNEL === 'taptap_h5')
-        void doubleShards().then((ok) => {
-          render()
-          if (!ok) reject()
-        })
-      return
     case 'claim':
       return run({ type: 'CLAIM_DAILY_CHECKIN', timestamp: Date.now() })
     case 'node':
@@ -907,6 +933,7 @@ Object.assign(window, {
       wave: s.wave,
       hearts: s.hearts,
       gold: s.gold,
+      shards:s.meta.shards, theme:s.meta.activeTheme,
       tutorial: s.tutorial,
       army: s.army,
       bench: s.bench,
@@ -932,6 +959,8 @@ Object.assign(window, {
 async function boot() {
   await initPlatform()
   restore()
+  if(import.meta.env.VITE_CHANNEL!=='taptap_h5')
+    listenForPurchases(()=>{if(ui.home || !ui.spinning && s.phase!=='combat') render()},flash)
   // Keep the home screen usable on slow storage, but never signal ready with vector art.
   const preview = setTimeout(render, 250)
   try {

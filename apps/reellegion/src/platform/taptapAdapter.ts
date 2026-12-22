@@ -1,3 +1,4 @@
+import {dailyLimit, videoCount} from '../core/growth'
 import {
   simulateBattle,
   traitLimit,
@@ -37,16 +38,21 @@ type Manager = {
   registerListener(listener: { onCustomMessageReceived: (info: Message) => void }): void
 }
 type Tap = {
+  addShortcut?: (options:Callbacks)=>void
+  onShareMessage?: (callback:(result:{errMsg:string})=>void)=>void
+  showShareboard?: (options:Callbacks & {templateId:string;sceneParam:string})=>void
+  shareAppMessage?: (options:Callbacks & {title:string})=>void
   login: Request
   getOnlineBattleManager?: () => Manager
   createRewardedVideoAd?: (options: { orientation: string; adUnitId?: string }) => Ad
   getStorageSync(key: string): string
   setStorageSync(key: string, value: string): void
-  getMenuButtonBoundingClientRect?: () => { bottom: number }
+  getMenuButtonBoundingClientRect?: () => { bottom: number; left?:number }
 }
 declare global {
   interface Window {
     tap?: Tap
+    reelLegionShareTemplateId?: string
   }
 }
 const errorCode = (e: unknown) => {
@@ -88,13 +94,14 @@ export class TapTapRewardedAds {
   }
   // Grant and receipt must be persisted together in the game save.
   async show(receipt: string, receipts: Record<string, true>, grant: (id: string) => boolean) {
-    const prefix = 'video/' + Math.floor(Date.now() / 86400000) + '/'
+    const day = Math.floor(Date.now() / 86400000)
+    const prefix = 'video/' + day + '/'
     const id = prefix + receipt
     if (
       !receipt ||
       this.pending ||
       Object.keys(receipts).some((k) => k.startsWith('video/') && k.endsWith('/' + receipt)) ||
-      Object.keys(receipts).filter((k) => k.startsWith(prefix)).length >= 6
+      videoCount(receipts,day) >= dailyLimit
     )
       return false
     let ad
@@ -283,17 +290,80 @@ export class TapTapOnlineBattle {
     this.onReplay?.(seed, simulateBattle(seed, left ? mine : other, left ? other : mine, {}))
   }
 }
+type Outcome = 'ok'|'guide'|'failed'
+type Callbacks = {success:()=>void;fail:(err:unknown)=>void}
+export function growthActions(tap?: Tap, templateId=import.meta.env.VITE_TAP_SHARE_TEMPLATE_ID?.trim()) {
+  let onResult: ((ok:boolean)=>void) | undefined
+  try {
+    tap?.onShareMessage?.(result=>onResult?.(result?.errMsg==='onShareMessage:ok'))
+  } catch {}
+  let busy=false
+  function request(start:(finish:(outcome:Outcome)=>void)=>void){
+    return new Promise<Outcome>(resolve=>{
+      if(busy) return resolve('failed')
+      busy=true
+      const timeout=setTimeout(()=>finish('failed'),60000)
+      let settled=false
+      function finish(outcome:Outcome){
+        if(settled) return
+        settled=true
+        busy=false
+        onResult=undefined
+        clearTimeout(timeout)
+        resolve(outcome)
+      }
+      try{start(finish)}catch{finish('failed')}
+    })
+  }
+  return {
+    addToDesktop(){
+      return request(finish=>{
+        if(!tap?.addShortcut || /iPad|iPhone|iPod/.test(navigator.userAgent)) return finish('guide')
+        tap.addShortcut({success:()=>finish('ok'),fail:e=>finish(errorCode(e)===1518006?'guide':'failed')})
+      })
+    },
+    shareToFriends(){
+      return request(finish=>{
+        const title=t('title')+' · '+t('sub')
+        const fail=()=>finish('failed')
+        if(templateId && tap?.showShareboard && tap.onShareMessage){
+          onResult=ok=>finish(ok?'ok':'failed')
+          // Opening the board is not a completed share.
+          tap.showShareboard({templateId,sceneParam:'source=legion',success(){},fail})
+        } else if(tap?.shareAppMessage) {
+          tap.shareAppMessage({title,success:()=>finish('ok'),fail})
+        } else if(navigator.share){
+          void navigator.share({title,url:location.href}).then(()=>finish('ok'),fail)
+        } else if(navigator.clipboard?.writeText){
+          void navigator.clipboard.writeText(title+' '+location.href).then(()=>finish('ok'),fail)
+        } else finish('failed')
+      })
+    }
+  }
+}
 export function connect() {
   const tap = window.tap,
     ads = new TapTapRewardedAds(tap),
     online = new TapTapOnlineBattle(tap)
   const key = 'reellegion.v1'
-  let top = 52
-  try {
-    top = tap?.getMenuButtonBoundingClientRect?.().bottom || top
-  } catch {}
-  document.documentElement.style.setProperty('--top', top + 4 + 'px')
+  function safeArea() {
+    let top=52,right=100
+    try {
+      const rect=tap?.getMenuButtonBoundingClientRect?.()
+      if(rect?.bottom) top=rect.bottom+4
+      if(rect?.left) right=Math.max(0,innerWidth-rect.left)+4
+    } catch {}
+    const style=document.documentElement.style
+    style.setProperty('--top',top+'px')
+    style.setProperty('--tap-top',top+'px')
+    style.setProperty('--tap-right',right+'px')
+    style.setProperty('--capsule-gap','4px')
+  }
+  safeArea()
+  window.addEventListener('resize',safeArea)
   return {
+    // A host can provide its approved share template at boot without rebuilding the ZIP.
+    ...growthActions(tap, window.reelLegionShareTemplateId?.trim() || undefined),
     ads,
     online,
     ready() {
@@ -311,7 +381,9 @@ export function connect() {
       }
     },
     write(raw: string) {
-      if (bytes(raw) < 900 * 1024) tap?.setStorageSync(key, raw)
+      if(!tap?.setStorageSync || bytes(raw)>=900*1024) return false
+      tap.setStorageSync(key,raw)
+      return true
     },
   }
 }

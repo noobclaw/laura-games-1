@@ -38,7 +38,10 @@ import { grid, bossKey } from '../engine/battleCanvas'
 import { sprite as art } from '../engine/sprites'
 import { prefs } from '../engine/audio'
 import { t, lang, names } from '../i18n'
-import { platformBridge } from '../platform/bridge'
+import { treasury } from './treasury'
+import { benefits, guide, placement } from './benefits'
+const h5=import.meta.env.VITE_CHANNEL==='taptap_h5'
+
 import { state as s, summary } from './session'
 export const ui = {
   home: true,
@@ -70,8 +73,8 @@ export const ui = {
   react: '',
   pendingDaily: false,
 }
-export const button = (cmd: string, label: string, cls = '', off = false, name = '') =>
-  `<button data-act="${cmd}" class="${cls}" ${off ? 'disabled' : ''} ${name ? 'aria-label="' + name + '"' : ''}>${label}</button>`
+import { button } from './button'
+export {button}
 const b = button,
   price = (n: number) => t('currency', { n }),
   seq = (n: number, fn: (i: number) => string) =>
@@ -81,7 +84,7 @@ const canClaim = () =>
   !s.meta.receipts['daily/' + Math.floor(Date.now() / 86400000)] &&
   Date.now() > s.meta.lastTimestamp
 export const unlocked = (i: number) =>
-  !i ||
+  !i || !!s.meta.allBlueprints ||
   metaTree.some(([id, , p]) => 'blueprint' in p && p.blueprint === i && s.meta.nodes.includes(id))
 export const promotion = () => s.army.findIndex((u) => u.level >= 3 && !u.promotionId)
 const owl = (mood = '') =>
@@ -90,8 +93,9 @@ const tile = (id: string) =>
   `<i class="tile ${id.startsWith('gold_') ? 'gild' : ''}">${art(id)}</i>`
 const mini = () =>
   `<div class="mini">${[...bases.slice(0, 3), 'coin', 'coin', 'coin', ...bases.slice(3, 6)].map(tile).join('')}</div>`
+const entry=()=>h5?b('benefits','🎁 '+t('gift.open'),'feature'):b('treasury','♛ '+t('iap.title'),'feature')
 export function home() {
-  return `<div class="home"><div class="corners">${b('help', '?', 'round', false, t('help'))}${b('settings', art('gear'), 'round', false, t('settings'))}</div>
+  return `<div class="home"><div class="corners">${b('help', '?', 'round', false, t('help'))}${entry()}${b('settings', art('gear'), 'round', false, t('settings'))}</div>
  <div class="emblem"><h1>${t('title')}</h1><strong>✦　${t('sub')}　✦</strong></div>
  <div class="hero"><img src="./assets/icon-1024.png" alt="">${mini()}${owl()}</div>
  <div class="start">${b('play', '▶　' + t('play'), 'gold play')}${active() ? b('continue', t('continue') + ' · ' + t('wave', { n: s.wave }), 'continue') : ''}</div>
@@ -153,7 +157,7 @@ export const counts = () =>
   factions.map((f) => s.army.filter((u) => attributes(u).factions.includes(f)).length)
 const synIcons = ['shield', 'heart', 'sword', 'shard']
 function hud() {
-  return `<header><strong>${art('heart')}${s.hearts}</strong><div class="progress">${t('wave', { n: s.wave })}${s.wave <= 20 ? ' / 20' : ' ∞'}<div>${seq(20, (i) => `<i class="${s.wave > i ? 'lit' : ''}">${(i + 1) % 5 === 0 ? art('crown') : ''}</i>`)}</div></div><strong class="wallet">${art('coin')}${price(s.gold)}</strong>${b('speed', ui.speed + '×', '', false, t('speed'))}${b('pause', 'Ⅱ', '', false, t('pause'))}</header>`
+  return `<header><strong>${art('heart')}${s.hearts}</strong><div class="progress">${t('wave', { n: s.wave })}${s.wave <= 20 ? ' / 20' : ' ∞'}<div>${seq(20, (i) => `<i class="${s.wave > i ? 'lit' : ''}">${(i + 1) % 5 === 0 ? art('crown') : ''}</i>`)}</div></div><strong class="wallet">${art('coin')}${price(s.gold)}</strong>${h5 && s.phase==='prepare' && !s.practice ? placement('gold')+placement('refill')+b('benefits','🎁','',false,t('gift.hub')):''}${b('speed', ui.speed + '×', '', false, t('speed'))}${b('pause', 'Ⅱ', '', false, t('pause'))}</header>`
 }
 function power({ atk, hp }: { atk: number; hp: number }) {
   return `<span>⚔${compact(atk)} ♥${compact(hp)}</span>`
@@ -291,7 +295,7 @@ function machine() {
   const dock = ui.collapsed
     ? b('drawer', `<span>🎰</span>${t('reels')}<small>${price(s.gold)}</small>`, 'dock', !can)
     : ''
-  return `<section class="machine">${dock}<div class="rim">${drawer}${charge}${owl(mood)}${b('toggle', '↕ ' + t('nudge') + ' · ' + s.nudges, nudge ? 'on' : '', !can || !s.spins || !s.nudges)}</div>
+  return `<section class="machine ${s.meta.activeTheme}">${dock}<div class="rim">${drawer}${charge}${owl(mood)}${b('toggle', '↕ ' + t('nudge') + ' · ' + s.nudges, nudge ? 'on' : '', !can || !s.spins || !s.nudges)}</div>
  <div class="cabinet">${b('lever', leverIcon, 'handle', !can || s.gold < cost, t('spin'))}${arrows(-1)}<div class="reels">${columns}${beams()}</div>${arrows(1)}</div>
  <div class="actions">${b('shop', art('hammer'), '', !can, t('shop'))}${b('spin', t('spin') + ' <span>' + price(cost) + '</span>', 'gold ' + (tutorial === 'spin' ? 'guide' : ''), !can || s.gold < cost)}${b('battle', t('battle'), 'mint ' + (tutorial === 'battle' ? 'guide' : ''), !can)}${b('undo', '↶', '', !can || !s.undo.length, t('undo'))}</div><footer>${t('keys')}</footer></section>`
 }
@@ -323,7 +327,7 @@ export function shop() {
       return `<article>${b('inspect:' + id, picture(id) + '<strong>' + t('item.' + id) + '</strong><em>' + description(id) + '</em>', 'detail')}${b('buy:' + id, price(cost), 'gold', s.gold < cost)}</article>`
     })
     .join('')
-  return `<div class="shopTop"><b>${price(s.gold)}</b><h2>${t('shop')}</h2><div>${b('undo','↶','',!s.undo.length,t('undo'))}${close()}</div></div>
+  return `<div class="shopTop"><b>${price(s.gold)}</b>${h5?placement('gold'):''}<h2>${t('shop')}</h2><div>${b('undo','↶','',!s.undo.length,t('undo'))}${close()}</div></div>
  <div class="cards">${cards || t('sold')}</div>${relicOffers.length && coreOffers.length ? b('more', t('manuals') + ' · ' + t('cores') + ' ⇄ ' + t('relics'), 'more' + (corePage ? ' on' : '')) : ''}<div class="smith"><h3>✦ ${t('strip')} ✦</h3>
  <div class="row">${seq(3, (i) => b('col:' + i, t('column', { n: i + 1 }), i === ui.col ? 'on' : ''))}</div>
  <div class="row strip">${strip.map((id, i) => b('tile:' + i, tile(id), i === ui.tile ? 'picked' : '', false, String(i + 1))).join('')}</div>
@@ -497,10 +501,10 @@ function tree() {
     available = canClaim()
   return shell(
     'tree',
-    `<h3>◆ ${s.meta.shards} ${t('shards')}</h3>${t('supply')}
+    `<h3>◆ ${s.meta.shards} ${t('shards')} ${entry()}</h3>${t('supply')}
  <div class="row days">${seq(7, (i) => `<span class="${(available ? day : (day + 6) % 7) === i ? 'on' : ''}">${i + 1}<br>${i < (day || (!available ? 7 : 0)) ? '✓' : '◆'}</span>`)}</div>
  ${b('claim', available ? t('claim', { n: day + 1 }) : '✓ ' + t('claimed'), 'gold wide', !available)}
- <div class="list">${metaTree.map(([id, cost, p]) => b('node:' + id, t('node.' + id) + '<em>' + stat(p) + '</em>' + (s.meta.nodes.includes(id) ? '✓' : '◆ ' + cost), '', s.meta.nodes.includes(id) || cost > s.meta.shards)).join('')}</div>`,
+ <div class="list">${metaTree.map(([id, cost, p]) => b('node:' + id, t('node.' + id) + '<em>' + stat(p) + '</em>' + ((s.meta.nodes.includes(id)||s.meta.allBlueprints && 'blueprint' in p) ? '✓' : '◆ ' + cost), '', s.meta.nodes.includes(id) || !!s.meta.allBlueprints && 'blueprint' in p || cost > s.meta.shards)).join('')}</div>`,
   )
 }
 function codex() {
@@ -518,6 +522,11 @@ function codex() {
   )
 }
 export function modal() {
+  if(h5){
+    if(ui.panel==='benefits') return shell('gift.hub',benefits())
+    if(ui.panel==='guide') return shell('gift.shortcut',guide())
+  }else if(ui.panel==='treasury') return shell('iap.title',treasury())
+
   switch (ui.panel) {
     case 'settings':
     case 'pause':
@@ -660,6 +669,6 @@ export function result() {
  <section class="rewards"><h2>${t(s.phase === 'cleared' ? 'victory' : 'defeat')}</h2>
  <strong>◆ +${summary.shards} ${t('shards')}</strong>
  ${privacyToggle()}
- ${import.meta.env.VITE_CHANNEL === 'taptap_h5' && platformBridge.isRewardedAdsEnabled() && summary.shards && !Object.keys(s.meta.receipts).some((k) => k.startsWith('video/') && k.endsWith('/' + s.meta.runs + '-' + Number(s.endless))) ? b('bonus', t('video'), 'wide') : ''}
+ ${h5?placement('revive')+placement('bonus'):''}
  <div class="row">${b('share', t('share'))}${s.phase === 'cleared' ? b('endless', t('endless'), 'mint') : ''}</div>${b('again', t('again'), 'gold wide')}</section></div>`
 }

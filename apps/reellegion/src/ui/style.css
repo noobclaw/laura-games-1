@@ -1952,3 +1952,86 @@ dialog .shrine button {
 .shop .cards .manual {border-color:#50dfc8;background:linear-gradient(#163e52,#121c36)}
 .manual strong,.mastery {color:#86ffec}
 .counter {color:#ffdf96;border:1px solid #fb974e;background:#301532ed}
+
+/* Enamel, inset metal and pinpoints of light share the existing reel geometry. */
+.machine.sunforge {
+  --metal:linear-gradient(123deg,#fffbbe,#d58413 18%,#fff8b7 29%,#ffcd4a 42%,#a65712 56%,#fffaca 80%,#d98b13);
+  --gem:#ff8826; --night:#582213; --glow:#ffbd35;
+}
+.machine.eclipse {
+  --metal:linear-gradient(135deg,#fff1a0,#6f34da 14%,#281458 32%,#aa72ff 44%,#fff6b4 50%,#421887 60%,#251248 84%,#fdd86d);
+  --gem:#aa67ff; --night:#241445; --glow:#9554fa;
+}
+.machine.sunforge,.machine.eclipse {
+  background:radial-gradient(ellipse at center,var(--glow),transparent 66%),
+    radial-gradient(circle,#fffbdc 1px,transparent 1.6px) 0 0/23px 31px,
+    radial-gradient(circle,#ffdf89 1px,transparent 2px) 8px 9px/41px 49px,var(--night);
+  box-shadow:inset 0 0 18px #050218,inset 0 0 0 2px #ffdf84;
+}
+.sunforge .cabinet,.eclipse .cabinet {
+  background:var(--metal);
+  border-color:#ffda78;
+  box-shadow:0 0 16px var(--glow),inset 0 0 0 2px var(--night),inset 0 0 0 3px #fff3b2;
+}
+.sunforge .cabinet:before,.sunforge .cabinet:after,.eclipse .cabinet:before,.eclipse .cabinet:after {
+  background:radial-gradient(circle,#fff 13%,var(--gem) 26%,#ffe582 45%,transparent 54%) center/100% 12.5%;
+  filter:drop-shadow(0 0 3px #fffa9d);
+}
+.sunforge .reels,.eclipse .reels {box-shadow:0 0 0 2px #ffe7a1,0 0 0 4px var(--night)}
+.feature {
+  border-color:#f5c465;
+  color:#fff3c1;
+  padding:4px 14px;
+  background:linear-gradient(160deg,#793084,#45216f 55%,#241545);
+  box-shadow:inset 0 1px #ffefc3,0 3px 0 #150920,0 0 14px #ffc45459;
+}
+.corners .feature {margin:0 auto 0 9px;font-size:clamp(13px,1.8vw,22px)}
+.offers {
+  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(5px,1.4vh,14px);
+  text-align:left;font-size:clamp(13px,1.66vw,18px);line-height:1.15
+}
+.offers article,.offers>button {
+  min-width:0;
+  min-height:clamp(63px,17vh,110px);
+  border:1px solid #ae8051;
+  border-radius:14px;
+  background:linear-gradient(110deg,#43345a,#1c2347 72%);
+  padding:6px;
+}
+.offers article {display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:6px}
+.offers article > div {padding-bottom:1px}
+.offers article:nth-child(2) {background:linear-gradient(115deg,#54288c,#232142)}
+.offers i {
+  font:normal 2em Georgia,serif;
+  width:1.3em;text-align:center;
+  color:#ffe299;text-shadow:0 0 14px #ffa424;
+}
+.offers article:nth-child(n+4) i {color:#ff9f72}
+.offers small {display:block;color:#ece3fd;margin-top:4px;font-size:.9em}
+.offers article button {min-width:5em;max-width:9em;font-size:.94em;overflow-wrap:anywhere}
+.offers strong,.bottom {color:#ffe69a}
+.row.bottom {margin:8px 0 0;justify-content:center;gap:14px}
+.row.bottom button {flex:0 1 auto;padding-inline:1.4em}
+.perks>button:nth-child(odd){grid-column:1}
+.perks {grid-auto-flow:column;grid-template-rows:repeat(3,1fr)}
+.perks>button:nth-child(n) {grid-column:auto}
+.perks>button:enabled {background:linear-gradient(140deg,#574089,#241d4f);border-color:#f8d572}
+.perks>button:disabled {filter:none;background:#161d39;border-color:#50496a}
+.steps {font-size:2em;margin:12px}
+header button.extra,.shopTop button.extra {width:auto;padding:0 5px;font-size:.78em;white-space:nowrap}
+.rewards .extra {font-size:1em}
+@media(min-aspect-ratio:1/1){
+  dialog[data-panel=treasury],dialog[data-panel=benefits] {width:min(95vw,1040px)}
+  .rewards {gap:1.4vh}
+}
+@media(max-aspect-ratio:1/1){
+  .offers {grid-template-columns:1fr;grid-auto-flow:row}
+  .offers article,.offers>button {min-height:70px}
+  .corners .feature {align-self:start;margin-top:47px;margin-left:-43px}
+}
+@media (min-aspect-ratio:1/1) and (max-height:540px) {
+  .offers {font-size:clamp(13px,1.55vw,15px);gap:4px}
+  .offers article,.offers>button {min-height:15vh;padding:4px}
+  .offers small {margin-top:2px}
+  .row.bottom {margin-top:5px}
+}

@@ -8,7 +8,7 @@ import { createState, fighter, serializeSave, waveArmy } from '../dist/core/reel
 const dir = 'qa/m6-landscape-shots'
 mkdirSync(dir, { recursive: true })
 const server = await preview({ preview: { host: '127.0.0.1', port: 0 } })
-const errors = [], shots = [], measurements = []
+const errors = [], shots = [], measurements = [], treasuries = []
 let browser
 async function exercise(lang, width = 844, height = 390, inset = 0) {
   const phone = height < 540
@@ -223,6 +223,20 @@ async function exercise(lang, width = 844, height = 390, inset = 0) {
   })
   await check('home')
   await shot('01-home')
+  await act('treasury')
+  const treasury = p.locator('dialog[open][data-panel=treasury]')
+  assert.equal(await treasury.locator('.offers article [data-act^="purchase:"]').count(), 6, id)
+  assert(await treasury.locator('[data-act=restore]').isVisible(), id)
+  await check('treasury')
+  const overflow = await treasury.evaluate(dialog => {
+    const cards = [...dialog.querySelectorAll('.offers, article, article > div, .bottom')]
+    return Math.max(...[dialog, ...cards].flatMap(el =>
+      [el.scrollWidth - el.clientWidth, el.scrollHeight - el.clientHeight]))
+  })
+  assert.equal(overflow, 0, id + ' treasury overflow')
+  treasuries.push(overflow)
+  await shot('16-treasury')
+  await act('close')
   for (const cmd of full ? ['help','tree','modes','codex','settings'] : []) {
     await act(cmd)
     await check(cmd, true)
@@ -587,9 +601,11 @@ try {
   }
   assert.equal(measurements.length,80)
   console.table(measurements.filter(m => m.lang === 'en'))
-  assert.equal(shots.length,15)
+  assert.equal(shots.length,16)
+  assert.equal(treasuries.length,80)
+  console.log("Treasury layouts", treasuries.length, "max overflow px", Math.max(...treasuries))
   assert.deepEqual(errors,[])
-  console.log('M8 passed', measurements.length, 'layouts and board fusions', shots.sort())
+  console.log('M9 passed', measurements.length, 'layouts and board fusions', shots.sort())
 } finally {
   if (errors.length) console.error(JSON.stringify(errors))
   await browser?.close()

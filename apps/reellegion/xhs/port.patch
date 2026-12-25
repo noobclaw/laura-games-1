@@ -1,0 +1,705 @@
+--- a/core/data/blueprints.ts
++++ b/core/data/blueprints.ts
+@@ -19,10 +19,10 @@
+   return { name, starter, passive, strips }
+ }
+ export const blueprints = [
+-  guild('Balanced Warforge', 'aegis_pawn', 'bolt_marksman', 'ember_weaver', { hp: 0.08 }),
+-  guild('Ironwall Bastion', 'lance_rider', 'aegis_pawn', 'bolt_marksman', { reflect: 0.12 }),
+-  guild('Sunfire Clerics', 'ember_weaver', 'alch_tinker', 'aegis_pawn', { heal: 0.35 }),
+-  guild('Zephyr Assassins', 'clockwork_blade', 'bolt_marksman', 'lance_rider', { crit: 0.12 }),
+-  guild('Gilded Loom', 'alch_tinker', 'aegis_pawn', 'ember_weaver', { coin: 2 }),
+-  guild('Overdrive Gambler', 'wild_jester', 'lance_rider', 'clockwork_blade', { jackpot: 5 }),
++  guild('均衡铸炉', 'aegis_pawn', 'bolt_marksman', 'ember_weaver', { hp: 0.08 }),
++  guild('铁壁反伤', 'lance_rider', 'aegis_pawn', 'bolt_marksman', { reflect: 0.12 }),
++  guild('烈焰圣愈', 'ember_weaver', 'alch_tinker', 'aegis_pawn', { heal: 0.35 }),
++  guild('迅风刺杀', 'clockwork_blade', 'bolt_marksman', 'lance_rider', { crit: 0.12 }),
++  guild('黄金滚轮', 'alch_tinker', 'aegis_pawn', 'ember_weaver', { coin: 2 }),
++  guild('赌徒过载', 'wild_jester', 'lance_rider', 'clockwork_blade', { jackpot: 5 }),
+ ]
+--- a/core/data/relics.ts
++++ b/core/data/relics.ts
+@@ -1,6 +1,6 @@
+ // Passive values are additive. Fractional values are relative to the base stat.
+ export const relics = {
+-  treasury: { bounty: 2 },
++  gold_vault: { bounty: 2 },
+   vault: { interestCap: 3 },
+   dividend: { interest: 1 },
+   ratchet: { discount: 1 },
+--- a/core/state.ts
++++ b/core/state.ts
+@@ -19,10 +19,7 @@
+ export type Profile = {
+   themes: string[]
+   activeTheme: Theme
+-  collectorPass?: boolean
+   allBlueprints?: boolean
+-  adCount?: number
+-  shortcutBonus?: boolean
+   shards: number
+   nodes: string[]
+   receipts: Record<string, true>
+@@ -43,7 +40,8 @@
+   blueprint: number
+   tutorial: 'spin' | 'nudge' | 'absorb' | 'battle' | null
+   gold: number
+-  revived?: boolean
++  free:number
++  trial:string[]
+   hearts: number
+   magnetStacks: number
+   pity: number
+@@ -69,12 +67,7 @@
+ export type Snapshot = Run & { meta: Profile }
+ export type GameState = Snapshot & { undo: Snapshot[]; practice: GameState | null }
+ export type Action =
+-  | {type:'GRANT_IAP'; productId:string; transactionId:string}
+-  | {type:'RESTORE_ENTITLEMENTS'; productIds:string[]}
+   | {type:'SET_THEME'; theme: Theme}
+-  | {type:'REVIVE_RUN'; receipt?: string}
+-  | {type:'GRANT_GROWTH'; receipt:string; inRun?:boolean}
+-  | {type:'GRANT_VIDEO'; receipt:string; slot:'gold'|'refill'|'supply'|'bonus'; amount?:number}
+   | {
+       type: 'START_RUN'
+       seed: number
+@@ -146,7 +139,7 @@
+     phase: 'prepare',
+     tutorial: null,
+     gold: 10 + (passive.gold || 0),
+-    hearts: 3,
++    hearts: 3, free:0, trial:[],
+     magnetStacks: 0,
+     pity: 0,
+     castProgress: 0,
+--- a/core/reducer.ts
++++ b/core/reducer.ts
+@@ -1,6 +1,3 @@
+-import { growthEnabled, storeEnabled } from './channel'
+-import { grantProduct } from './data/iap'
+-import { applyGrowth } from './growth'
+ import { manualPrice } from './data/manuals'
+ import {
+   armySnapshot,
+@@ -64,7 +61,7 @@
+   )
+ }
+ export function lockedReplay(s: GameState) {
+-  if (s.phase !== 'combat' || s.battleSeed === null) throw new Error('No locked battle')
++  if (s.phase !== 'combat' || s.battleSeed === null) throw new Error('没有待回放的战斗')
+   return simulateBattle(s.battleSeed, armySnapshot(s), waveArmy(s.wave, s.ascension), {})
+ }
+ function nextWave(s: GameState) {
+@@ -75,7 +72,7 @@
+   s.injected = []
+   s.offers = []
+   s.forged = false
+-  s.nudges = Math.min(nudgeCap(s), s.nudges + 1 + (effects(s).nudge || 0))
++  s.nudges = Math.max(s.nudges, Math.min(nudgeCap(s), s.nudges + 1 + (effects(s).nudge || 0)))
+   s.phase = 'prepare'
+ }
+ function resolve(s: GameState, events: GameEvent[], rng: ReturnType<typeof createRng>) {
+@@ -110,7 +107,7 @@
+     if (win && s.ascension) unlock(s, 'ascend')
+     if (win && s.ascension === 10) unlock(s, 'apex')
+     const base = 4 + (s.endless ? s.wave - 20 : s.wave) + s.ascension + (win ? 5 : 0)
+-    const shards = storeEnabled && s.meta.collectorPass ? Math.floor(base * 1.5) : base
++    const shards = base
+     if (receipt(s, 'result/' + s.meta.runs + '/' + (s.endless ? 'endless' : 'campaign'), shards))
+       events.push({ type: 'shards', shards })
+   } else if (win && boss) {
+@@ -140,22 +137,11 @@
+   const done = (nextState: GameState) => ({ nextState, events })
+   // These are irreversible. Never allow an older undo frame to roll back a receipt.
+   const delivery = {...state, meta:{...state.meta},undo:[]}
+-  if (!state.practice && storeEnabled) {
+-    if (a.type==='GRANT_IAP')
+-      return a.transactionId && grantProduct(delivery.meta,a.productId,a.transactionId) ? done(delivery) : reject()
+-    if (a.type==='RESTORE_ENTITLEMENTS') {
+-      let changed=false
+-      for(const id of a.productIds) if(grantProduct(delivery.meta,id)) changed=true
+-      return changed ? done(delivery) : reject()
+-    }
+-  }
+   if(!state.practice && a.type==='SET_THEME'){
+     if(!state.meta.themes.includes(a.theme)) return reject()
+     delivery.meta.activeTheme=a.theme
+     return done(delivery)
+   }
+-  if(growthEnabled && (a.type==='GRANT_GROWTH'||a.type==='GRANT_VIDEO'||a.type==='REVIVE_RUN'))
+-    return applyGrowth(delivery,a) ? done(delivery) : reject()
+   if (state.phase === 'combat' && a.type !== 'RESOLVE_BATTLE') return reject()
+   if (a.type === 'UNDO') return done(undoLastAction(state))
+   if (a.type === 'EXIT_PRACTICE') return done(state.practice ?? state)
+@@ -188,7 +174,7 @@
+     const tutorial = !daily && (a.tutorial ?? meta.runs === 0)
+     meta.runs++
+     const start = createState(daily?.seed ?? a.seed, meta, guild)
+-    if (growthEnabled && meta.shortcutBonus) start.nudges++
++
+     start.ascension = daily ? 0 : (a.ascension ?? 0)
+     if (daily) {
+       start.passive = permanent([], guild)
+@@ -299,9 +285,11 @@
+       break
+     }
+     case 'SPIN': {
+-      const cost = spinCost(s.spins, s)
++      const price = spinCost(s.spins, s)
++      const cost = s.free ? 0 : price
+       if (!prep || s.gold < cost) return reject()
+       s.gold -= cost
++      if (price && s.free) s.free--
+       s.spins++
+       // A bonus roll advances Hot Cast but never the paid price ladder or another refund.
+       for (let attempt = 0; attempt < 2; attempt++) {
+--- a/core/save.ts
++++ b/core/save.ts
+@@ -1,4 +1,4 @@
+-import { growthEnabled, storeEnabled } from './channel'
++
+ import {
+   createState,
+   emptyMeta,
+@@ -40,11 +40,6 @@
+   const meta = emptyMeta()
+   meta.themes.push(...strings(m.themes,['sunforge','eclipse']))
+   if (m.allBlueprints === true) meta.allBlueprints = true
+-  if (storeEnabled && m.collectorPass === true) meta.collectorPass = true
+-  if (growthEnabled) {
+-    if (m.shortcutBonus === true) meta.shortcutBonus = true
+-    if (num(m.adCount)) meta.adCount = num(m.adCount)
+-  }
+   if ((m.activeTheme === 'eclipse' || m.activeTheme === 'sunforge') && meta.themes.includes(m.activeTheme))
+     meta.activeTheme = m.activeTheme
+   meta.shards = num(m.shards ?? m.emberShards)
+@@ -86,7 +81,8 @@
+   const rng = list(raw.rng)
+   if (rng.length === 4 && rng.every((x) => num(x, -1, 4294967295) === x) && rng.some(Boolean))
+     s.rng = rng as typeof s.rng
+-  if (growthEnabled && raw.revived === true) s.revived = true
++  s.free=num(raw.free)
++  s.trial=strings(raw.trial,Object.keys(cores))
+   s.gold = num(raw.gold, s.gold)
+   s.spins = num(raw.spins, 0, 1000000)
+   s.jackpots = num(raw.jackpots)
+@@ -108,7 +104,7 @@
+   )
+   s.choices = strings(raw.choices, Object.keys(decrees))
+   s.extraNudges = shrineAt(s) === 'vault' ? num(raw.extraNudges, 0, 2) : 0
+-  s.nudges = num(raw.nudges, 1, nudgeCap(s) + (shrineAt(s) === 'pawn' ? 2 : 0) + (growthEnabled ? 2 : 0))
++  s.nudges = num(raw.nudges, 1, nudgeCap(s) + (shrineAt(s) === 'pawn' ? 2 : 0) + 1000)
+   s.strips = s.strips.map((strip, col) => {
+     const tiles = list(list(raw.strips)[col])
+     return tiles.length >= 6 &&
+@@ -213,7 +209,7 @@
+   }
+   const data = obj(parsed)
+   if (num(data.schemaVersion) > SCHEMA_VERSION || num(data.contentVersion) > CONTENT_VERSION)
+-    throw new RangeError('Newer save version')
++    throw new RangeError('存档版本过新')
+   if (data.schemaVersion === 0) log?.('migrate_v0')
+   const root = { ...data, ...obj(data.state) }
+   const s: GameState = { ...healSnapshot(root), undo: [], practice: null }
+--- a/engine/battleCanvas.ts
++++ b/engine/battleCanvas.ts
+@@ -622,7 +622,7 @@
+             a = w * 0.142,
+             b = h * 0.242
+           c.beginPath()
+-          c.roundRect(x * w - a / 2, y * h - b / 2, a, b, 8)
++          ;(c.roundRect || c.rect).call(c,x * w - a / 2, y * h - b / 2, a, b, 8)
+           c.fillStyle = right ? '#791d3c55' : selected ? '#06ddbf55' : '#08225066'
+           c.fill()
+           c.strokeStyle = right ? '#ff9379' : selected ? '#fff898' : cyan
+--- a/engine/sprites.ts
++++ b/engine/sprites.ts
+@@ -244,6 +244,7 @@
+     extra
+   )
+ }
++const svgNamespace=new DOMParser().parseFromString('<svg></svg>','text/html').querySelector('svg')!.namespaceURI
+ const svgCache = new Map<string, string>()
+ function vector(key: string, enemy = false) {
+   const id = key.replace(/^gold_/, '')
+@@ -260,7 +261,7 @@
+           : gear(gold))
+     svgCache.set(
+       code,
+-      `<svg xmlns="http://www.w3.org/2000/svg" width="320" height="320" viewBox="0 0 100 100" stroke="${ink}" stroke-linejoin="round" stroke-linecap="round">${art}</svg>`,
++      `<svg xmlns="${svgNamespace}" width="320" height="320" viewBox="0 0 100 100" stroke="${ink}" stroke-linejoin="round" stroke-linecap="round">${art}</svg>`,
+     )
+   }
+   return svgCache.get(code)!
+@@ -293,8 +294,7 @@
+   await Promise.all(
+     [...files].map(async (id) => {
+       const img = new Image()
+-      img.src = './assets/sprites/' + id + '.webp'
+-      await img.decode()
++      await new Promise<void>((done,fail)=>{img.onload=()=>done();img.onerror=fail;img.src='./assets/sprites/'+id+'.webp'})
+       studio.set(id, img)
+     }),
+   )
+--- a/ui/compact.ts
++++ b/ui/compact.ts
+@@ -1,5 +1,5 @@
+ export function compact(n: number) {
+   if (n >= 1e9) return n.toExponential(1).replace('e+', 'e')
+-  if (n >= 1000000) return Math.round(n / 1000000) + 'M'
+-  return n >= 10000 ? Math.round(n / 1000) + 'k' : n >= 1000 ? Math.round(n / 100) / 10 + 'k' : n
++  if (n >= 1000000) return Math.round(n / 1000000) + '百万'
++  return n>=10000?Math.round(n/1000)/10+'万':n
+ }
+--- a/ui/views.ts
++++ b/ui/views.ts
+@@ -37,15 +37,11 @@
+ import { grid, bossKey } from '../engine/battleCanvas'
+ import { sprite as art } from '../engine/sprites'
+ import { prefs } from '../engine/audio'
+-import { t, lang, names } from '../i18n'
+-import { treasury } from './treasury'
+-import { benefits, guide, placement } from './benefits'
+-const h5=import.meta.env.VITE_CHANNEL==='taptap_h5'
+-
+-import { state as s, summary } from './session'
++import { t } from '../i18n'
++import {homeTools, entry, theme, panel} from './social'
++import { state as s } from './session'
+ export const ui = {
+   home: true,
+-  hideSeed: false,
+   panel: '',
+   inspect: '',
+   bench: -1,
+@@ -93,13 +89,12 @@
+   `<i class="tile ${id.startsWith('gold_') ? 'gild' : ''}">${art(id)}</i>`
+ const mini = () =>
+   `<div class="mini">${[...bases.slice(0, 3), 'coin', 'coin', 'coin', ...bases.slice(3, 6)].map(tile).join('')}</div>`
+-const entry=()=>h5?b('benefits','🎁 '+t('gift.open'),'feature'):b('treasury','♛ '+t('iap.title'),'feature')
+ export function home() {
+-  return `<div class="home"><div class="corners">${b('help', '?', 'round', false, t('help'))}${entry()}${b('settings', art('gear'), 'round', false, t('settings'))}</div>
++  return `<div class="home"><div class="corners">${b('help', '?', 'round', false, t('help'))}${b('settings', art('gear'), 'round', false, t('settings'))}</div>
+  <div class="emblem"><h1>${t('title')}</h1><strong>✦　${t('sub')}　✦</strong></div>
+- <div class="hero"><img src="./assets/icon-1024.png" alt="">${mini()}${owl()}</div>
++ <div class="hero"><img src="./assets/crest.webp" alt="">${mini()}${owl()}</div>
+  <div class="start">${b('play', '▶　' + t('play'), 'gold play')}${active() ? b('continue', t('continue') + ' · ' + t('wave', { n: s.wave }), 'continue') : ''}</div>
+- <nav>${['tree', 'codex', 'modes'].map((id, i) => b(id, art(['hammer', 'book', 'clock'][i]) + t(id), i === 0 && canClaim() ? 'dot' : '')).join('')}</nav></div>`
++ <nav>${['tree', 'codex', 'modes'].map((id, i) => b(id, art(['hammer', 'book', 'clock'][i]) + t(id), i === 0 && canClaim() ? 'dot' : '')).join('')}</nav>${homeTools()}</div>`
+ }
+ export const items: Record<string, Record<string, number>> = { ...relics, ...cores, ...decrees }
+ function picture(id: string) {
+@@ -157,7 +152,7 @@
+   factions.map((f) => s.army.filter((u) => attributes(u).factions.includes(f)).length)
+ const synIcons = ['shield', 'heart', 'sword', 'shard']
+ function hud() {
+-  return `<header><strong>${art('heart')}${s.hearts}</strong><div class="progress">${t('wave', { n: s.wave })}${s.wave <= 20 ? ' / 20' : ' ∞'}<div>${seq(20, (i) => `<i class="${s.wave > i ? 'lit' : ''}">${(i + 1) % 5 === 0 ? art('crown') : ''}</i>`)}</div></div><strong class="wallet">${art('coin')}${price(s.gold)}</strong>${h5 && s.phase==='prepare' && !s.practice ? placement('gold')+placement('refill')+b('benefits','🎁','',false,t('gift.hub')):''}${b('speed', ui.speed + '×', '', false, t('speed'))}${b('pause', 'Ⅱ', '', false, t('pause'))}</header>`
++  return `<header><strong>${art('heart')}${s.hearts}</strong><div class="progress">${t('wave', { n: s.wave })}${s.wave <= 20 ? ' / 20' : ' ∞'}<div>${seq(20, (i) => `<i class="${s.wave > i ? 'lit' : ''}">${(i + 1) % 5 === 0 ? art('crown') : ''}</i>`)}</div></div><strong class="wallet">${art('coin')}${price(s.gold)}</strong>${b('speed', ui.speed + '×', '', false, t('speed'))}${b('pause', 'Ⅱ', '', false, t('pause'))}</header>`
+ }
+ function power({ atk, hp }: { atk: number; hp: number }) {
+   return `<span>⚔${compact(atk)} ♥${compact(hp)}</span>`
+@@ -258,7 +253,7 @@
+   return `<svg class="beams ${ui.lines.length >= 3 ? 'overdrive' : ''}" viewBox="0 0 300 300" preserveAspectRatio="none">${ui.lines.map((id) => `<polyline pathLength="100" points="${paylines[id].map((i) => [50 + 100 * (i % 3), 50 + 100 * Math.floor(i / 3)].join(',')).join(' ')}"/>`).join('')}</svg><i class="winFrame"></i><strong class="banner">${t(ui.lines.length >= 3 ? 'big' : 'line', { n: ui.lines.length })}${ui.callout ? '<small>' + ui.callout + '</small>' : ''}</strong>${seq(20, (i) => `<i class="burst" style="--a:${i * 18}deg"></i>`)}`
+ }
+ function machine() {
+-  const cost = spinCost(s.spins, s),
++  const cost = s.free ? 0 : spinCost(s.spins, s),
+     tutorial = s.tutorial,
+     can = s.phase === 'prepare' && !ui.spinning
+   const nudge = ui.nudge,
+@@ -297,7 +292,7 @@
+     : ''
+   return `<section class="machine ${s.meta.activeTheme}">${dock}<div class="rim">${drawer}${charge}${owl(mood)}${b('toggle', '↕ ' + t('nudge') + ' · ' + s.nudges, nudge ? 'on' : '', !can || !s.spins || !s.nudges)}</div>
+  <div class="cabinet">${b('lever', leverIcon, 'handle', !can || s.gold < cost, t('spin'))}${arrows(-1)}<div class="reels">${columns}${beams()}</div>${arrows(1)}</div>
+- <div class="actions">${b('shop', art('hammer'), '', !can, t('shop'))}${b('spin', t('spin') + ' <span>' + price(cost) + '</span>', 'gold ' + (tutorial === 'spin' ? 'guide' : ''), !can || s.gold < cost)}${b('battle', t('battle'), 'mint ' + (tutorial === 'battle' ? 'guide' : ''), !can)}${b('undo', '↶', '', !can || !s.undo.length, t('undo'))}</div><footer>${t('keys')}</footer></section>`
++ <div class="actions">${b('shop', art('hammer'), '', !can, t('shop'))}${b('spin', t('spin') + ' <span>' + (s.free?'免费 ×'+s.free:price(cost)) + '</span>', 'gold ' + (tutorial === 'spin' ? 'guide' : ''), !can || s.gold < cost)}${b('battle', t('battle'), 'mint ' + (tutorial === 'battle' ? 'guide' : ''), !can)}${b('undo', '↶', '', !can || !s.undo.length, t('undo'))}</div><footer>${t('keys')}</footer></section>`
+ }
+ export function game() {
+   const tip = ui.spinning ? null : s.tutorial === 'absorb' && ui.bench >= 0 ? 'place' : s.tutorial
+@@ -327,7 +322,7 @@
+       return `<article>${b('inspect:' + id, picture(id) + '<strong>' + t('item.' + id) + '</strong><em>' + description(id) + '</em>', 'detail')}${b('buy:' + id, price(cost), 'gold', s.gold < cost)}</article>`
+     })
+     .join('')
+-  return `<div class="shopTop"><b>${price(s.gold)}</b>${h5?placement('gold'):''}<h2>${t('shop')}</h2><div>${b('undo','↶','',!s.undo.length,t('undo'))}${close()}</div></div>
++  return `<div class="shopTop"><b>${price(s.gold)}</b>${entry()}<h2>${t('shop')}</h2><div>${b('undo','↶','',!s.undo.length,t('undo'))}${close()}</div></div>
+  <div class="cards">${cards || t('sold')}</div>${relicOffers.length && coreOffers.length ? b('more', t('manuals') + ' · ' + t('cores') + ' ⇄ ' + t('relics'), 'more' + (corePage ? ' on' : '')) : ''}<div class="smith"><h3>✦ ${t('strip')} ✦</h3>
+  <div class="row">${seq(3, (i) => b('col:' + i, t('column', { n: i + 1 }), i === ui.col ? 'on' : ''))}</div>
+  <div class="row strip">${strip.map((id, i) => b('tile:' + i, tile(id), i === ui.tile ? 'picked' : '', false, String(i + 1))).join('')}</div>
+@@ -522,33 +517,18 @@
+   )
+ }
+ export function modal() {
+-  if(h5){
+-    if(ui.panel==='benefits') return shell('gift.hub',benefits())
+-    if(ui.panel==='guide') return shell('gift.shortcut',guide())
+-  }else if(ui.panel==='treasury') return shell('iap.title',treasury())
+-
++  const custom=panel(); if(custom)return custom
+   switch (ui.panel) {
+     case 'settings':
+     case 'pause':
+       return shell(
+         ui.panel,
+-        `<label>${t('lang')}<select id="language">${Object.entries(names)
+-          .map(
+-            ([id, name]) =>
+-              `<option lang="${id}" value="${id}" ${lang === id ? 'selected' : ''}>${name}</option>`,
+-          )
+-          .join('')}</select></label>` +
+-          b('privacy', t('privacy') + ' ↗', 'wide') +
+-          Object.entries(prefs)
++        theme()+Object.entries(prefs)
+             .map(
+               ([id, value]) =>
+                 `<label>${t(id)}<input data-pref="${id}" ${typeof value === 'boolean' ? 'type="checkbox" ' + (value ? 'checked' : '') : 'type="range" min="0" max="1" step=".01" value="' + value + '"'}></label>`,
+             )
+             .join('') +
+-          '<div class="row">' +
+-          b('rate', t('rate') + ' ↗') +
+-          b('feedback', t('feedback') + ' ↗') +
+-          '</div>' +
+           (ui.home
+             ? ''
+             : b('resume', t('resume'), 'mint wide') +
+@@ -591,11 +571,6 @@
+           '</select></label>' +
+           b('play', t('play'), 'gold wide'),
+       )
+-    case 'card':
+-      return shell(
+-        'share',
+-        '<canvas id="poster"></canvas>' + privacyToggle() + b('share', t('share'), 'gold wide'),
+-      )
+     case 'codex':
+       return codex()
+     case 'replace':
+@@ -662,13 +637,3 @@
+   }
+   return ''
+ }
+-const privacyToggle = () =>
+-  `<label class="privacy-toggle">${t('hide')}<input type="checkbox" id="hideSeed" ${ui.hideSeed ? 'checked' : ''}></label>`
+-export function result() {
+-  return `<div class="result">${b('home', '⌂', 'round', false, t('home'))}<canvas id="poster"></canvas>
+- <section class="rewards"><h2>${t(s.phase === 'cleared' ? 'victory' : 'defeat')}</h2>
+- <strong>◆ +${summary.shards} ${t('shards')}</strong>
+- ${privacyToggle()}
+- ${h5?placement('revive')+placement('bonus'):''}
+- <div class="row">${b('share', t('share'))}${s.phase === 'cleared' ? b('endless', t('endless'), 'mint') : ''}</div>${b('again', t('again'), 'gold wide')}</section></div>`
+-}
+--- a/main.ts
++++ b/main.ts
+@@ -1,4 +1,5 @@
+-import './ui/style.css'
++import './compat'
++
+ import {
+   cores, bases,
+   recipientIndex,
+@@ -12,11 +13,11 @@
+ import { sprite, texture, preloadSprites } from './engine/sprites'
+ import { Arena } from './engine/battleCanvas'
+ import { mix, prefs, sound } from './engine/audio'
+-import { t, lang, language } from './i18n'
++import { t, lang } from './i18n'
+ import {
+   state as s,
+   dispatch,
+-  storageError,
++  summary, persist, gifts, rollover, committing, collect,
+   startPractice,
+   restore,
+
+@@ -27,7 +28,7 @@
+   home,
+   inspect,
+   modal,
+-  result,
++
+   promotion,
+   canFastFuse,
+   canFuse,
+@@ -38,11 +39,9 @@
+   statChange,
+   deployedStats,
+ } from './ui/views'
+-import { initPlatform, platformBridge } from './platform/bridge'
+-import { claim } from './ui/benefits'
+-import { listenForPurchases, requestPurchase } from './ui/treasury'
++import {initPlatform,haptic,challenge,warning,screen} from './host'
++import {result,decorate,social,validChallenge,refreshBar} from './ui/social'
+ import type { Theme } from './core'
+-import { poster } from './ui/poster'
+ const arena = new Arena(),
+   root = document.querySelector('main')!,
+   dialog = document.querySelector('dialog')!,
+@@ -120,21 +119,11 @@
+     if (!dialog.open) dialog.showModal()
+     dialog.scrollTop = scroll
+   } else if (dialog.open) dialog.close()
+-  const canvas = document.querySelector<HTMLCanvasElement>('main #poster, dialog[open] #poster')
+-  if (canvas) {
+-    const share = document.querySelector<HTMLButtonElement>(
+-      'main [data-act="share"],dialog[open] [data-act="share"]',
+-    )!
+-    share.disabled = true
+-    void poster(canvas, ui.hideSeed).then(() => {
+-      share.disabled = false
+-    })
+-  }
+-  if (storageError) flash(t('save'))
++  decorate(dialog,isResult(),render)
+ }
+ function reject() {
+   sound('reject')
+-  flash(t(storageError ? 'save' : 'invalid'))
++  flash(warning||t('invalid'))
+ }
+ function tease() {
+   const icons = (ui.firstRoll ?? windowAt(s)).map((v) => v.tile.replace(/^gold_/, ''))
+@@ -393,6 +382,7 @@
+     flight.onfinish = () => img.remove()
+   }
+ }
++let replaySeed=false
+ function launch(daily = false, confirmed = false) {
+   if (!confirmed && s.meta.runs && !['cleared', 'defeat'].includes(s.phase)) {
+     ui.panel = 'replace'
+@@ -405,13 +395,15 @@
+   ui.react = ''
+   run({
+     type: 'START_RUN',
+-    seed: crypto.getRandomValues(new Uint32Array(1))[0],
+-    blueprint: ui.bp,
+-    ascension: ui.asc,
+-    daily: daily ? new Date().toISOString().slice(0, 10) : undefined,
++    seed: replaySeed?challenge.seed:Math.floor(Math.random()*4294967296),
++    tutorial: replaySeed?challenge.guided===true:undefined,
++    blueprint: replaySeed?challenge.bp:ui.bp,
++    ascension: replaySeed?challenge.asc:ui.asc,
++    daily: replaySeed?challenge.daily:daily?new Date().toISOString().slice(0,10):undefined,
+   })
+ }
+ function close() {
++  replaySeed=false
+   if (ui.inspect) {
+     ui.inspect = ''
+     render()
+@@ -466,36 +458,15 @@
+   if (target >= 0) ui.inspect = 'unit:' + target
+   render()
+ }
+-let waiting=false
++
+ function action(cmd: string) {
+   const [k, id, dir] = cmd.split(':'),
+     i = +id
+-  if (ui.spinning || waiting) return
+-  if (import.meta.env.VITE_CHANNEL === 'taptap_h5') {
+-    if(k==='benefits'){
+-      ui.panel=k
+-      return render()
+-    }
+-    if(['shortcut','confirmGuide','friends','supply','gold','refill','bonus','revive'].includes(k)){
+-      waiting=true
+-      const balance=s.meta.shards
+-      void claim(k,!ui.home).then(result=>{
+-        if(result==='guide') ui.panel='guide'
+-        if(k==='confirmGuide') ui.panel='benefits'
+-        if(k==='revive' && result) {resetSelection();arena.load();ui.lines=[]}
+-        render()
+-        if(!result) flash(t(storageError?'save':'gift.failed'))
+-        else if(s.meta.shards>balance) flash('◆ +'+(s.meta.shards-balance))
+-      }).catch(reject).finally(()=>{waiting=false})
+-      return
+-    }
+-  }else{
+-    if(k==='treasury'){
+-      ui.panel=k
+-      return render()
+-    }
+-    if(k==='purchase'||k==='restore') return requestPurchase(k,id,flash)
+-  }
++  if(committing)return
++  if(k==='bgm'||k==='sfx'||k==='games'||k==='follow')return social(k,id,render,flash)
++  if(ui.spinning)return
++  if(rollover()){void persist();render();return}
++  if(social(k,id,render,flash))return
+   if(k==='theme'){
+     if(!dispatch({type:'SET_THEME',theme:id as Theme})) return reject()
+     return render()
+@@ -511,8 +482,9 @@
+     case 'again':
+       return launch()
+     case 'confirm':
+-      return launch(ui.pendingDaily, true)
++      launch(ui.pendingDaily, true);replaySeed=false;return
+     case 'continue':
++      collect()
+       ui.home = false
+       ui.panel = ''
+       ui.nudge = s.tutorial === 'nudge'
+@@ -553,12 +525,6 @@
+     case 'bp':
+       ui.bp = i
+       break
+-    case 'privacy':
+-      return platformBridge.openExternalUrl('https://256btc.com/privacy/?lang=' + lang)
+-    case 'feedback':
+-      return platformBridge.openExternalUrl('https://256btc.com/support/')
+-    case 'rate':
+-      return platformBridge.rate()
+     case 'claim':
+       return run({ type: 'CLAIM_DAILY_CHECKIN', timestamp: Date.now() })
+     case 'node':
+@@ -659,15 +625,6 @@
+       return run({ type: 'CHOOSE_DECREE', id })
+     case 'endless':
+       return run({ type: 'ENTER_ENDLESS' })
+-    case 'share':
+-      void platformBridge
+-        .shareCard(
+-          document
+-            .querySelector<HTMLCanvasElement>('main #poster, dialog[open] #poster')!
+-            .toDataURL('image/png'),
+-        )
+-        .catch(reject)
+-      return
+   }
+   render()
+ }
+@@ -788,10 +745,11 @@
+   }
+ })
+ document.addEventListener('click', (e) => {
+-  const el = (e.target as Element).closest<HTMLButtonElement>('button')
++  if(!(e.target instanceof Element))return
++  const el = e.target.closest<HTMLButtonElement>('button')
+   if (!el || el.disabled || performance.now() < ignore) return
+   sound('tap')
+-  platformBridge.haptic()
++  haptic()
+   action(el.dataset.act!)
+ })
+ dialog.addEventListener('cancel', (e) => {
+@@ -804,11 +762,7 @@
+   if (k) {
+     Object.assign(prefs, { [k]: el.type === 'checkbox' ? el.checked : Number(el.value) })
+     mix()
+-    try {
+-      localStorage.setItem('rl.preferences', JSON.stringify(prefs))
+-    } catch {
+-      flash(t('save'))
+-    }
++    refreshBar(); if(!committing)void persist()
+     if (el.type === 'checkbox') {
+       sound('tap')
+       render()
+@@ -817,11 +771,6 @@
+ })
+ dialog.addEventListener('change', (e) => {
+   const el = e.target as HTMLSelectElement
+-  if (el.id === 'language') {
+-    language(el.value)
+-    toast.hidden = true
+-    render()
+-  }
+   if (el.id === 'asc') ui.asc = +el.value
+   if (el.id === 'target') {
+     ui.target = el.value as Base | 'wild_gear'
+@@ -830,11 +779,6 @@
+ })
+ document.addEventListener('keydown', (e) => {
+   if (dialog.open || e.repeat) return
+-  if (e.code === 'KeyF') {
+-    if (document.fullscreenElement) void document.exitFullscreen()
+-    else void document.documentElement.requestFullscreen?.()
+-    return
+-  }
+   if (ui.home || isResult()) return
+   const k = (
+     { Space: 'spin', Enter: 'battle', KeyZ: 'undo', KeyS: 'shop', Escape: 'pause' } as Record<
+@@ -847,17 +791,20 @@
+     root.querySelector<HTMLButtonElement>('[data-act="' + k + '"]')?.click()
+   }
+ })
+-document.addEventListener('change', (e) => {
+-  const el = e.target as HTMLInputElement
+-  if (el.id === 'hideSeed') {
+-    ui.hideSeed = el.checked
+-    render()
+-  }
+-})
+-let background = false
+-window.addEventListener('reellegion-phase', (e) => {
+-  background = (e as CustomEvent).detail !== 'active'
+-})
++let background=false,frame=0
++function visibility(hidden:boolean){
++  background=hidden
++  screen(!hidden&&!ui.home&&!isResult())
++  cancelAnimationFrame(frame)
++  if(!hidden){
++    last=performance.now()
++    if(!committing&&rollover()){void persist();render()}
++    frame=requestAnimationFrame(loop)
++  }
++}
++document.addEventListener('visibilitychange',()=>visibility(document.hidden))
++window.addEventListener('pagehide',()=>visibility(true))
++window.addEventListener('pageshow',()=>{if(background)visibility(false)})
+ function update(dt: number) {
+-  if (background) return
++  if (background || committing || document.getElementById('community')!.hasAttribute('open')) return
+   if (document.hidden || ui.panel === 'pause') return
+@@ -915,7 +862,8 @@
+ }
+ let last = performance.now()
+ function loop(now: number) {
+-  requestAnimationFrame(loop)
++  if(background)return
++  frame=requestAnimationFrame(loop)
+   const dt = Math.max(0, Math.min(85, now - last))
+   last = now
+   try {
+@@ -928,6 +876,7 @@
+ Object.assign(window, {
+   render_game_to_text: () =>
+     JSON.stringify({
++      free:s.free,gifts,seed:s.seed,cores:s.coreIds,summary,
+       mode: ui.home ? 'home' : s.phase,
+-      dialog: ui.inspect || ui.panel,
++      dialog: document.getElementById('community')!.dataset.view || ui.inspect || ui.panel,
+       wave: s.wave,
+@@ -957,23 +906,12 @@
+   },
+ })
+ async function boot() {
+-  await initPlatform()
+-  restore()
+-  if(import.meta.env.VITE_CHANNEL!=='taptap_h5')
+-    listenForPurchases(()=>{if(ui.home || !ui.spinning && s.phase!=='combat') render()},flash)
+-  // Keep the home screen usable on slow storage, but never signal ready with vector art.
+-  const preview = setTimeout(render, 250)
+-  try {
+-    await preloadSprites()
+-  } finally {
+-    clearTimeout(preview)
+-  }
++  await Promise.all([preloadSprites(), initPlatform().then(restore)])
++  if(validChallenge()){replaySeed=true;launch();if(ui.panel!=='replace')replaySeed=false}
+   render()
+-  requestAnimationFrame(loop)
+-  requestAnimationFrame(() => platformBridge.notifyReady())
+-}
+-void boot().catch((error) => {
+-  console.error(error)
+-  render()
+-  requestAnimationFrame(loop)
+-})
++  visibility(document.hidden)
++  setInterval(()=>{if(!document.hidden&&!committing&&!ui.spinning&&rollover()){void persist();render()}refreshBarIfNeeded()},1500)
++}
++let previous=''
++function refreshBarIfNeeded(){if(previous!==warning){previous=warning;refreshBar();if(warning)flash(warning)}}
++void boot().catch(error=>{console.error(error);render();visibility(false)})

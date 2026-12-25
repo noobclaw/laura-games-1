@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="version" content="1.0.3" />
+    <title>拉霸召唤军团·横屏肉鸽</title>
+    <link rel="icon" href="./assets/crest.webp" />
+    <style>
+      body {
+        margin: 0;
+        background: #101327;
+        color: #ffdb89;
+      }
+      #boot {
+        display: grid;
+        place-content: center;
+        height: 100vh;
+        font: 700 21px system-ui;
+        text-align: center;
+      }
+      #boot small {
+        margin-top: 12px;
+        color: #ffeccc;
+      }
+    </style>
+    <link rel="stylesheet" href="./game.css" />
+  </head>
+  <body>
+    <audio id="music" src="./audio/bgm.mp3" loop playsinline preload="auto"></audio>
+    <main>
+      <div id="boot">✦ 拉霸召唤军团 ✦<small>正在集结军团…</small></div>
+    </main>
+    <dialog id="sheet"><section class="sheetPanel"></section></dialog>
+    <dialog id="community" aria-labelledby="communityTitle"></dialog>
+    <output role="status" hidden></output>
+    <script src="./game.js"></script>
+  </body>
+</html>

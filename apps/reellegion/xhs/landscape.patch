@@ -1,0 +1,596 @@
+diff --git a/engine/battleCanvas.ts b/engine/battleCanvas.ts
+index 17d6463..62e6a54 100644
+--- a/engine/battleCanvas.ts
++++ b/engine/battleCanvas.ts
+@@ -1,3 +1,4 @@
++import { bounds } from '../stage'
+ import {
+   TICKS_PER_SECOND,
+   attributes,
+@@ -163,9 +164,10 @@ export class Arena {
+       this.hp[b] = 0
+       this.deaths[b] = this.clock
+       if (b >= this.replay!.initial[0].units.length && !prefs.reducedMotion) {
+-        const wallet = document.querySelector('.wallet')?.getBoundingClientRect()
+-        const rect = this.canvas.getBoundingClientRect()
+-        if (wallet) {
++        const target = document.querySelector('.wallet')
++        if (target) {
++          const wallet = bounds(target)
++          const rect = bounds(this.canvas)
+           const p = this.pos(b)
+           const coin = texture('coin').cloneNode() as HTMLImageElement
+           coin.className = 'flyingCoin'
+@@ -329,7 +331,7 @@ export class Arena {
+         const color = k === 'death' ? gold : signal
+         c.save()
+         c.shadowColor = color
+-        c.shadowBlur = prefs.reducedFlash ? 0 : 15
++        c.shadowBlur = prefs.reducedFlash ? 0 : 3
+         for (const scale of [1.7, 2.6, 3.8])
+           this.ring(x, y, s * (0.23 + scale * Math.sqrt(p)), color)
+         c.restore()
+@@ -560,14 +562,14 @@ export class Arena {
+       w = (this.w = el.clientWidth),
+       h = (this.h = el.clientHeight)
+     if (!w || !h) return
+-    const d = Math.min(devicePixelRatio, 2, 2000 / Math.max(w, h))
+-    if (el.width !== Math.round(w * d) || el.height !== Math.round(h * d)) {
+-      el.width = Math.round(w * d)
+-      el.height = Math.round(h * d)
++    const d = Math.min(devicePixelRatio, 1.25, 2000 / Math.max(w, h))
++    if (el.width !== Math.floor(w * d) || el.height !== Math.floor(h * d)) {
++      el.width = Math.floor(w * d)
++      el.height = Math.floor(h * d)
+     }
+     const now = prefs.reducedMotion ? 0 : this.clock,
+       shake = prefs.reducedMotion ? 0 : this.shake
+-    c.setTransform(d, 0, 0, d, 0, 0)
++    c.setTransform(el.width / w, 0, 0, el.height / h, 0, 0)
+     c.globalAlpha = 1
+     c.filter = 'none'
+     c.shadowBlur = 0
+@@ -588,7 +590,7 @@ export class Arena {
+         const x = w / 2 + bw * dir * off,
+           y = h / 2 + (off === 0.34 ? 0 : 0.19) * bh
+         c.shadowColor = spark
+-        c.shadowBlur = 13
++        c.shadowBlur = 3
+         for (let i = 0; i < 3; i++) {
+           const r = bh * (0.028 + 0.009 * Math.sin(now * 0.012 + i + dir)) * (1 - i * 0.23)
+           c.fillStyle = [spark, light, '#fff4db'][i]
+@@ -733,7 +735,7 @@ export class Arena {
+       }
+       c.globalAlpha = (echo ? 0.6 : 1) * (1 - dying)
+       if (u.promotionId || key.startsWith('boss')) {
+-        c.shadowBlur = prefs.reducedFlash ? 3 : u.level >= 10 ? 20 : u.level >= 6 ? 15 : 10
++        c.shadowBlur = prefs.reducedFlash ? 0 : 3
+         c.shadowColor = right ? red : rim
+       }
+       if (u.promotionId) {
+@@ -765,7 +767,7 @@ export class Arena {
+         c.save()
+         c.strokeStyle = '#ffe584'
+         c.shadowColor = gold
+-        c.shadowBlur = prefs.reducedFlash ? 0 : 8
++        c.shadowBlur = prefs.reducedFlash ? 0 : 3
+         c.lineWidth = 2
+         c.beginPath()
+         c.ellipse(
+diff --git a/engine/combatArt.ts b/engine/combatArt.ts
+index 3c6968c..43ea79a 100644
+--- a/engine/combatArt.ts
++++ b/engine/combatArt.ts
+@@ -5,7 +5,7 @@ export function slash(c: Brush, x: number, y: number, s: number, p: number, enem
+   c.translate(x, y)
+   c.scale((enemy ? -1 : 1) * s, s)
+   c.rotate(-1.2 + 2 * p)
+-  c.shadowBlur = 7
++  c.shadowBlur = 3
+   c.shadowColor = enemy ? '#ff183d' : '#ffad19'
+   for (const [i, color] of (enemy
+     ? ['#ff1638', '#ffbb8f', '#fff']
+@@ -26,7 +26,7 @@ export function arrow(c: Brush, x: number, y: number, angle: number, s: number)
+   c.translate(x, y)
+   c.rotate(angle)
+   c.scale(s / 60, s / 60)
+-  c.shadowBlur = 7
++  c.shadowBlur = 3
+   c.shadowColor = '#ffab24'
+   const streak = c.createLinearGradient(-63, 0, 0, 0)
+   streak.addColorStop(0, '#ff7f0000')
+@@ -58,7 +58,7 @@ export function arrow(c: Brush, x: number, y: number, angle: number, s: number)
+
+ export function lightning(c: Brush, x: number, y: number, u: number, v: number, s: number) {
+   c.save()
+-  c.shadowBlur = 10
++  c.shadowBlur = 3
+   c.shadowColor = '#00edff'
+   c.lineJoin = 'round'
+   c.beginPath()
+@@ -109,7 +109,7 @@ export function meteor(c: Brush, x: number, y: number, s: number, p: number) {
+   c.translate(x + height * 0.52, y + s * 0.28 - height)
+   c.rotate(0.48)
+   c.shadowColor = '#ff4113'
+-  c.shadowBlur = 18
++  c.shadowBlur = 3
+   c.scale(s, s)
+   for (const [i, col] of ['#ef2e0a', '#ffb411', '#fffacb'].entries()) {
+     c.fillStyle = col
+diff --git a/main.ts b/main.ts
+index 94ab50c..d06300a 100644
+--- a/main.ts
++++ b/main.ts
+@@ -1,4 +1,5 @@
+ import './compat'
++import { bounds, point } from './stage'
+
+ import {
+   cores, bases,
+@@ -11,7 +12,7 @@ import {
+   type Promotion,
+ } from './core'
+ import { sprite, texture, preloadSprites } from './engine/sprites'
+-import { Arena } from './engine/battleCanvas'
++import { Arena, backdrop } from './engine/battleCanvas'
+ import { mix, prefs, sound } from './engine/audio'
+ import { t, lang } from './i18n'
+ import {
+@@ -45,6 +46,7 @@ import type { Theme } from './core'
+ const arena = new Arena(),
+   root = document.querySelector('main')!,
+   dialog = document.querySelector('dialog')!,
++  sheet = document.querySelector<HTMLElement>('.sheetPanel')!,
+   toast = document.querySelector('output')!
+ // iOS 15.0–15.3 WebKit predates native dialog support.
+ if (typeof dialog.showModal !== 'function') {
+@@ -96,12 +98,12 @@ function draw() {
+ }
+ function render() {
+   const panel = ui.inspect || ui.panel || s.phase
+-  const scroll = dialog.open && dialog.dataset.panel === panel ? dialog.scrollTop : 0
+-  dialog.dataset.panel = panel
++  const scroll = dialog.open && sheet.dataset.panel === panel ? sheet.scrollTop : 0
++  sheet.dataset.panel = panel
+   document.documentElement.classList.toggle('low', prefs.reducedMotion)
+   document.documentElement.classList.toggle('dim', prefs.reducedFlash)
+   document.documentElement.lang = lang
+-  document.title = t('title') + ' · ' + t('sub')
++  document.title = t('title') + '·横屏肉鸽'
+   root.innerHTML = ui.home ? home() : isResult() ? result() : game()
+   if (!isResult()) {
+     root.querySelector(ui.home ? '.home' : '.arena')!.prepend(arena.canvas)
+@@ -109,17 +111,18 @@ function render() {
+     if (ui.bench >= 0 || ui.move >= 0) preview(s.army.findIndex((_, i) => canFuse(i)))
+   }
+   const content = ui.inspect ? inspect(ui.inspect) : modal()
+-  dialog.className = ui.inspect
++  sheet.className = 'sheetPanel ' + (ui.inspect
+     ? 'inspect'
+     : !ui.home && s.phase === 'shop' && !ui.panel
+       ? 'shop'
+-      : ''
++      : '')
+   if (content) {
+-    dialog.innerHTML = content + '<output hidden></output>'
++    sheet.innerHTML = content + '<output hidden></output>'
+     if (!dialog.open) dialog.showModal()
+-    dialog.scrollTop = scroll
++    sheet.scrollTop = scroll
+   } else if (dialog.open) dialog.close()
+   decorate(dialog,isResult(),render)
++  wake()
+ }
+ function reject() {
+   sound('reject')
+@@ -309,12 +312,11 @@ function flySummons(summons: Summon[]) {
+   summons.forEach(({ index, line }, i) => {
+     const u = s.army[index]
+     if (!u) return
+-    const to = root
+-      .querySelector('[data-act="cell:' + (u.row * 3 + u.col) + '"]')
+-      ?.getBoundingClientRect()
+-    if (!to) return
++    const target = root.querySelector('[data-act="cell:' + (u.row * 3 + u.col) + '"]')
++    if (!target) return
++    const to = bounds(target)
+     const cell = paylines[line][1]
+-    const from = tiles[(cell % 3) * 3 + Math.floor(cell / 3)].getBoundingClientRect()
++    const from = bounds(tiles[(cell % 3) * 3 + Math.floor(cell / 3)])
+     const image = texture(u.unitId).cloneNode() as HTMLImageElement
+     image.className = 'summon'
+     root.append(image)
+@@ -340,7 +342,7 @@ function flySummons(summons: Summon[]) {
+ function flyCoins(goldGained: number, lines: number[]) {
+   const wallet = root.querySelector('.wallet')
+   if (!wallet) return
+-  const target = wallet.getBoundingClientRect()
++  const target = bounds(wallet)
+   const pop = document.createElement('strong')
+   pop.className = 'goldPop'
+   pop.textContent = '+' + t('currency', { n: goldGained })
+@@ -357,7 +359,7 @@ function flyCoins(goldGained: number, lines: number[]) {
+   root.querySelectorAll('.flyingCoin').forEach((el) => el.remove())
+   for (let i = 0; i < Math.min(goldGained, 18); i++) {
+     const cell = cells[i % cells.length]
+-    const from = tiles[(cell % 3) * 3 + Math.floor(cell / 3)].getBoundingClientRect()
++    const from = bounds(tiles[(cell % 3) * 3 + Math.floor(cell / 3)])
+     const img = texture('coin').cloneNode() as HTMLImageElement
+     img.className = 'flyingCoin'
+     root.append(img)
+@@ -671,11 +673,12 @@ document.addEventListener('pointerdown', (e) => {
+   const index = col ? Number(col.dataset.col) : bench ? actIndex(bench) : cell ? allyAt(actIndex(cell)) : -1
+   if (index < 0 || (cell && index >= ui.revealed)) return
+   gesture = {
+-    x: e.clientX, y: e.clientY, pointer: e.pointerId,
++    ...point(e.clientX, e.clientY), pointer: e.pointerId,
+     kind: col ? 'column' : bench ? 'bench' : 'ally', index, dragging: false,
+   }
+ })
+ function cellAt(e: PointerEvent) {
++  // elementFromPoint takes physical coordinates, including after pointer capture.
+   return document
+     .elementFromPoint(e.clientX, e.clientY)
+     ?.closest<HTMLElement>('.cell[data-act^="cell:"]')
+@@ -696,8 +699,9 @@ document.addEventListener('pointermove', (e) => {
+     return
+   }
+   if (g.pointer !== e.pointerId || g.kind === 'column' || dialog.open) return
++  const { x, y } = point(e.clientX, e.clientY)
+   if (!g.dragging) {
+-    if (Math.hypot(e.clientX - g.x, e.clientY - g.y) <= 9) return
++    if (Math.hypot(x - g.x, y - g.y) <= 9) return
+     // Capture on the persistent root before replacing the original touch target.
+     root.setPointerCapture(e.pointerId)
+     ui.fastFuse = false
+@@ -709,7 +713,7 @@ document.addEventListener('pointermove', (e) => {
+     ghost.hidden = false
+     render()
+   }
+-  ghost.style.transform = `translate(${e.clientX - 30}px,${e.clientY - 70}px)`
++  ghost.style.transform = `translate(${x - 30}px,${y - 70}px)`
+   hover(cellAt(e))
+ })
+ function cancelGesture() {
+@@ -724,12 +728,13 @@ document.addEventListener('pointercancel', (e) => {
+   if (gesture?.pointer === e.pointerId) cancelGesture()
+ })
+ window.addEventListener('blur', cancelGesture)
++window.addEventListener('resize', cancelGesture)
+ document.addEventListener('pointerup', (e) => {
+   const g = gesture
+   if (!g || g.pointer !== e.pointerId) return
+   if (dialog.open) return cancelGesture()
+   gesture = undefined
+-  const dy = e.clientY - g.y
++  const dy = point(e.clientX, e.clientY).y - g.y
+   if (g.kind === 'column' && Math.abs(dy) > 27) {
+     ignore = performance.now() + 240
+     action(dy > 0 && !ui.nudge ? 'spin' : 'nudge:' + g.index + ':' + (dy > 0 ? 1 : -1))
+@@ -796,10 +801,12 @@ function visibility(hidden:boolean){
+   background=hidden
+   screen(!hidden&&!ui.home&&!isResult())
+   cancelAnimationFrame(frame)
++  frame = 0
+   if(!hidden){
+     last=performance.now()
+     if(!committing&&rollover()){void persist();render()}
+-    frame=requestAnimationFrame(loop)
++    draw()
++    wake()
+   }
+ }
+ document.addEventListener('visibilitychange',()=>visibility(document.hidden))
+@@ -861,14 +868,34 @@ function update(dt: number) {
+   }
+ }
+ let last = performance.now()
++const community = document.getElementById('community')!
++function active() {
++  return !background && !document.hidden && !community.hasAttribute('open') &&
++    !ui.home && !isResult() && ui.panel !== 'pause' &&
++    (s.phase === 'combat' ? !dialog.open : ui.spinning || payoutTime > 0 || reactTime > 0)
++}
++function wake() {
++  if (!frame && active()) {
++    last = performance.now()
++    frame = requestAnimationFrame(loop)
++  }
++}
++new MutationObserver(wake).observe(community, { attributes: true, attributeFilter: ['open'] })
++function redraw() {
++  if (arena.canvas.isConnected && !background) draw()
++}
++window.addEventListener('resize', () => requestAnimationFrame(redraw))
++window.addEventListener('stagefit', redraw)
++backdrop.addEventListener('load', redraw)
+ function loop(now: number) {
+-  if(background)return
+-  frame=requestAnimationFrame(loop)
++  frame = 0
++  if (!active()) return
+   const dt = Math.max(0, Math.min(85, now - last))
+   last = now
+   try {
+     update(dt)
+-    if (!background && !document.hidden && !isResult() && ui.panel !== 'pause') draw()
++    if (!committing && s.phase === 'combat' && !dialog.open) draw()
++    if (!frame && active()) frame = requestAnimationFrame(loop)
+   } catch (error) {
+     console.error(error)
+   }
+diff --git a/ui/style.css b/ui/style.css
+index 6b28a84..719ef4f 100644
+--- a/ui/style.css
++++ b/ui/style.css
+@@ -173,7 +173,7 @@ h1 {
+   height: 100%;
+   aspect-ratio: 1;
+   max-width: 99vw;
+-  filter: drop-shadow(0 0 21px #ff942169);
++  filter: drop-shadow(0 0 8px #ff942169);
+ }
+ .hero > img {
+   width: 100%;
+@@ -213,7 +213,7 @@ h1 {
+   bottom: 0;
+   z-index: 3;
+   pointer-events: none;
+-  animation: bob 2.8s ease-in-out infinite;
++  animation: bob 2.8s ease-in-out 2;
+   filter: drop-shadow(0 3px 1px #09091c);
+ }
+ .owl :is(svg, .illustration) {
+@@ -745,13 +745,13 @@ footer {
+     scale: 1.08;
+   }
+ }
+-dialog {
++.sheetPanel {
+   width: min(94vw, 560px);
+   border: 3px solid #e7993c;
+   box-shadow:
+     inset 0 0 0 3px #4f2a31,
+     0 0 0 3px var(--ink),
+-    0 14px 60px #000a;
++    0 6px 10px #000a;
+   border-radius: 23px;
+   color: #fff4dc;
+   background: linear-gradient(#262d57, #10142b);
+@@ -762,7 +762,7 @@ dialog {
+ }
+ dialog::backdrop {
+   background: #06071dcc;
+-  backdrop-filter: blur(4px);
++
+ }
+ h2,
+ h3,
+@@ -873,7 +873,7 @@ em {
+   padding-bottom: 26px;
+ }
+ .unitInfo > .illustration,
+-dialog > :is(svg, .illustration),
++.sheetPanel > :is(svg, .illustration),
+ .choice :is(svg, .illustration) {
+   height: 6em;
+   width: 6em;
+@@ -1008,7 +1008,7 @@ body:has(.result) {
+   top: calc(var(--top) + 5px);
+   left: 0;
+ }
+-@media (max-height: 690px) {
++@media (max-height: 690px), (max-width: 690px) {
+   .shop {
+     padding: 7px;
+   }
+@@ -1071,7 +1071,7 @@ body:has(.result) {
+   left: 0;
+   pointer-events: none;
+   z-index: 12;
+-  filter: drop-shadow(0 4px 8px #ffb830);
++  filter: drop-shadow(0 3px 3px #ffb830);
+ }
+ #drag :is(svg, .illustration) {
+   width: 60px;
+@@ -1100,7 +1100,7 @@ button:disabled:active {
+     color: #fff3a6;
+   }
+ }
+-@media (min-width: 1000px) and (min-height: 1250px) {
++@media (min-width: 1000px) and (min-height: 1250px), (min-width: 1250px) and (min-height: 1000px) {
+   :root {
+     font-size: 1.9vmin;
+   }
+@@ -1108,8 +1108,8 @@ button:disabled:active {
+   .actions button {
+     font-size: 3vw;
+   }
+-  dialog,
+-  dialog.shop {
++  .sheetPanel,
++  .sheetPanel.shop {
+     width: 69vw;
+     max-width: 1100px;
+   }
+@@ -1209,7 +1209,7 @@ label input[type='range'] {
+ label + .row {
+   margin-top: 12px;
+ }
+-dialog #poster {
++.sheetPanel #poster {
+   display: block;
+   margin: auto;
+   width: min(100%, 43vh);
+@@ -1229,7 +1229,7 @@ dialog #poster {
+   width: min(100%, 44vh);
+   flex: none;
+ }
+-@media (max-height: 600px) {
++@media (max-height: 600px), (max-width: 600px) {
+   .result {
+     justify-content: flex-start;
+     max-width: 88vw;
+@@ -1296,7 +1296,7 @@ h1 {
+ }
+ .owl .illustration {
+   transform-origin: 50% 80%;
+-  animation: wingTilt 3.6s ease-in-out infinite;
++  animation: wingTilt 3.6s ease-in-out 2;
+ }
+ @keyframes wingTilt {
+   15%,
+@@ -1328,12 +1328,12 @@ h1 {
+   z-index: 2;
+   border: 3px solid #fff9ab;
+   border-radius: 10px;
+-  box-shadow: inset 0 0 18px #ff8d04;
++  box-shadow: inset 0 0 6px #ff8d04;
+   animation: flare 0.85s ease-out both;
+ }
+ @keyframes flare {
+   from {
+-    box-shadow: inset 0 0 38px 10px #ffad16;
++    box-shadow: inset 0 0 6px 3px #ffad16;
+   }
+   to {
+     opacity: 0;
+@@ -1403,11 +1403,11 @@ h1 {
+ }
+ .rolling.hot {
+   z-index: 1;
+-  box-shadow: 0 0 24px 8px #ffb927;
++  box-shadow: 0 0 6px 3px #ffb927;
+ }
+ .rolling.hot:after {
+   border: 4px solid #fff680;
+-  box-shadow: inset 0 0 25px 10px #ffb000;
++  box-shadow: inset 0 0 6px 3px #ffb000;
+ }
+ .lever {
+   position: absolute;
+@@ -1531,15 +1531,15 @@ h1 {
+ .banner.consolation {
+   color: #ffe98a;
+ }
+-dialog .shrine {
++.sheetPanel .shrine {
+   text-align: center;
+ }
+-dialog .shrine img {
++.sheetPanel .shrine img {
+   width: 5em;
+   height: 5em;
+   filter: drop-shadow(0 0 12px #ffb932);
+ }
+-dialog .shrine button {
++.sheetPanel .shrine button {
+   height: auto;
+   white-space: normal;
+   padding: 0.75em;
+@@ -1552,7 +1552,7 @@ dialog .shrine button {
+   height: 54px;
+   left: -27px;
+   top: -27px;
+-  filter: drop-shadow(0 0 6px #fff589) drop-shadow(0 0 10px #34ffcc);
++  filter: drop-shadow(0 0 3px #fff589);
+ }
+ .gain.burstStats {
+   font-weight: 900;
+@@ -1682,7 +1682,7 @@ dialog .shrine button {
+ .actions span {white-space:nowrap}
+ .cards article {flex:1 1 0}
+
+-@media (min-aspect-ratio: 1/1) {
++@media all {
+   :root { -webkit-text-size-adjust:100%; }
+   .home {
+     padding:var(--top) var(--right) var(--bot) var(--left);
+@@ -1816,8 +1816,8 @@ dialog .shrine button {
+   .gain:not(.burstStats) {top:1%;padding:.22em .65em;line-height:1.15;font-size:clamp(11px,1.45vw,18px)}
+   .arena:has(.gain:not([hidden])) .hint {visibility:hidden}
+
+-  /* Center the dialog within the usable rectangle, including in a notched WebView. */
+-  dialog {
++  /* Center the panel within the usable rectangle, including in a notched WebView. */
++  .sheetPanel {
+     --pad:clamp(8px,1.6vh,18px);
+     inset:var(--top) var(--right) var(--bot) var(--left);
+     width:min(78vw,760px);
+@@ -1829,37 +1829,37 @@ dialog .shrine button {
+   }
+   .bar {top:calc(-1 * var(--pad)); margin:0 0 6px; min-height:42px; box-shadow:0 2px #ffffff12}
+   .bar h2,.shopTop h2 {margin:4px 0;font-size:1.35em}
+-  dialog label {padding:5px 0}
+-  dialog .wide {margin:4px 0}
+-  dialog:has(#language)[open] {width:min(82vw,730px);display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 18px}
+-  dialog:has(#language) :is(label:has(#language),[data-act=privacy]) {grid-column:1/-1}
+-  dialog:has(#language) .row {margin:0}
+-  dialog:has(#language) .wide {margin:0}
+-  dialog:has(.unitTools:not(:empty))[open],dialog:has(.champion)[open],dialog:has(#poster)[open] {
++  .sheetPanel label {padding:5px 0}
++  .sheetPanel .wide {margin:4px 0}
++  .sheetPanel:has(#language) {width:min(82vw,730px);display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 18px}
++  .sheetPanel:has(#language) :is(label:has(#language),[data-act=privacy]) {grid-column:1/-1}
++  .sheetPanel:has(#language) .row {margin:0}
++  .sheetPanel:has(#language) .wide {margin:0}
++  .sheetPanel:has(.unitTools:not(:empty)),.sheetPanel:has(.champion),.sheetPanel:has(#poster) {
+     display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:12px;
+   }
+-  dialog .bar,.levelGain {grid-column:1/-1}
++  .sheetPanel .bar,.levelGain {grid-column:1/-1}
+   .unitInfo {align-self:start}
+   .unitInfo .illustration {width: min(32vh,10em); height:min(32vh,10em)}
+   .unitTools {min-width:0}
+   .unitTools .unitActions {margin-top:6px}
+-  dialog .champion {
++  .sheetPanel .champion {
+     display:grid; justify-items:center; align-content:center; gap:.38em;
+     background:radial-gradient(ellipse at 50% 30%,#985934,#452638 57%,#15142d);
+     border:2px solid #ffca61;box-shadow:inset 0 0 0 3px #251332;
+     min-height:min(56vh,460px);font-size:clamp(14px,2vh,18px);
+   }
+-  dialog .champion + .champion {background:radial-gradient(ellipse at 50% 30%,#864fba,#382360 57%,#15142d);border-color:#d299ff}
++  .sheetPanel .champion + .champion {background:radial-gradient(ellipse at 50% 30%,#864fba,#382360 57%,#15142d);border-color:#d299ff}
+   .levelGain {justify-self:center;max-width:90%}
+   .levelGain span {display:inline;margin-left:1em}
+   .champion strong {font-size:1.2em; color:#ffdf8b}
+   .champion .illustration {width:min(32vh,250px);height:min(32vh,250px)}
+   .champion em {margin:0}
+-  dialog #poster {grid-column:1;grid-row:2/4;width:min(100%,52vh)}
+-  dialog:has(#poster) .privacy-toggle {align-self:end}
+-  dialog:has(#poster) .wide {align-self:start}
++  .sheetPanel #poster {grid-column:1;grid-row:2/4;width:min(100%,52vh)}
++  .sheetPanel:has(#poster) .privacy-toggle {align-self:end}
++  .sheetPanel:has(#poster) .wide {align-self:start}
+
+-  dialog.shop[open] {
++  .sheetPanel.shop {
+     display:grid;
+     width:min(94vw,920px);
+     height:min(92vh,600px);
+@@ -1901,10 +1901,10 @@ dialog .shrine button {
+   .result .wide {margin:0;font-size:1.32em; min-height:max(44px,7vh)}
+   .result .round {left:0}
+ }
+-@media (min-aspect-ratio:1/1) and (max-width:855px) {
++@media (max-width:855px) and (max-height:855px) {
+   .game {grid-template-columns:clamp(198px, 28.5%, 360px) 1fr}
+ }
+-@media (min-aspect-ratio:1/1) and (max-height:540px) {
++@media (max-height:540px), (max-width:540px) {
+   .shop .cards article {padding:3px}
+   .shop .cards .detail {display:grid; grid-template-columns:26px minmax(0,1fr); align-content:start; gap:3px 0; padding:0}
+   .shop .cards .detail .illustration {height:27px}
+@@ -1914,9 +1914,9 @@ dialog .shrine button {
+   .shop .shopActions button {min-height:40px}
+   .shop .more {min-height:32px}
+   .shop .smith select,.shop .smith .wide {font-size:13px}
+-  dialog.shop[open] {row-gap:5px}
++  .sheetPanel.shop {row-gap:5px}
+ }
+-@media (min-aspect-ratio:1/1) and (min-height:541px) and (pointer:fine) {
++@media (min-width:541px) and (min-height:541px) and (pointer:fine) {
+   .machine {grid-template-rows:12% 1fr 14% 6%}
+   footer {display:block;text-align:center;color:#ced8fa;font-size:min(1.1vw,2.2vh);align-self:center}
+ }

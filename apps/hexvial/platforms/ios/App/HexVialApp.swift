@@ -41,8 +41,13 @@ struct TableView: UIViewRepresentable {
     }
 }
 
+@MainActor
 final class Host: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler {
     weak var view: WKWebView?
+    private lazy var store = StoreManager { [weak self] jsonString in
+        guard let view = self?.view else { return }
+        view.evaluateJavaScript("window.__hexvialStore&&window.__hexvialStore(\(jsonString))")
+    }
     private var server: Loopback?
     private let home = URL(string: "http://127.0.0.1:\(Loopback.port)/index.html")!
     private var attempt = 0
@@ -97,6 +102,9 @@ final class Host: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMessageH
         guard message.frameInfo.isMainFrame, message.frameInfo.securityOrigin.host == "127.0.0.1",
               let data = message.body as? [String: String], let kind = data["type"] else { return }
         switch kind {
+        case "storeInit": store.start()
+        case "purchase": Task { await store.purchase() }
+        case "restore": Task { await store.restore() }
         case "ready":
             ready = true
             attempt = 0

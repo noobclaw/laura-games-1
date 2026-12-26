@@ -12,25 +12,36 @@ NAME='hexvial-taptap-h5-v1.0.0.zip'
 def module(name):
     return (SRC/name).read_text('utf8')
 
-def bundle(target,demo,rate):
+def bundle(target,demo,rate,trial,qa):
     cn=target=='taptap_cn'
     parts=['core/game.js','core/ai.js','core/profile.js','audio/sound.js',
            'ui/effects.js','ui/shareCard.js','i18n/translations.js']
     parts+=['platform/taptap_online.js','platform/taptap.js'] if cn else ['platform/buyout.js']
-    parts+=['main.js']
+    parts+=['core/entitlement.js','main.js']
     # The closed dependency graph has unique top-level names. A single local script
     # works in file-based desktop hosts without relaxing module CORS rules.
     head="(function(){\n'use strict'\nconst BUILD_MODE='"+('iaa' if cn else 'buyout')+"'\n"
     head+='const STEAM_DEMO='+json.dumps(demo)+'\nconst RATE_URL='+json.dumps(rate)+'\n'
+    head+='const IOS_FREE_TRIAL='+json.dumps(trial)+'\nconst QA_HOOK='+json.dumps(qa)+'\n'
     js=head+'\n'.join(re.sub(r'^import .*?$|^export ','',module(p),flags=re.M) for p in parts)+'\n})()\n'
     if not cn:
         js=re.sub('^video[|].*?$','',js,flags=re.M).replace('\n\nrevive|','\nrevive|')
+    if not trial:
+        js=re.sub(r'^iap_[^|\n]+\|.*\n','',js,flags=re.M)
+        js=re.sub(r'^ *// Trial UI\n.*?^ *// End trial UI\n','',js,flags=re.M|re.S)
+    if not qa:
+        js=re.sub(r'^// QA snapshot\n.*?^// End QA snapshot\n','',js,flags=re.M|re.S)
+    assert ('window.render_game_to_text' in js)==qa
+    assert ('window.__hexvialStore' in js)==trial
     return js
 
-def hygiene(base,cn):
+def hygiene(base,cn,trial,qa):
     files=[p for p in base.rglob('*') if p.suffix in ('.html','.js','.svg','.css','.json')]
     body='\n'.join(p.read_text('utf8') for p in files)
-    forbidden=['fonts.googleapis','\u8d4c','<textarea','<input','prompt(','adUnitId','StoreKit','Restore Purchases']
+    forbidden=['fonts.googleapis','\u8d4c','<textarea','<input','prompt(','adUnitId','StoreKit',
+               'Product.purchase','com.laura.hexvial.full_unlock']
+    if not trial: forbidden+=['Restore Purchases','__hexvialStore','iap_','buyFull','restoreFull']
+    if not qa: forbidden+=['render_game_to_text']
     forbidden+=['$','¥','App Store'] if cn else ['createRewardedVideoAd','getOnlineBattleManager','inAppPurchase']
     for text in forbidden:
         if text.lower() in body.lower(): raise ValueError('Forbidden string '+repr(text))
@@ -57,8 +68,15 @@ def build(args):
         'web':'https://store.steampowered.com/search/?term=HexVial',
         'android':'https://play.google.com/store/apps/details?id=com.laura.hexvial'
     }.get(args.target,'')
-    js=bundle(args.target,args.demo,rate)
+    trial=args.target=='ios' or args.ios_trial
+    if trial:
+        preload=''.join('<link rel="preload" as="image" href="art/'+name+'.png">'
+                        for name in ('title','brass'))
+        html=html.replace('</head>',preload+'</head>')
+    js=bundle(args.target,args.demo,rate,trial,args.qa)
     css=module('style.css')
+    if not trial:
+        css=re.sub(r'/\* Trial UI \*/.*?/\* End trial UI \*/\n','',css,flags=re.S)
     for p in sorted((ASSETS/'hd').glob('*.png')):
         if p.name.startswith('icon'):continue
         if cn:
@@ -84,7 +102,7 @@ def build(args):
         html=html.replace(marker,'id="trophy" src="'+data+'"')
     for name,txt in [('game.js',js),('style.css',css),('index.html',html)]:
         (base/name).write_text(txt,'utf8')
-    hygiene(base,cn)
+    hygiene(base,cn,trial,args.qa)
     total=sum(f.stat().st_size for f in base.rglob('*') if f.is_file())
     print(args.target, 'PASS',total,'bytes', 'STEAM_DEMO='+str(args.demo))
     if cn:
@@ -105,7 +123,8 @@ def build(args):
         ready=all((catalog/name/'Contents.json').is_file() for name in ('','AppIcon.appiconset','Midnight.colorset'))
         ready=ready and icon.exists() and icon.read_bytes()==(ASSETS/'hd/icon-1024.png').read_bytes()
         ready=ready and len(list(app.glob('*.lproj/InfoPlist.strings')))>=10
-        subprocess.run([sys.executable,str(ROOT/'tools/ios_testflight.py'),'verify' if ready else 'prepare'],check=True)
+        subprocess.run([sys.executable,str(ROOT/'tools/ios_testflight.py'),'verify' if ready else 'prepare']
+                       + (['--qa'] if args.qa else []),check=True)
     if args.target=='steam':
         shutil.copyfile(ROOT/'platforms/steam/Launch.cmd',dest/'Launch.cmd')
         shutil.copyfile(ROOT/'platforms/steam/launch.sh',dest/'launch.sh')
@@ -115,8 +134,11 @@ if __name__=='__main__':
     parser=argparse.ArgumentParser()
     parser.add_argument('--target',choices=['ios','steam','android','web','taptap_cn'],required=True)
     parser.add_argument('--demo',action='store_true')
+    parser.add_argument('--qa',action='store_true',help='Include the read-only playtest snapshot')
+    parser.add_argument('--ios-trial',action='store_true',help='Preview iOS trial in the web build')
     parser.add_argument('--rate-url',default='')
     args=parser.parse_args()
+    if args.ios_trial and args.target not in ('web','ios'):parser.error('Trial is iOS or web preview only')
     if args.demo and args.target!='steam':parser.error('Demo is Steam only')
     if args.rate_url and not args.rate_url.startswith('https://'):parser.error('Expected HTTPS URL')
     build(args)

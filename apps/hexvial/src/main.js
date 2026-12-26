@@ -6,7 +6,8 @@ import {orchestra} from './audio/sound.js'
 import {effects} from './ui/effects.js'
 import {shareCard,distribute} from './ui/shareCard.js'
 import {platform} from './platform/buyout.js'
-import {STEAM_DEMO,RATE_URL} from './config.js'
+import {STEAM_DEMO,RATE_URL,IOS_FREE_TRIAL,QA_HOOK} from './config.js'
+import {isLocked,canPlayMode,canAdvanceAct,normalizeStoreState} from './core/entitlement.js'
 
 const key=STEAM_DEMO?'hexvial.demo.v1':'hexvial.v1',main=document.querySelector('main'),overlay=document.getElementById('overlay')
 const native=window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.hexvial
@@ -32,6 +33,10 @@ let run=null,modal='',selected=-1,picked=0,notice='',effect=null,plan=null,remai
 let stopFrames=0,finishing=false,speech='',tense=false
 let wide=false,busy=false,seat=0,room=null,code='',pendingMode='',inbox=[],lastClick=-Infinity
 const t=k=>translations[k][lang]
+let storeState={entitled:!IOS_FREE_TRIAL,grandfathered:false,price:'',busy:false,event:''}
+const trialLocked=()=>isLocked(IOS_FREE_TRIAL,storeState.entitled)
+const allowedMode=mode=>canPlayMode(IOS_FREE_TRIAL,storeState.entitled,mode)
+const allowedRun=game=>allowedMode(game.mode) && (!trialLocked() || (game.act===1 && !game.level))
 const audio=orchestra(()=>profile)
 const sound=audio.sound
 const online=()=>run && run.mode==='online'
@@ -129,14 +134,20 @@ function tickPact(now) {
 }
 function title() {
   main.className='title'
+  const locked=trialLocked()
+  if(locked) main.classList.add('trial')
   const modes=['daily','relics']
   if(!STEAM_DEMO) modes.push('endless')
   if(platform.cn) modes.push('online')
   main.innerHTML=round('tutorial','help')+round('settings','gear')+
     '<h1 class="logo" aria-label="HexVial">'+template('logo')+'</h1>'+
-    (profile.unlocked && !profile.run?button('level',t('level')+' '+profile.level,'pill level'):'')+
+    (!locked && profile.unlocked && !profile.run?button('level',t('level')+' '+profile.level,'pill level'):'')+
     button('play',template('primary')+fit(t(profile.run?'resume':'play')),'framed play')+
-    '<nav>'+modes.map(k=>button(k,icon(k==='online'?'rival':k)+fit(t(k)))).join('')+'</nav>'
+    // Trial UI
+    (locked?trialOffer():'')+
+    // End trial UI
+    '<nav>'+modes.map(k=>button(k,icon(k==='online'?'rival':k)+fit(t(k))+
+      (locked && (k==='daily'||k==='endless')?'<span class="mode-lock">🔒</span>':''))).join('')+'</nav>'
 }
 function hp(player,green) {
   const n=Math.min(34,(player.locked?136:166)/player.max)
@@ -352,19 +363,51 @@ function meter(k) {
   return '<div class="row"><span>'+t(k)+'</span><div class="meter" tabindex="0" role="slider" data-meter="'+k+'" aria-label="'+t(k)+'" aria-valuenow="'+profile[k]+'"><div style="width:'+profile[k]+'%"></div></div>'+
     button(k,profile[k+'Off']?'×':'♫','mute '+(profile[k+'Off']?'':'on'))+'</div>'
 }
+// Trial UI
+function trialOffer() {
+  return '<div class="trial-offer">'+button('unlockModal',fit(priced('iap_unlock')),'pill')+
+    '<small>'+t('iap_tag')+'</small></div>'
+}
+function priced(key) {
+  const price=storeState.price.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')
+  return t(key)+(price?' · '+price:'')
+}
+function storeControls(offer) {
+  const {busy,event}=storeState
+  const status=busy?'iap_busy':({purchased:'iap_ok',restored:'iap_ok',nothing:'iap_none',
+    pending:'iap_pending',error:'iap_err'})[event]
+  const primary=trialLocked()?
+    (offer?'<p>'+t('iap_desc')+'</p>'+button('buyFull',priced('iap_buy'),'cta',busy):
+      button('unlockModal',t('iap_unlock'),'cta')):
+    (offer?'':'<p class="owned">✓ '+t('iap_owned')+'</p>')
+  const feedback=typeof status==='string' && status!=='iap_ok'?
+    '<p class="store-status" role="status">'+t(status)+'</p>':''
+  return primary+button('restoreFull',t('iap_restore'),'',busy)+
+    (offer && trialLocked()?button('replayAct1',t('iap_replay'),'',busy):'')+feedback
+}
+// End trial UI
 function settings() {
   const toggle=k=>button(k,t(k)+'　'+(profile[k]?'✓':'○'),profile[k]?'on':'')
   return button('language',t('language')+'　'+names[lang]+'  ›','cta')+
     '<a href="https://256btc.com/privacy/" target="_blank" rel="noopener">'+t('privacy')+' ↗</a>'+
     meter('music')+meter('sfx')+toggle('motion')+toggle('icons')+
+    // Trial UI
+    (IOS_FREE_TRIAL?storeControls(false):'')+
+    // End trial UI
     '<div class="row">'+button('day',t('day')+' · '+profile.checks)+button('rate',t('rate')+' ↗')+'</div>'+
     (run?button('home',t('home')):button('share',icon('share')+t('share')))
 }
 function popup(id) {
   modal=id
   const option=(prefix,v,i)=>button(prefix+i,v)
-  let content=''
+  let content='',heading=['room','wait','emotes'].includes(id)?'online':id
   switch(id) {
+    // Trial UI
+    case 'unlock':
+      heading=trialLocked()?'iap_unlock':'iap_ok'
+      content=storeControls(true)
+      break
+    // End trial UI
     case 'settings':content=settings();break
     case 'language':content='<div class="grid">'+names.map((n,i)=>option('lang',n,i)).join('')+'</div>';break
     case 'tutorial':content=legend()+'<div class="cheat">'+icon('item0')+t('freeItems')+'</div>'+
@@ -392,7 +435,7 @@ function popup(id) {
       [1,2,3,4,5,6,7,8,9].map(n=>option('num',n,n)).join('')+button('erase','⌫')+option('num',0,0)+button('enter','✓','cta',code.length<4)+'</div>';break
     case 'wait':content='…';break
   }
-  overlay.innerHTML=id?'<section role="dialog" class="panel"><h2>'+t(['room','wait','emotes'].includes(id)?'online':id)+'</h2>'+content+button('close',t('close'))+'</section>':''
+  overlay.innerHTML=id?'<section role="dialog" class="panel"><h2>'+t(heading)+'</h2>'+content+button('close',t('close'))+'</section>':''
   if(id==='share') overlay.querySelector('h2').after(shareCard(t,actLabel,run||{act:Math.min(4,profile.best),turns:profile.lastTurns||0},run?run.wins:profile.best))
 }
 let liftClock=0
@@ -406,6 +449,7 @@ function schedule(hold=0) {
 }
 function message(text,ms=1200) {notice=text;toast=ms}
 function enter(game) {
+  if(IOS_FREE_TRIAL && !allowedRun(game)) return popup('unlock')
   run=game
   stopFrames=0
   finishing=false
@@ -421,10 +465,11 @@ function enter(game) {
   render()
 }
 function launch(mode,confirmed=false) {
+  if(!allowedMode(mode)) return popup('unlock')
   if(profile.run&&!confirmed) {pendingMode=mode;return popup('replace')}
   const tutorial=mode==='story'&&!profile.done?1:0
   const seed=crypto.getRandomValues(new Uint32Array(1))[0]
-  const game=start({mode,seed,date:date(),tutorial,level:mode==='story'?profile.level:0,demo:STEAM_DEMO})
+  const game=start({mode,seed,date:date(),tutorial,level:mode==='story'&&!trialLocked()?profile.level:0,demo:STEAM_DEMO})
   if(mode==='story' && !game.practice && !profile.signed) {
     pact=game
     sealChoice=profile.seal
@@ -626,6 +671,16 @@ function click(k) {
   if(/^take\d/.test(k)) return dispatch({type:'USE',slot:selected,take:Number(k.slice(4)),side:seat})
   if(/^pick\d/.test(k)) {picked=Number(k.slice(4));render();return}
   switch(k) {
+    // Trial UI
+    case 'unlockModal':return popup('unlock')
+    case 'buyFull':return requestStore('purchase')
+    case 'restoreFull':return requestStore('restore')
+    case 'replayAct1':
+      if(!trialLocked() || storeState.busy) return
+      leave()
+      return launch('story',true)
+    // End trial UI
+    case 'daily':return popup(allowedMode('daily')?'daily':'unlock')
     case 'replayTut':return enter(start({tutorial:1,practice:true}))
     case 'skipTut':return run.practice?leave():dispatch({type:'SKIP_TUTORIAL'})
     case 'mixNow':return dispatch({type:'SHUFFLE'})
@@ -649,7 +704,10 @@ function click(k) {
       const face=main.querySelector('.face')
       if(face) face.classList.add('shake')
       return
-    case 'claim':return dispatch({type:'PICK',id:run.offers[picked]})
+    case 'claim':
+      if(run.mode==='story' && !canAdvanceAct(IOS_FREE_TRIAL,storeState.entitled,run.act))
+        return popup('unlock')
+      return dispatch({type:'PICK',id:run.offers[picked]})
     case 'cash':case 'stake':return dispatch({type:k.toUpperCase()})
     case 'home':
       if(run && run.phase==='END'&&!online()) {profile.run=null;run=null;save()}
@@ -756,6 +814,38 @@ function tick(now) {
   else if(plan)dispatch(plan)
   else if(online()&&phase===phases[1-seat]&&inbox.length) dispatch(inbox.shift(),true)
 }
+// Trial UI
+function requestStore(type) {
+  if(!IOS_FREE_TRIAL || storeState.busy) return
+  window.__hexvialStore({busy:true,event:''})
+  try { native.postMessage({type}) }
+  catch(_) { window.__hexvialStore({busy:false,event:'error'}) }
+}
+if(IOS_FREE_TRIAL) {
+  window.__hexvialStore=patch=>{
+    const wasLocked=trialLocked()
+    storeState=normalizeStoreState(storeState,patch)
+    if(run && !allowedRun(run)) {leave();return popup('unlock')}
+    if(wasLocked && !trialLocked() && modal==='unlock' && run && run.phase==='RELIC_PICK' &&
+        run.act===1 && run.winner===seat) {
+      popup('')
+      return dispatch({type:'PICK',id:run.offers[picked]})
+    }
+    if(!run && !pact) render()
+    if(modal==='settings'||modal==='unlock') popup(modal)
+  }
+  if(native) native.postMessage({type:'storeInit'})
+}
+// End trial UI
+// QA snapshot
+if(QA_HOOK) window.addEventListener('load',()=>{
+  window.render_game_to_text=()=>JSON.stringify({
+    scene:document.body.dataset.scene||'',phase:main.dataset.phase||'',modal:modal||'',
+    act:run?run.act:0,round:run?run.round:0,hp:run?run.p[0].hp:0,rivalHp:run?run.p[1].hp:0,
+    freeTrial:IOS_FREE_TRIAL,entitled:storeState.entitled,locked:isLocked(IOS_FREE_TRIAL,storeState.entitled)
+  })
+},{once:true})
+// End QA snapshot
 render()
 save()
 requestAnimationFrame(tick)

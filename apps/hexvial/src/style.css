@@ -41,6 +41,13 @@ nav svg{width:34rem;height:34rem;filter:drop-shadow(0 3rem 3rem black)}
 nav span,.fit{white-space:nowrap;display:inline-block;max-width:100%}
 nav:has(button:nth-child(4)) button{font-size:13rem}
 .level{position:absolute;bottom:196rem;left:25%;width:50%}
+/* Trial UI */
+.trial .play{bottom:192rem}
+.trial-offer{position:absolute;bottom:106rem;width:100%;display:grid;justify-items:center;gap:5rem}
+.trial-offer .pill{width:310rem;min-height:46rem;border-radius:30rem;border-color:#ffdb89;background:#061d21d9;color:#ffe5a6;font-size:17rem;box-shadow:0 3rem 8rem #09070299}
+.trial-offer small{font:600 14rem/1.4 Arial,sans-serif;color:#fff9e8;text-shadow:0 1rem 3rem #000,0 0 6rem #000}
+.mode-lock{position:absolute;top:1rem;right:12rem;font-size:15rem}
+/* End trial UI */
 .game:before{background:linear-gradient(#08121cc9,#05131622 40%,#180c0488),url(art/portrait.png) center top/100% 100%;filter:hue-rotate(var(--skin));inset:0}
 .rival{position:absolute;left:14rem;top:8rem;width:310rem;height:104rem;text-align:left;justify-content:start;gap:10rem;z-index:1}
 .portrait{position:relative;flex:none;width:104rem;height:104rem}
@@ -176,6 +183,11 @@ h3,h2,p{margin:0}
 .panel button.on,.panel button.cta,.pill.on{background:linear-gradient(#116d5b,#083c34);border-color:#ffdf89}
 .panel svg{width:30rem;height:30rem}
 .panel p{font:500 15rem/1.4 Arial}
+/* Trial UI */
+.panel .owned,.panel .store-status{margin:0;color:#9bf6dc}
+.panel [data-do="buyFull"],.panel [data-do="restoreFull"],.panel [data-do="replayAct1"],.panel [data-do="unlockModal"]{min-height:46rem;overflow-wrap:anywhere}
+.panel [data-do="buyFull"]:disabled,.panel [data-do="restoreFull"]:disabled,.panel [data-do="replayAct1"]:disabled{opacity:.6}
+/* End trial UI */
 .panel canvas{width:100%;max-height:62vh;object-fit:contain}
 .panel .grid{display:grid;grid-template-columns:repeat(2,1fr);gap:7rem}
 .panel .keys{grid-template-columns:repeat(3,1fr)}

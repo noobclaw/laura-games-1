@@ -1,4 +1,4 @@
-"""Prepare the native project resources, verify buyout constraints, sign on macOS."""
+"""Prepare native resources, verify the StoreKit trial and sign on macOS."""
 from pathlib import Path
 from PIL import Image
 import argparse,base64,json,os,plistlib,secrets,shutil,subprocess,tempfile
@@ -15,7 +15,7 @@ def write_json(folder,**data):
     data['info']=dict(author='xcode',version=1)
     (folder/'Contents.json').write_text(json.dumps(data,indent=2)+'\n','utf8')
 
-def prepare():
+def prepare(qa=False):
     write_json(CAT)
     write_json(ICON,images=[dict(idiom='universal',platform='ios',size='1024x1024',filename='icon-1024.png')])
     write_json(CAT/'Midnight.colorset',colors=[dict(idiom='universal',color={'color-space':'srgb',
@@ -25,9 +25,9 @@ def prepare():
         path=APP/(lang+'.lproj')
         path.mkdir(exist_ok=True)
         (path/'InfoPlist.strings').write_text('"CFBundleDisplayName" = "HexVial";\n','utf8')
-    verify()
+    verify(qa)
 
-def verify():
+def verify(qa=False):
     workflow=(ROOT.parents[1]/'.github/workflows/hexvial-testflight.yml').read_text('utf8')
     gates=['actions/setup-python@v5', 'Select newest Xcode', 'sudo xcode-select -s',
            'xcrun --sdk iphoneos --show-sdk-version', 'Prepare buyout',
@@ -64,12 +64,22 @@ def verify():
     assert (WEB/'index.html').exists() and (WEB/'art/title.png').exists()
     js=(WEB/'game.js').read_text('utf8')
     assert "BUILD_MODE='buyout'" in js and 'hexvial-ready' in js and "type:'ready'" in js
-    for term in ('SKPayment','Product.purchase','SKProducts','createRewardedVideoAd','adUnitId','getOnlineBattleManager'):
-        assert term not in js+code
+    assert 'const IOS_FREE_TRIAL=true' in js
+    assert ('render_game_to_text' in js)==qa
+    assert 'const QA_HOOK='+json.dumps(qa) in js
+    store=(APP/'StoreManager.swift').read_text('utf8')
+    for token in ('AppTransaction.shared','Transaction.currentEntitlements','Transaction.updates',
+                  'AppStore.sync()','com.laura.hexvial.full_unlock','grandfatherBuildCutoff = 900',
+                  'product.purchase()', 'product?.displayPrice', 'tx.revocationDate'):
+        assert token in store,token
+    for token in ('"storeInit"', '"purchase"', '"restore"', 'window.__hexvialStore'):
+        assert token in code,token
+    for term in ('SKPayment','SKProducts','createRewardedVideoAd','adUnitId','getOnlineBattleManager'):
+        assert term not in js+code+store,term
     for lang in LANGS:assert (APP/(lang+'.lproj')/'InfoPlist.strings').is_file()
     with Image.open(ICON/'icon-1024.png') as im:assert im.size==(1024,1024) and im.mode=='RGB'
     print('PASS TestFlight configuration: Xcode selection and SDK check before build, iPhone-only device family, full screen, orientations, export compliance')
-    print('PASS iOS static verification: local ATS, root + target paths, dark WKWebView, retry, ready, privacy, icon, 10 locales, no ad or purchase SDK')
+    print('PASS iOS static verification: local ATS, WKWebView, retry, ready, privacy, icon, 10 locales, StoreKit trial, no ads, QA='+str(qa))
     return version
 
 def signing_credentials(source):
@@ -109,7 +119,7 @@ def upload():
             run('security','list-keychains','-d','user','-s',kc)
             run('security','default-keychain','-d','user','-s',kc)
             archive=str(temp/'HexVial.xcarchive')
-            build=str(int(os.environ['GITHUB_RUN_NUMBER'])*100+int(os.environ['GITHUB_RUN_ATTEMPT']))
+            build=str(max(900,int(os.environ['GITHUB_RUN_NUMBER'])*100+int(os.environ['GITHUB_RUN_ATTEMPT'])))
             run('xcodebuild','archive','-scheme','HexVial','-project','HexVial.xcodeproj','-configuration','Release',
                 '-destination','generic/platform=iOS','-archivePath',archive,'DEVELOPMENT_TEAM='+env['APPLE_TEAM_ID'],
                 'CURRENT_PROJECT_VERSION='+build,'MARKETING_VERSION='+version,*auth)
@@ -122,5 +132,10 @@ def upload():
 if __name__=='__main__':
     parser=argparse.ArgumentParser()
     parser.add_argument('command',choices=['prepare','verify','upload'])
+    parser.add_argument('--qa',action='store_true')
     args=parser.parse_args()
-    dict(prepare=prepare,verify=verify,upload=upload)[args.command]()
+    if args.command=='upload':
+        if args.qa: parser.error('QA builds cannot be uploaded')
+        upload()
+    else:
+        dict(prepare=prepare,verify=verify)[args.command](args.qa)

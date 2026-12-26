@@ -24,5 +24,5 @@ export const blueprints = [
   guild('Sunfire Clerics', 'ember_weaver', 'alch_tinker', 'aegis_pawn', { heal: 0.35 }),
   guild('Zephyr Assassins', 'clockwork_blade', 'bolt_marksman', 'lance_rider', { crit: 0.12 }),
   guild('Gilded Loom', 'alch_tinker', 'aegis_pawn', 'ember_weaver', { coin: 2 }),
-  guild('Overdrive Gambler', 'wild_jester', 'lance_rider', 'clockwork_blade', { jackpot: 5 }),
+  guild('Overdrive Vanguard', 'wild_jester', 'lance_rider', 'clockwork_blade', { jackpot: 5 }),
 ]

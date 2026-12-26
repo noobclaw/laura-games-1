@@ -34,16 +34,16 @@ const tables: Record<Locale, typeof en> = {
   'pt-BR': pt,
   it,
 }
-const valid = (id: string | null): id is Locale =>
-  !!id && Object.prototype.hasOwnProperty.call(names, id)
 const tapBuild = import.meta.env.VITE_CHANNEL === 'taptap_h5'
+const valid = (id: string | null): id is Locale =>
+  tapBuild ? id === 'zh-Hans' : !!id && Object.prototype.hasOwnProperty.call(names, id)
 const storageKey = tapBuild ? 'rl.lang.h5' : 'rl.lang'
 function initial(): Locale {
+  if (tapBuild) return 'zh-Hans'
   try {
     const saved = localStorage.getItem(storageKey)
     if (valid(saved)) return saved
   } catch {}
-  if (tapBuild) return 'zh-Hans'
   const code = navigator.language.toLowerCase().replace(/_/g, '-'),
     base = code.split('-')[0]
   if (base === 'zh')
@@ -60,7 +60,7 @@ export function language(id: string) {
   } catch {}
 }
 export function t(key: string, params: Record<string, string | number> = {}) {
-  const value = tables[lang][key as keyof typeof en]
+  const value = (tapBuild ? hans : tables[lang])[key as keyof typeof en]
   if (!value) throw Error(lang + ' / ' + key)
   return value.replace(/\{(\w+)\}/g, (_, k) => String(params[k]))
 }

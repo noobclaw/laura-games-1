@@ -14,6 +14,7 @@ const temp = mkdtempSync('build/verify-h5-')
 let browser, server
 
 function installHost(rect) {
+  localStorage.setItem('rl.lang.h5', 'en') // Legacy language preferences must not override zh-Hans.
   // Keep the host storage across document reloads, isolated from the game's localStorage.
   const trace = (window.trace = {
     options: [],
@@ -96,7 +97,9 @@ function installHost(rect) {
 }
 
 try {
-  verifyArchive(archive)
+  const files = verifyArchive(archive)
+  assert(files.includes(folder + '/assets/taptap-icon-512.png'))
+  assert(!files.some((file) => file.endsWith('/icon-1024.png') || file.endsWith('/favicon.png')))
   execFileSync('unzip', ['-q', archive, '-d', temp])
   server = await preview({
     configFile: false,
@@ -157,7 +160,15 @@ try {
   assert.equal((await snap()).shards, 0)
   assert.equal(await button('benefits').innerText(), '🎁 福利')
   await clearCapsule('.corners button')
+  const icon = './assets/taptap-icon-512.png'
+  assert.equal(await p.locator('.hero > img').getAttribute('src'), icon)
+  assert.equal(await p.locator('link[rel=icon]').getAttribute('href'), icon)
+  assert.equal(await p.locator('.hero .mini').count(), 0)
   await shot('01-home')
+  await click('settings')
+  await p.waitForSelector('dialog[open]')
+  assert.equal(await p.locator('#language').count(), 0)
+  await click('close')
   await click('benefits')
   for (const [cmd, title] of [
     ['shortcut', '添加到桌面'],
@@ -206,9 +217,45 @@ try {
   await click('close')
   await click('play')
   assert.equal((await snap()).nudges, 2)
+  assert.match(await button('spin').innerText(), /征召/)
+  await click('drawer')
+  assert.match(await p.locator('.dock').innerText(), /符阵/)
+  await click('drawer')
+  const sizes = [[1376, 1032], [1280, 720], [960, 540], [932, 430], [844, 390]]
+  for (const [width, height] of sizes) {
+    await p.setViewportSize({ width, height })
+    assert.equal(await p.locator('.handle').count(), 0)
+    const board = p.locator('.machine.rune-board .cabinet')
+    assert(await board.isVisible())
+    assert.equal(await board.locator('.column > .tile').count(), 9)
+    const layout = await board.evaluate((el) => {
+      const panel = el.parentElement.getBoundingClientRect()
+      const box = el.getBoundingClientRect()
+      const grid = el.querySelector('.reels').getBoundingClientRect()
+      return {
+        shaft: getComputedStyle(el).getPropertyValue('--shaft').trim(),
+        overflow: Math.max(
+          el.scrollWidth - el.clientWidth,
+          el.scrollHeight - el.clientHeight,
+          panel.left - box.left,
+          box.right - panel.right,
+          panel.top - box.top,
+          box.bottom - panel.bottom,
+        ),
+        gridRatio: grid.width / grid.height,
+        offset: Math.abs(grid.left - box.left - (box.right - grid.right)),
+      }
+    })
+    const detail = width + 'x' + height + ' ' + JSON.stringify(layout)
+    assert.equal(layout.shaft, '0px', detail)
+    assert.equal(layout.overflow, 0, detail)
+    assert(Math.abs(layout.gridRatio - 1) < 0.001 && layout.offset < 1, detail)
+  }
+  console.log('Rune board:', sizes.map((s) => s.join('x')).join(', '), '0 handles, 0px overflow')
   // Spend the actual starting resources. No run fixture or direct state mutations.
   for (let i = 0; i < 10 && (await button('spin').isEnabled()); i++) {
     await click('spin')
+    assert.equal(await p.locator('.drum').count(), 0)
     await advance(4000)
   }
   assert(await button('spin').isDisabled())

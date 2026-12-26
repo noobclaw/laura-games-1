@@ -97,7 +97,7 @@ const entry=()=>h5?b('benefits','🎁 '+t('gift.open'),'feature'):b('treasury','
 export function home() {
   return `<div class="home"><div class="corners">${b('help', '?', 'round', false, t('help'))}${entry()}${b('settings', art('gear'), 'round', false, t('settings'))}</div>
  <div class="emblem"><h1>${t('title')}</h1><strong>✦　${t('sub')}　✦</strong></div>
- <div class="hero"><img src="./assets/icon-1024.png" alt="">${mini()}${owl()}</div>
+ <div class="hero">${h5 ? '<img src="./assets/taptap-icon-512.png" alt="">' : '<img src="./assets/icon-1024.png" alt="">' + mini()}${owl()}</div>
  <div class="start">${b('play', '▶　' + t('play'), 'gold play')}${active() ? b('continue', t('continue') + ' · ' + t('wave', { n: s.wave }), 'continue') : ''}</div>
  <nav>${['tree', 'codex', 'modes'].map((id, i) => b(id, art(['hammer', 'book', 'clock'][i]) + t(id), i === 0 && canClaim() ? 'dot' : '')).join('')}</nav></div>`
 }
@@ -280,9 +280,10 @@ function machine() {
   const cells = ui.firstRoll ?? windowAt(s)
   const rolling = ui.spinning && !ui.bonusPause && !prefs.reducedMotion
   const columns = seq(3, (i) => {
+    const visible = seq(3, (j) => tile(cells[i + j * 3].tile))
+    if (h5) return `<div data-col="${i}" class="column${rolling ? ' invoking' : ''}">${visible}</div>`
     const strip = s.strips[i]
     const stop = cells[i].index % 10
-    const visible = seq(3, (j) => tile(cells[i + j * 3].tile))
     const drum = visible + seq(12, (j) => tile(strip[(stop + j + 3) % strip.length]))
     return `<div data-col="${i}" class="column ${rolling ? 'rolling' : ''}">${rolling ? '<div class="drum">' + drum + '</div>' : visible}</div>`
   })
@@ -293,10 +294,10 @@ function machine() {
   const leverIcon = ui.spinning && !ui.bonusPause ? '<i class="lever pull"></i>' : '<i class="lever"></i>'
   const drawer = ui.collapsed ? '' : b('drawer', '◀', 'drawer', !can, t('board'))
   const dock = ui.collapsed
-    ? b('drawer', `<span>🎰</span>${t('reels')}<small>${price(s.gold)}</small>`, 'dock', !can)
+    ? b('drawer', `${h5 ? art('wild_gear') : '<span>🎰</span>'}${t('reels')}<small>${price(s.gold)}</small>`, 'dock', !can)
     : ''
-  return `<section class="machine ${s.meta.activeTheme}">${dock}<div class="rim">${drawer}${charge}${owl(mood)}${b('toggle', '↕ ' + t('nudge') + ' · ' + s.nudges, nudge ? 'on' : '', !can || !s.spins || !s.nudges)}</div>
- <div class="cabinet">${b('lever', leverIcon, 'handle', !can || s.gold < cost, t('spin'))}${arrows(-1)}<div class="reels">${columns}${beams()}</div>${arrows(1)}</div>
+  return `<section class="machine ${s.meta.activeTheme}${h5 ? ' rune-board' : ''}">${dock}<div class="rim">${drawer}${charge}${owl(mood)}${b('toggle', '↕ ' + t('nudge') + ' · ' + s.nudges, nudge ? 'on' : '', !can || !s.spins || !s.nudges)}</div>
+ <div class="cabinet">${h5 ? '' : b('lever', leverIcon, 'handle', !can || s.gold < cost, t('spin'))}${arrows(-1)}<div class="reels">${columns}${beams()}</div>${arrows(1)}</div>
  <div class="actions">${b('shop', art('hammer'), '', !can, t('shop'))}${b('spin', t('spin') + ' <span>' + price(cost) + '</span>', 'gold ' + (tutorial === 'spin' ? 'guide' : ''), !can || s.gold < cost)}${b('battle', t('battle'), 'mint ' + (tutorial === 'battle' ? 'guide' : ''), !can)}${b('undo', '↶', '', !can || !s.undo.length, t('undo'))}</div><footer>${t('keys')}</footer></section>`
 }
 export function game() {
@@ -532,12 +533,12 @@ export function modal() {
     case 'pause':
       return shell(
         ui.panel,
-        `<label>${t('lang')}<select id="language">${Object.entries(names)
+        (h5 ? '' : `<label>${t('lang')}<select id="language">${Object.entries(names)
           .map(
             ([id, name]) =>
               `<option lang="${id}" value="${id}" ${lang === id ? 'selected' : ''}>${name}</option>`,
           )
-          .join('')}</select></label>` +
+          .join('')}</select></label>`) +
           b('privacy', t('privacy') + ' ↗', 'wide') +
           Object.entries(prefs)
             .map(
@@ -557,7 +558,7 @@ export function modal() {
     case 'help':
       return shell(
         'help',
-        [mini(), '<strong>↑ 2×</strong>', art('aegis_pawn')]
+        [h5 ? art('wild_gear') : mini(), '<strong>↑ 2×</strong>', art('aegis_pawn')]
           .map((a, i) => `<article class="rule">${a}<p>${t('rule' + (i + 1))}</p></article>`)
           .join('') + b('practice', t('practice'), 'gold wide'),
       )

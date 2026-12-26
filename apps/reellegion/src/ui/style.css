@@ -2035,3 +2035,73 @@ header button.extra,.shopTop button.extra {width:auto;padding:0 5px;font-size:.7
   .offers small {margin-top:2px}
   .row.bottom {margin-top:5px}
 }
+
+/* TapTap summoning board. Keep earned themes distinct through their inlay color. */
+.machine.rune-board {
+  --rune: #63e5cf;
+  --aura: #27caba42;
+  background: radial-gradient(ellipse, #244042, #101c28 70%, #0a101d);
+  border-color: #86644a;
+  box-shadow: inset 0 0 0 1px #384749;
+}
+.machine.rune-board.sunforge { --rune: #ffc574; --aura: #ed93204d }
+.machine.rune-board.eclipse { --rune: #c5abff; --aura: #9663fe4d }
+.machine.rune-board .rim {
+  background: linear-gradient(transparent 48%, #916d4c 49%, #42342c 51%, transparent 52%);
+}
+.machine.rune-board .cabinet {
+  --shaft: 0px;
+  width: 100%;
+  padding: 3%;
+  border: 2px solid #9f7955;
+  border-radius: 10px;
+  background: linear-gradient(135deg, #455356, #181e24 32%, #333839 65%, #10161e);
+  box-shadow: inset 0 0 0 2px #131b22, inset 0 0 0 3px #725740, 0 0 14px var(--aura);
+}
+.machine.rune-board .cabinet:before,
+.machine.rune-board .cabinet:after {
+  top: 50%;
+  bottom: auto;
+  width: 2.4%;
+  height: 2.4%;
+  background: var(--rune);
+  transform: translateY(-50%) rotate(45deg);
+  box-shadow: 0 0 0 1px #59402e, 0 0 7px var(--rune);
+  filter: none;
+  pointer-events: none;
+  z-index: 1;
+}
+.machine.rune-board .reels {
+  border: 2px solid #0a151c;
+  border-radius: 4px;
+  background: #0a151c;
+  box-shadow: 0 0 0 1px #aa815a, 0 0 9px var(--aura);
+}
+.machine.rune-board .tile:not(.gild) {
+  border: 2px solid #0c161e;
+  border-radius: 5px;
+  background: radial-gradient(ellipse, #597170, #273b42 66%, #14202b);
+  box-shadow: inset 0 0 0 1px #947454, inset 0 0 0 3px #1a252d, inset 0 0 14px var(--aura);
+}
+.machine.rune-board .tile :is(svg, .illustration) {
+  width: 88%;
+  height: 88%;
+  filter: drop-shadow(0 2px 2px #080e18);
+}
+.machine.rune-board .arrows { top: 0 }
+.machine.rune-board .arrows:last-child { top: auto; bottom: 0 }
+.machine.rune-board .dock :is(svg, .illustration) { width: 34px; height: 34px }
+.machine.rune-board .invoking .tile { animation: invoke 600ms ease-out both }
+.machine.rune-board .invoking:nth-child(2) .tile { animation-delay: 120ms }
+.machine.rune-board .invoking:nth-child(3) .tile { animation-delay: 240ms }
+@keyframes invoke {
+  from { opacity: .2; transform: scale(.82) }
+  60% { box-shadow: inset 0 0 12px var(--rune) }
+}
+@media (min-aspect-ratio: 1/1) {
+  .machine.rune-board .cabinet {
+    aspect-ratio: 1;
+    justify-self: center;
+    max-width: min(calc((100vh - var(--top) - var(--bot)) * .68), calc((100vh - var(--top) - var(--bot)) * .82 - 49px));
+  }
+}

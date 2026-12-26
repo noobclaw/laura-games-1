@@ -5,6 +5,7 @@ import { build } from 'vite'
 
 const denyGrowth =
   /taptap|createRewardedVideoAd|getOnlineBattleManager|adUnitId|window(?:\.tap\b|\[['"]tap['"]\])|showShareboard|onShareMessage|addShortcut|fastReward|🎁\s*福利|看广告|gift\.\w|GRANT_GROWTH|GRANT_VIDEO|REVIVE_RUN|stamina|\benergy\b|(?:购买|補充|消耗|恢复|购买更多)(?:体力|精力)|(?:体力|精力)(?:不足|耗尽|用完)/i
+const denyGambling = /🎰|🎲|🃏|老虎机|拉霸|赌徒|赌博|高利贷|金拉杆|大满贯|安慰奖|滚轮|转盘|机柜|Gambler/i
 const denyStore =
   /StoreKit|App Store|Game Center|purchaseIap|restoreIap|ackIap|GRANT_IAP|RESTORE_ENTITLEMENTS|iap\.\w|com\.laura\.reellegion\.|apps\.apple\.com|fonts\.googleapis\.com|Restore\s+Purchases|恢复购买|[$¥￥]\s*\d+(?:\.\d+)?|<textarea\b|<input\b(?![^>]*\btype\s*=)|<input\b[^>]*\btype\s*=\s*["']?text\b|contenteditable/i
 
@@ -23,6 +24,14 @@ export async function buildChannel(channel) {
             assert.equal(config.base, './')
             if (h5) assert.equal(config.build.target, 'es2017')
           },
+          generateBundle(_, bundle) {
+            if (!h5) return
+            const locales = Object.values(bundle)
+              .flatMap((chunk) => Object.keys(chunk.modules ?? {}))
+              .filter((id) => id.includes('/src/i18n/') && id.endsWith('.json'))
+              .map((id) => id.split('/').pop())
+            assert.deepEqual(locales, ['zh-Hans.json'])
+          },
         },
       ],
     })
@@ -31,7 +40,12 @@ export async function buildChannel(channel) {
     else process.env.VITE_CHANNEL = previous
   }
 
-  const files = readdirSync(dir, { recursive: true }).filter((f) =>
+  const assets = readdirSync(dir, { recursive: true })
+  if (h5) {
+    assert(assets.includes('assets/taptap-icon-512.png'))
+    assert(!assets.includes('assets/icon-1024.png') && !assets.includes('favicon.png'))
+  }
+  const files = assets.filter((f) =>
     /\.(?:html?|[cm]?js|css|json|svg|txt|map)$/i.test(f),
   )
   let bytes = 0
@@ -51,8 +65,10 @@ export async function buildChannel(channel) {
           String.fromCodePoint(parseInt(a || b || c, 16)),
         )
         .replace(/\\(["'])/g, '$1')
-      const match = decoded.match(h5 ? denyStore : denyGrowth)
-      assert(!match, dir + '/' + f + ' forbidden: ' + match?.[0])
+      for (const pattern of h5 ? [denyStore, denyGambling] : [denyGrowth]) {
+        const match = decoded.match(pattern)
+        assert(!match, dir + '/' + f + ' forbidden: ' + match?.[0])
+      }
       return decoded
     })
     .join('\n')
@@ -67,6 +83,7 @@ export async function buildChannel(channel) {
     : ['purchaseIap', 'restoreIap', 'iap.title', 'com.laura.reellegion.shards_900'])
     assert(content.includes(token), dir + ' missing ' + token)
   if (h5) {
+    assert.doesNotMatch(content, /icon-1024\.png|賭徒|Jackpot/)
     assert.match(content, /height:\s*100vh;\s*height:\s*100dvh/)
     assert.match(
       content,

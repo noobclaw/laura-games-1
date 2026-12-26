@@ -20,6 +20,16 @@ final class StoreManager {
     private var revision = 0
     private var event = ""
 
+    private var hasProductionReceipt: Bool {
+        #if targetEnvironment(simulator)
+        return false
+        #else
+        guard let url = Bundle.main.appStoreReceiptURL else { return false }
+        guard url.lastPathComponent != "sandboxReceipt" else { return false }
+        return FileManager.default.fileExists(atPath: url.path)
+        #endif
+    }
+
     init(send: @escaping (String) -> Void) {
         self.send = send
     }
@@ -59,7 +69,7 @@ final class StoreManager {
                 }
             }
         }
-        initialCheck = Task { await refreshEntitlements() }
+        initialCheck = Task { await refreshEntitlements(allowAppTransaction: hasProductionReceipt) }
         Task {
             await initialCheck?.value
             await loadProduct()
@@ -76,19 +86,24 @@ final class StoreManager {
         await tx.finish()
     }
 
-    private func refreshEntitlements(synced: Bool = false) async {
+    private func refreshEntitlements(synced: Bool = false, allowAppTransaction: Bool = false) async {
         revision += 1
         let snapshot = revision
         var verifiedNewBuild = false
-        if let result = try? await AppTransaction.shared, case .verified(let appTx) = result {
-            let version = appTx.originalAppVersion
-            let build = Int(appTx.originalAppVersion)
-            let legacy = ["1.0", "1.0.0", "1.1", "1.1.0"].contains(version)
-                || (build.map { $0 > 0 && $0 < Self.grandfatherBuildCutoff } ?? false)
-            verifiedNewBuild = (build ?? 0) >= Self.grandfatherBuildCutoff || version == "1.2.0"
-            if legacy {
-                grandfathered = true
-                save()
+        if allowAppTransaction, let result = try? await AppTransaction.shared, case .verified(let appTx) = result {
+            if appTx.environment == .production {
+                let version = appTx.originalAppVersion
+                let build = Int(appTx.originalAppVersion)
+                let legacy = ["1.0", "1.0.0", "1.1", "1.1.0"].contains(version)
+                    || (build.map { $0 > 0 && $0 < Self.grandfatherBuildCutoff } ?? false)
+                verifiedNewBuild = !legacy && ((build ?? 0) >= Self.grandfatherBuildCutoff || !version.isEmpty)
+                if legacy {
+                    grandfathered = true
+                    save()
+                }
+            } else {
+                // Sandbox reports "1.0" even for new users. Test receipts never prove legacy ownership.
+                verifiedNewBuild = true
             }
         }
 
@@ -143,6 +158,9 @@ final class StoreManager {
         defer { complete() }
         // A fast tap during first launch must not preempt a legacy buyer check.
         await initialCheck?.value
+        if !entitled && hasProductionReceipt {
+            await refreshEntitlements(allowAppTransaction: true)
+        }
         guard !entitled else { return }
         if product == nil { await loadProduct() }
         guard !entitled else { return }
@@ -166,7 +184,7 @@ final class StoreManager {
         defer { complete() }
         do {
             try await AppStore.sync()
-            await refreshEntitlements(synced: true)
+            await refreshEntitlements(synced: true, allowAppTransaction: true)
             event = entitled ? "restored" : "nothing"
         } catch { event = "error" }
     }

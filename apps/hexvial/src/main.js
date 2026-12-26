@@ -147,7 +147,7 @@ function title() {
     (locked?trialOffer():'')+
     // End trial UI
     '<nav>'+modes.map(k=>button(k,icon(k==='online'?'rival':k)+fit(t(k))+
-      (locked && (k==='daily'||k==='endless')?'<span class="mode-lock">🔒</span>':''))).join('')+'</nav>'
+      (locked && (k==='daily'||k==='endless')?'<i class="mode-lock" aria-hidden="true">🔒</i>':''))).join('')+'</nav>'
 }
 function hp(player,green) {
   const n=Math.min(34,(player.locked?136:166)/player.max)

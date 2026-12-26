@@ -102,6 +102,24 @@ def dynamic_island(browser,url):
     })""")
     assert p.evaluate("document.body.dataset.scene==='title' && getComputedStyle(document.body).backgroundImage.includes('title.png')")
     check_fit(p)
+    if payload=='ios/www/':
+        assert p.locator('.mode-lock').count()==2
+        for selector in ('.trial-offer','[data-do="unlockModal"]'):
+            offer=p.locator(selector)
+            assert offer.is_visible(),selector
+            box=offer.bounding_box()
+            assert box and box['y']>=59 and box['y']+box['height']<=818,(selector,box)
+            assert box['x']>=0 and box['x']+box['width']<=393,(selector,box)
+            layout(p,selector,'.play')
+            layout(p,selector,'nav')
+        click(p,'daily')
+        dialog=p.get_by_role('dialog')
+        assert dialog.locator('[data-do="buyFull"]').is_visible()
+        assert dialog.locator('[data-do="restoreFull"]').is_visible()
+        check_fit(p)
+        click(p,'close')
+        assert dialog.count()==0 and p.locator('main.title .play').is_visible()
+        print('PASS iOS trial locks, safe-area offer and Daily unlock dialog with purchase and restore',flush=True)
     p.close()
     print(f"PASS Dynamic Island {payload} 393x852, 0 window resizes, main {board['width']:.2f}x{board['height']:.2f}, "
           f"help/gear top {boxes['.help']['top']:.2f}/{boxes['.gear']['top']:.2f}, nav bottom {boxes['nav']['bottom']:.2f}",flush=True)

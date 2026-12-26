@@ -69,6 +69,7 @@ def verify(qa=False):
     assert 'const QA_HOOK='+json.dumps(qa) in js
     store=(APP/'StoreManager.swift').read_text('utf8')
     for token in ('AppTransaction.shared','Transaction.currentEntitlements','Transaction.updates',
+                  'appTx.environment == .production','#if targetEnvironment(simulator)','sandboxReceipt','allowAppTransaction',
                   'AppStore.sync()','com.laura.hexvial.full_unlock','grandfatherBuildCutoff = 900',
                   'product.purchase()', 'product?.displayPrice', 'tx.revocationDate'):
         assert token in store,token

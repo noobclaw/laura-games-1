@@ -46,7 +46,7 @@ nav:has(button:nth-child(4)) button{font-size:13rem}
 .trial-offer{position:absolute;bottom:106rem;width:100%;display:grid;justify-items:center;gap:5rem}
 .trial-offer .pill{width:310rem;min-height:46rem;border-radius:30rem;border-color:#ffdb89;background:#061d21d9;color:#ffe5a6;font-size:17rem;box-shadow:0 3rem 8rem #09070299}
 .trial-offer small{font:600 14rem/1.4 Arial,sans-serif;color:#fff9e8;text-shadow:0 1rem 3rem #000,0 0 6rem #000}
-.mode-lock{position:absolute;top:1rem;right:12rem;font-size:15rem}
+.mode-lock{position:absolute;top:1rem;right:12rem;font-size:15rem;font-style:normal}
 /* End trial UI */
 .game:before{background:linear-gradient(#08121cc9,#05131622 40%,#180c0488),url(art/portrait.png) center top/100% 100%;filter:hue-rotate(var(--skin));inset:0}
 .rival{position:absolute;left:14rem;top:8rem;width:310rem;height:104rem;text-align:left;justify-content:start;gap:10rem;z-index:1}

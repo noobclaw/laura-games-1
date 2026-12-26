@@ -25,3 +25,13 @@ exit 1
 PASS entitlement: 63 assertions
 exit 0
 
+=== FIX ROUND 1 (RED -> GREEN) ===
+RED  Before edits, tests/run_e2e_browser.py exited 1 at dynamic_island line 91 (nav span included lock badges).
+FIX  Guarded AppTransaction at launch and purchase, restricted legacy grants to production, and kept explicit restore. Separated lock icons from labels and added iOS trial checks and entitlement CI.
+PASS Fresh temporary builds via tools/build_platform.py and node --check for web, ios, android, steam, taptap_cn (all exit 0).
+PASS node tests/kernel.test.mjs and node tests/entitlement.test.mjs (63 entitlement assertions), both exit 0.
+PASS python tools/check_l10n.py (10 languages, 188 keys) and python tools/ios_testflight.py verify (all four guard tokens), both exit 0.
+PASS Dynamic Island ios/www/ 393x852, 0 resizes, main 350.72x758.98, nav bottom 804.50, two locks, safe offer and Daily purchase/restore dialog.
+NOTE First post-fix E2E run exited 1 only at the 55 fps gate (8 vials 46.02 fps).
+GREEN Unchanged rerun of python tests/run_e2e_browser.py in Chrome 159.0.8154.113, tutorial and 8 vials both 60.00 fps, console/page errors: 0 [], PASS browser E2E, exit 0.
+LIMIT Windows host, no native Xcode build or iOS Simulator launch.

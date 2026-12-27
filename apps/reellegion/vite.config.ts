@@ -3,9 +3,11 @@ import { join } from 'node:path'
 import { taptapZh } from './src/i18n/taptap-zh'
 import { defineConfig, loadEnv } from 'vite'
 export default defineConfig(({ mode }) => {
-  const tap = loadEnv(mode, process.cwd()).VITE_CHANNEL === 'taptap_h5'
+  const { VITE_CHANNEL } = loadEnv(mode, process.cwd())
+  const tap = VITE_CHANNEL === 'taptap_h5'
+  const itch = VITE_CHANNEL === 'itch_web'
   return {
-    define: { __H5__: JSON.stringify(tap) },
+    define: { __H5__: JSON.stringify(tap), __ITCH__: JSON.stringify(itch) },
     plugins: [
       {
         name: 'channel-resources',
@@ -16,7 +18,8 @@ export default defineConfig(({ mode }) => {
             if (tap && id.endsWith('/zh-Hans.json')) Object.assign(dict, taptapZh)
             for (const key of Object.keys(dict)) {
               const growth = key.startsWith('gift.') || ['upgrade','video'].includes(key)
-              if (tap ? key.startsWith('iap.') : growth) delete dict[key]
+              if ((!tap && growth) || ((tap || itch) && key.startsWith('iap.')) ||
+                  (!itch && key === 'itch.store')) delete dict[key]
             }
             return JSON.stringify(dict)
           }
@@ -41,6 +44,11 @@ export default defineConfig(({ mode }) => {
       },
     ],
     base: './',
+    experimental: {
+      renderBuiltUrl(file, { hostType }) {
+        if (itch && hostType === 'css' && file.startsWith('assets/')) return './' + file.slice(7)
+      },
+    },
     build: {
       target: 'es2017',
       ...(mode === 'core'

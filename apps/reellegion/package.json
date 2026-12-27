@@ -9,6 +9,8 @@
     "sim": "tsx scripts/run-bot-sim.ts",
     "build": "npm run check && vite build && vite build --mode core",
     "dev": "vite",
+    "build:itch": "node tools/build_itch.mjs",
+    "verify:itch": "node tools/verify_itch.mjs",
     "verify:m2": "node scripts/verify-m2.mjs",
     "check:i18n": "node scripts/check-i18n.mjs",
     "check:channels": "node scripts/check-channel-purity.mjs",

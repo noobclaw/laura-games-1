@@ -18,9 +18,22 @@ export let summary = fresh(),
   storageError = false
 let history: ReturnType<typeof fresh>[] = [],
   locked = false
+// A sandbox without allow-same-origin can deny even the localStorage getter.
+// Keep dispatching against the live session, without retrying on every turn.
+let memoryOnly = false
+function withStorage<T>(operation: () => T) {
+  if (memoryOnly) return
+  try {
+    return operation()
+  } catch (error) {
+    if (import.meta.env.VITE_CHANNEL !== 'itch_web' ||
+        !(error instanceof DOMException) || error.name !== 'SecurityError') throw error
+    memoryOnly = true
+  }
+}
 export function restore() {
   try {
-    const raw = localStorage.getItem(key) || platformBridge.loadMirroredSave()
+    const raw = withStorage(() => localStorage.getItem(key)) || platformBridge.loadMirroredSave()
     if (raw) {
       const record = JSON.parse(raw)
       state = deserializeAndHealSave(raw)
@@ -50,7 +63,7 @@ function persist(next: typeof state, report: typeof summary, stack: typeof histo
   const save = JSON.parse(serializeSave(next))
   Object.assign(save.meta, milestones)
   const raw = JSON.stringify({ ...save, report, history: stack })
-  localStorage.setItem(key, raw)
+  withStorage(() => localStorage.setItem(key, raw))
   storageError = false
   try {
     platformBridge.mirrorSave(raw)

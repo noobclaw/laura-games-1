@@ -32,7 +32,14 @@ body {
   background: radial-gradient(ellipse at 50% 70%, #303563, #11152c 68%);
   overscroll-behavior: none;
 }
+.itch-link {
+  display: grid;
+  place-items: center;
+  text-decoration: none;
+}
+.itch-link:hover { text-decoration: underline }
 button,
+.itch-link,
 select {
   position: relative;
   border: 2.5px solid var(--ink);

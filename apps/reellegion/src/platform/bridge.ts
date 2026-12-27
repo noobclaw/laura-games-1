@@ -1,7 +1,8 @@
 import { ios } from './iosBridge'
 
-type Channel = 'buyout_ios' | 'buyout_android' | 'buyout_steam' | 'taptap_h5'
+type Channel = 'buyout_ios' | 'buyout_android' | 'buyout_steam' | 'taptap_h5' | 'itch_web'
 const channel: Channel = import.meta.env.VITE_CHANNEL || 'buyout_ios'
+export const itchStoreUrl = 'https://apps.apple.com/app/id6849845120'
 const isTap = import.meta.env.VITE_CHANNEL === 'taptap_h5'
 let adapter: ReturnType<typeof import('./taptapAdapter').connect> | undefined
 export async function initPlatform() {
@@ -39,6 +40,7 @@ async function shareImage(data: string) {
   a.click()
 }
 function rate() {
+  if (channel === 'itch_web') return openExternalUrl(itchStoreUrl)
   if (isTap)
     return openExternalUrl(
       import.meta.env.VITE_TAPTAP_URL || 'https://www.taptap.cn/search/ReelLegion',

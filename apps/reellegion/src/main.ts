@@ -40,6 +40,7 @@ import {
 } from './ui/views'
 import { initPlatform, platformBridge } from './platform/bridge'
 import { claim } from './ui/benefits'
+import { storeEnabled } from './core/channel'
 import { listenForPurchases, requestPurchase } from './ui/treasury'
 import type { Theme } from './core'
 import { poster } from './ui/poster'
@@ -489,7 +490,7 @@ function action(cmd: string) {
       }).catch(reject).finally(()=>{waiting=false})
       return
     }
-  }else{
+  } else if (storeEnabled) {
     if(k==='treasury'){
       ui.panel=k
       return render()
@@ -554,7 +555,8 @@ function action(cmd: string) {
       ui.bp = i
       break
     case 'privacy':
-      return platformBridge.openExternalUrl('https://256btc.com/privacy/?lang=' + lang)
+      return platformBridge.openExternalUrl(import.meta.env.VITE_CHANNEL === 'itch_web'
+        ? 'https://256btc.com/privacy/' : 'https://256btc.com/privacy/?lang=' + lang)
     case 'feedback':
       return platformBridge.openExternalUrl('https://256btc.com/support/')
     case 'rate':
@@ -925,7 +927,7 @@ function loop(now: number) {
     console.error(error)
   }
 }
-Object.assign(window, {
+if (import.meta.env.VITE_CHANNEL !== 'itch_web' || import.meta.env.VITE_QA === '1') Object.assign(window, {
   render_game_to_text: () =>
     JSON.stringify({
       mode: ui.home ? 'home' : s.phase,
@@ -959,7 +961,7 @@ Object.assign(window, {
 async function boot() {
   await initPlatform()
   restore()
-  if(import.meta.env.VITE_CHANNEL!=='taptap_h5')
+  if (storeEnabled)
     listenForPurchases(()=>{if(ui.home || !ui.spinning && s.phase!=='combat') render()},flash)
   // Keep the home screen usable on slow storage, but never signal ready with vector art.
   const preview = setTimeout(render, 250)

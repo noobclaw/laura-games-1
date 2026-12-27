@@ -38,6 +38,7 @@ import { grid, bossKey } from '../engine/battleCanvas'
 import { sprite as art } from '../engine/sprites'
 import { prefs } from '../engine/audio'
 import { t, lang, names } from '../i18n'
+import { itchStoreUrl } from '../platform/bridge'
 import { treasury } from './treasury'
 import { benefits, guide, placement } from './benefits'
 const h5=import.meta.env.VITE_CHANNEL==='taptap_h5'
@@ -93,11 +94,19 @@ const tile = (id: string) =>
   `<i class="tile ${id.startsWith('gold_') ? 'gild' : ''}">${art(id)}</i>`
 const mini = () =>
   `<div class="mini">${[...bases.slice(0, 3), 'coin', 'coin', 'coin', ...bases.slice(3, 6)].map(tile).join('')}</div>`
-const entry=()=>h5?b('benefits','🎁 '+t('gift.open'),'feature'):b('treasury','♛ '+t('iap.title'),'feature')
+const itch = import.meta.env.VITE_CHANNEL === 'itch_web'
+const external = (url: string, label: string) =>
+  `<a class="itch-link" href="${url}" target="_blank" rel="noopener noreferrer">${label} ↗</a>`
+const appStore = () => external(itchStoreUrl, t('itch.store'))
+function entry() {
+  if (itch) return ''
+  return h5 ? b('benefits', '🎁 ' + t('gift.open'), 'feature') : b('treasury', '♛ ' + t('iap.title'), 'feature')
+}
 export function home() {
+  const hero = itch ? 'hero.webp' : h5 ? 'taptap-icon-512.png' : 'icon-1024.png'
   return `<div class="home"><div class="corners">${b('help', '?', 'round', false, t('help'))}${entry()}${b('settings', art('gear'), 'round', false, t('settings'))}</div>
  <div class="emblem"><h1>${t('title')}</h1><strong>✦　${t('sub')}　✦</strong></div>
- <div class="hero">${h5 ? '<img src="./assets/taptap-icon-512.png" alt="">' : '<img src="./assets/icon-1024.png" alt="">' + mini()}${owl()}</div>
+ <div class="hero"><img src="./assets/${hero}" alt="">${h5 ? '' : mini()}${owl()}</div>
  <div class="start">${b('play', '▶　' + t('play'), 'gold play')}${active() ? b('continue', t('continue') + ' · ' + t('wave', { n: s.wave }), 'continue') : ''}</div>
  <nav>${['tree', 'codex', 'modes'].map((id, i) => b(id, art(['hammer', 'book', 'clock'][i]) + t(id), i === 0 && canClaim() ? 'dot' : '')).join('')}</nav></div>`
 }
@@ -526,7 +535,7 @@ export function modal() {
   if(h5){
     if(ui.panel==='benefits') return shell('gift.hub',benefits())
     if(ui.panel==='guide') return shell('gift.shortcut',guide())
-  }else if(ui.panel==='treasury') return shell('iap.title',treasury())
+  }else if(!itch && ui.panel==='treasury') return shell('iap.title',treasury())
 
   switch (ui.panel) {
     case 'settings':
@@ -539,7 +548,7 @@ export function modal() {
               `<option lang="${id}" value="${id}" ${lang === id ? 'selected' : ''}>${name}</option>`,
           )
           .join('')}</select></label>`) +
-          b('privacy', t('privacy') + ' ↗', 'wide') +
+          (itch ? external('https://256btc.com/privacy/', t('privacy')) : b('privacy', t('privacy') + ' ↗', 'wide')) +
           Object.entries(prefs)
             .map(
               ([id, value]) =>
@@ -547,7 +556,7 @@ export function modal() {
             )
             .join('') +
           '<div class="row">' +
-          b('rate', t('rate') + ' ↗') +
+          (itch ? appStore() : b('rate', t('rate') + ' ↗')) +
           b('feedback', t('feedback') + ' ↗') +
           '</div>' +
           (ui.home
@@ -671,5 +680,5 @@ export function result() {
  <strong>◆ +${summary.shards} ${t('shards')}</strong>
  ${privacyToggle()}
  ${h5?placement('revive')+placement('bonus'):''}
- <div class="row">${b('share', t('share'))}${s.phase === 'cleared' ? b('endless', t('endless'), 'mint') : ''}</div>${b('again', t('again'), 'gold wide')}</section></div>`
+ <div class="row">${itch ? appStore() : ''}${b('share', t('share'))}${s.phase === 'cleared' ? b('endless', t('endless'), 'mint') : ''}</div>${b('again', t('again'), 'gold wide')}</section></div>`
 }

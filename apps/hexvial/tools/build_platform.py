@@ -113,10 +113,14 @@ def build(args):
 
 if __name__=='__main__':
     parser=argparse.ArgumentParser()
-    parser.add_argument('--target',choices=['ios','steam','android','web','taptap_cn'],required=True)
+    parser.add_argument('--target',choices=['ios','steam','android','web','taptap_cn','crazygames'],required=True)
     parser.add_argument('--demo',action='store_true')
     parser.add_argument('--rate-url',default='')
     args=parser.parse_args()
     if args.demo and args.target!='steam':parser.error('Demo is Steam only')
     if args.rate_url and not args.rate_url.startswith('https://'):parser.error('Expected HTTPS URL')
-    build(args)
+    if args.target=='crazygames':
+        node=shutil.which('node') or str(Path.home()/'.cache/codex-runtimes/codex-primary-runtime/dependencies/node/bin/node')
+        subprocess.run([node,str(ROOT/'tools/build_crazygames.mjs')],cwd=ROOT,check=True)
+    else:
+        build(args)

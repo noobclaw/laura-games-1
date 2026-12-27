@@ -8,8 +8,27 @@ import {shareCard,distribute} from './ui/shareCard.js'
 import {platform} from './platform/buyout.js'
 import {STEAM_DEMO,RATE_URL} from './config.js'
 
+async function boot() {
+if(platform.crazygames && !platform.enforceSitelock()) return
+let paused=false,pausedAt=0,liftClock=0,stamping=0
+const audio=orchestra(()=>profile)
+if(platform.crazygames) {
+  document.body.classList.add('cg')
+  platform.onAudioMuteChange=audio.setPlatformMute
+  platform.onPauseChange=value=>{
+    if(value && !paused) pausedAt=performance.now()
+    if(!value && paused) {
+      liftClock=0
+      if(stamping) stamping+=Math.sign(stamping)*(performance.now()-pausedAt)
+    }
+    paused=value
+    audio.setPaused(value)
+    document.body.classList.toggle('cg-paused',value)
+  }
+  await platform.init()
+}
 const key=STEAM_DEMO?'hexvial.demo.v1':'hexvial.v1',main=document.querySelector('main'),overlay=document.getElementById('overlay')
-const native=window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.hexvial
+const native=!platform.crazygames && window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.hexvial
 const fx=effects(document.getElementById('dust'))
 const template=id=>document.getElementById(id).innerHTML
 const icon=id=>'<svg aria-hidden="true" class="'+(id==='hex'||id==='elixir'?id:'art')+'"><use href="#'+id+'"/></svg>'
@@ -17,7 +36,7 @@ const imageURL=id=>'art/'+id+'.png'
 const emotes=['✦','☾','☀','♛']
 function read() {
   const choices=[]
-  try {choices.push(localStorage.getItem(key))} catch(_){}
+  if(!platform.crazygames) try {choices.push(localStorage.getItem(key))} catch(_){}
   try {choices.push(platform.read(key))} catch(_){}
   for(const raw of choices) {
     try {if(raw && JSON.parse(raw).version===1) return raw} catch(_){}
@@ -25,14 +44,14 @@ function read() {
   return null
 }
 let profile=restore(read(),Date.now())
+if(platform.crazygames && profile.run && profile.run.demo) profile.run=null
 if(STEAM_DEMO && profile.run && (profile.run.act!==1 || !profile.run.demo)) profile.run=null
-let lang=codes.includes(profile.lang)?codes.indexOf(profile.lang):platform.cn?1:
+let lang=platform.crazygames?0:codes.includes(profile.lang)?codes.indexOf(profile.lang):platform.cn?1:
   locale(Array.from(navigator.languages||[]).concat(navigator.language))
 let run=null,modal='',selected=-1,picked=0,notice='',effect=null,plan=null,remaining=0,toast=0
 let stopFrames=0,finishing=false,speech='',tense=false
 let wide=false,busy=false,seat=0,room=null,code='',pendingMode='',inbox=[],lastClick=-Infinity
 const t=k=>translations[k][lang]
-const audio=orchestra(()=>profile)
 const sound=audio.sound
 const online=()=>run && run.mode==='online'
 const date=()=>new Date().toISOString().slice(0,10)
@@ -41,7 +60,7 @@ const save=()=>{
   profile.lang=codes[lang]
   profile.run=savedRun(profile.run,run)
   const raw=JSON.stringify(profile)
-  try {localStorage.setItem(key,raw)} catch(_){}
+  if(!platform.crazygames) try {localStorage.setItem(key,raw)} catch(_){}
   try {platform.write(key,raw)} catch(_){}
 }
 if(profile.motion===undefined) profile.motion=matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -59,7 +78,7 @@ function resize() {
   if(!w || !h)return
   wide=w/h>1.15
   document.body.classList.toggle('wide',wide)
-  const board=wide && (pact || (run && (finishing || !['RELIC_PICK','END','STAKE'].includes(run.phase))))
+  const board=wide && (platform.crazygames || pact || (run && (finishing || !['RELIC_PICK','END','STAKE'].includes(run.phase))))
   document.documentElement.style.fontSize=(board?Math.min(w/1280,h/720):Math.min(w/390,h/844))+'px'
   if(canvasSize!==innerWidth+','+innerHeight) {
     canvasSize=innerWidth+','+innerHeight
@@ -84,7 +103,7 @@ const crests=[
 function crest(i) {
   return '<svg class="crest" viewBox="0 0 48 48" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="'+crests[i]+'"/></svg>'
 }
-let pact=null,sealChoice=0,stamping=0
+let pact=null,sealChoice=0
 function contract() {
   main.className='contract'
   const badges=crests.map((_,i)=>button('seal'+i,'<span>'+crest(i)+'</span>'+fit(t('seal'+i)),
@@ -202,7 +221,7 @@ function slot(id,index,steal=false) {
   return button((steal?'take':'item')+index,icon('item'+ITEMS.indexOf(id))+fit(t(id)),
     'slot '+(selected===index&&!steal?'chosen':''),locked||!!effect||run.phase!==phases[seat])
 }
-const actLabel=n=>codes[lang].startsWith('zh')?'第 '+n+' 幕':t('act')+' '+n
+const actLabel=n=>!platform.crazygames && codes[lang].startsWith('zh')?'第 '+n+' 幕':t('act')+' '+n
 const boss=()=>online()?t('hero'):t('b'+(run.act-1))
 function rivalItems(foe,glove,using) {
   if(!foe.bag.length)return ''
@@ -299,7 +318,8 @@ function relicIcon(id) {
   const n=RELICS.indexOf(id)
   return icon(n<=2?'relic'+n:['goblet','item2','item4','heart','item3','item8','item1','relics','item7','item5','daily','item2','item9','item3','lucky','item3','item4','endless','item8','item6','relics'][n-3])
 }
-const video=(key,label)=>platform.cn&&!online()?button(key,'▷ '+t('video')+' · '+label,'pill reroll'):''
+const canReward=()=>platform.cn || (platform.crazygames && !platform.basicLaunch)
+const video=(key,label)=>canReward()&&!online()?button(key,'▷ '+t('video')+' · '+label,'pill reroll'):''
 function portrait(i,state) {
   return '<span class="portrait '+state+'"><img class="face '+state+'" alt="'+(online()?t('hero'):t('b'+i))+'" src="'+imageURL('boss'+i)+'"></span>'
 }
@@ -322,20 +342,25 @@ function result() {
   if(pick) {
     cards='<h2>'+t('select')+'</h2>'+s.offers.map((id,i)=>button('pick'+i,template(picked===i?'selected':'plain')+
       relicIcon(id)+'<span><strong>'+t(id)+'</strong><small>'+relicText(id)+'</small></span>','card framed '+(i===picked?'chosen':''))).join('')
-    if(!s.rerolled) cards+=video('reroll',t('reroll'))
+    if(canReward() && !s.rerolled) cards+=video('reroll',t('reroll'))
     footer=button('claim',template('primary')+fit(t('claim')),'framed')
   } else if(stake) {
     cards='<h2>◉ '+s.stake+'</h2>'+button('stake',t('stake'),'pill on')+button('cash',t('cash'),'pill')
   } else {
     cards='<h2>'+(s.demo&&win?t('demo'):t('best')+' · '+profile.best)+'</h2><p>◉ +'+s.gold+'</p>'
-    if(!win && s.mode==='endless' && !s.revived) cards+=video('revive',t('revive'))
+    if(canReward() && !win && s.mode==='endless' && !s.revived) cards+=video('revive',t('revive'))
   }
   const finale=win && s.phase==='END' && !s.demo && s.act===4 && ['story','daily'].includes(s.mode)
   const goodbye=win && !online() && !s.p[1].hp?farewell(s.act-1):''
   const content=finale?epilogue(s):goodbye+'<div class="results"><section class="winhead"><h1>'+actLabel(s.act)+' '+t(win?'win':'lose')+'</h1>'+s.turns+' '+t('turns')+'　·　'+s.wins+' '+t('streak')+'</section><section class="cards'+(pick?'':' summary')+'">'+cards+'</section></div>'
-  main.innerHTML=content+'<div class="loot">'+footer+(win?round('share'):'')+'</div>'
+  main.innerHTML=content+'<div class="loot">'+footer+(win&&!platform.crazygames?round('share'):'')+'</div>'
+}
+function syncGameplay() {
+  if(platform.crazygames) platform.setGameplay(!!run && !modal && !finishing &&
+    !['END','RELIC_PICK','STAKE'].includes(run.phase))
 }
 function render() {
+  syncGameplay()
   document.documentElement.lang=codes[lang]
   document.body.classList.toggle('reduce',profile.motion)
   document.body.style.setProperty('--finish',(online()?0:profile.skin)*38+'deg')
@@ -354,14 +379,15 @@ function meter(k) {
 }
 function settings() {
   const toggle=k=>button(k,t(k)+'　'+(profile[k]?'✓':'○'),profile[k]?'on':'')
-  return button('language',t('language')+'　'+names[lang]+'  ›','cta')+
-    '<a href="https://256btc.com/privacy/" target="_blank" rel="noopener">'+t('privacy')+' ↗</a>'+
+  return (platform.crazygames?'':button('language',t('language')+'　'+names[lang]+'  ›','cta')+
+    '<a href="https://256btc.com/privacy/" target="_blank" rel="noopener">'+t('privacy')+' ↗</a>')+
     meter('music')+meter('sfx')+toggle('motion')+toggle('icons')+
-    '<div class="row">'+button('day',t('day')+' · '+profile.checks)+button('rate',t('rate')+' ↗')+'</div>'+
-    (run?button('home',t('home')):button('share',icon('share')+t('share')))
+    '<div class="row">'+button('day',t('day')+' · '+profile.checks)+(platform.crazygames?'':button('rate',t('rate')+' ↗'))+'</div>'+
+    (run?button('home',t('home')):platform.crazygames?'':button('share',icon('share')+t('share')))
 }
 function popup(id) {
   modal=id
+  syncGameplay()
   const option=(prefix,v,i)=>button(prefix+i,v)
   let content=''
   switch(id) {
@@ -382,7 +408,8 @@ function popup(id) {
     case 'relics':content='<p>'+profile.seen.length+'/24　·　◉ '+profile.gold+'</p>'+button('skin',t('skin'))+
       '<section class="catalog">'+RELICS.map(r=>'<div>'+relicIcon(r)+(profile.seen.includes(r)?'◆ ':'◇ ')+t(r)+'<br>'+relicText(r)+'</div>').join('')+'</section>';break
     case 'skin':content='<p>◉ '+profile.gold+'</p><div class="grid">'+Array.from({length:9},(_,i)=>button('skin'+i,
-      '<span style="color:hsl('+i*38+',75%,70%)">◆</span> '+(i+1)+(profile.skins.includes(i)?' ✓':' · 50 ◉'+(platform.cn?' / ▷':'')),i===profile.skin?'on':'')).join('')+'</div>';break
+      '<span style="color:hsl('+i*38+',75%,70%)">◆</span> '+(i+1)+(profile.skins.includes(i)?' ✓':' · 50 ◉'+(canReward()?' / ▷':'')),i===profile.skin?'on':'',
+      platform.crazygames && !canReward() && !profile.skins.includes(i) && profile.gold<50)).join('')+'</div>';break
     case 'share':content=button('send',t('share'),'cta');break
     case 'online':content=button('create',t('create'))+button('match',t('match'),'cta')+button('join',t('join'));break
     case 'room':content='<h2>'+code+' …</h2>'+(code?button('invite',t('share')):'');break
@@ -395,7 +422,6 @@ function popup(id) {
   overlay.innerHTML=id?'<section role="dialog" class="panel"><h2>'+t(['room','wait','emotes'].includes(id)?'online':id)+'</h2>'+content+button('close',t('close'))+'</section>':''
   if(id==='share') overlay.querySelector('h2').after(shareCard(t,actLabel,run||{act:Math.min(4,profile.best),turns:profile.lastTurns||0},run?run.wins:profile.best))
 }
-let liftClock=0
 function schedule(hold=0) {
   plan=null
   const phase=run.phase
@@ -479,6 +505,7 @@ function dispatch(a,remote=false) {
   if(prev===next.state) return
   if(online() && a.side===seat && !remote && !room.action(a)) return
   run=next.state
+  if(platform.crazygames && run.wins>prev.wins && !run.practice) platform.happytime()
   selected=-1
   notice=''
   speech=''
@@ -572,7 +599,7 @@ function openRoom(kind) {
   room.open(kind,code)
 }
 async function rewarded(action) {
-  if(!platform.cn||online()||busy) return
+  if(!canReward()||online()||busy) return false
   busy=true
   let success=false
   try {success=await platform.reward()} catch (_) {} finally {busy=false}
@@ -586,7 +613,15 @@ async function rewarded(action) {
   }
   if(success) {action();save();render()}
 }
+async function nextAct() {
+  if(platform.crazygames && !platform.basicLaunch) {
+    busy=true
+    try {await platform.midgame()} finally {busy=false}
+  }
+  dispatch({type:'PICK',id:run.offers[picked]})
+}
 function click(k) {
+  if(paused) return
   if(pact) return sign(k)
   if(busy || (effect && run && !modal && k!=='settings')) return
   if(run && (run.tutorial || run.practice) && !modal) {
@@ -649,7 +684,7 @@ function click(k) {
       const face=main.querySelector('.face')
       if(face) face.classList.add('shake')
       return
-    case 'claim':return dispatch({type:'PICK',id:run.offers[picked]})
+    case 'claim':return nextAct()
     case 'cash':case 'stake':return dispatch({type:k.toUpperCase()})
     case 'home':
       if(run && run.phase==='END'&&!online()) {profile.run=null;run=null;save()}
@@ -661,6 +696,7 @@ function click(k) {
     case 'music':case 'sfx':profile[k+'Off']=!profile[k+'Off'];audio.mix();break
     case 'motion':case 'icons':profile[k]=!profile[k];break
     case 'rate':
+      if(platform.crazygames) return
       if(native)native.postMessage({type:'rate'})
       else if(RATE_URL)window.open(RATE_URL,'_blank','noopener')
       else if(platform.cn) window.open('https://www.taptap.cn/search/HexVial','_blank','noopener')
@@ -680,6 +716,7 @@ function click(k) {
   save();render();popup(modal)
 }
 document.addEventListener('click',e=>{
+  if(platform.crazygames && (paused || busy)) return
   const btn=e.target.closest('[data-do]')
   if(!btn && run && !run.tutorial && !modal && run.phase==='REVEAL_RACK') {audio.unlock();return click('skip')}
   if(!btn || btn.disabled || (!pact && performance.now()-lastClick<95))return
@@ -696,6 +733,7 @@ function volume(el,value) {
   save()
 }
 function slide(e) {
+  if(platform.crazygames && (paused || busy)) return
   const el=e.target.closest('.meter')
   if(!el || !e.buttons && e.type==='pointermove')return
   if(e.type==='pointerdown') {audio.unlock();el.setPointerCapture(e.pointerId)}
@@ -705,8 +743,10 @@ function slide(e) {
 document.addEventListener('pointerdown',slide)
 document.addEventListener('pointermove',slide)
 document.addEventListener('keydown',e=>{
+  if(platform.crazygames && (paused || busy)) return
   if(e.key==='Escape') click(modal?'close':'settings')
   const el=e.target.closest('.meter')
+  if(platform.crazygames && el && e.key.startsWith('Arrow')) e.preventDefault()
   if(el && e.key.startsWith('Arrow')) volume(el,profile[el.dataset.meter]+(['ArrowRight','ArrowUp'].includes(e.key)?5:-5))
 })
 window.addEventListener('resize',resize)
@@ -717,16 +757,17 @@ if(typeof ResizeObserver!=='undefined') new ResizeObserver(resize).observe(stage
 let last=0,startupFrames=0
 function tick(now) {
   requestAnimationFrame(tick)
-  const dt=Math.min(50,now-last)
+  const dt=Math.max(0,Math.min(50,now-last))
   last=now
-  if(document.hidden)return
+  if(document.hidden || paused) {liftClock=0;return}
   if(startupFrames<2) {
     if(++startupFrames===1) resize()
     else signalReady()
   }
   audio.tick(tense && !modal,tense && main.classList.contains('soul-lock'))
   if(stopFrames>0) {
-    if(--stopFrames===0)main.classList.remove('still')
+    stopFrames=Math.max(0,stopFrames-(platform.crazygames?dt*60/1000:1))
+    if(stopFrames===0)main.classList.remove('still')
     return
   }
   fx.tick(dt/1000,profile.motion,wide,main.classList.contains('soul-lock'))
@@ -735,7 +776,7 @@ function tick(now) {
   // Keep the lift synchronized with scheduled WebAudio even across a slow paint.
   if(run.phase==='RESOLVING') {
     const current=performance.now()
-    if(liftClock) remaining-=current-liftClock
+    if(liftClock) remaining-=platform.crazygames?Math.min(50,current-liftClock):current-liftClock
     liftClock=current
   } else remaining-=dt
   if(toast>0 && (toast-=dt)<=0) {
@@ -765,8 +806,11 @@ function signalReady() {
   if(readySent || !main.firstElementChild || !main.clientWidth || !main.clientHeight) return
   readySent=true
   document.documentElement.dataset.ready='hexvial-ready'
+  if(platform.crazygames) platform.ready()
   if(native) native.postMessage({type:'ready'})
 }
 if(document.readyState==='complete') signalReady()
 else window.addEventListener('load',signalReady,{once:true})
 setTimeout(()=>{if(!readySent) signalReady()},1200)
+}
+boot()

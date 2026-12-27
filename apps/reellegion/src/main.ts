@@ -11,7 +11,7 @@ import {
 } from './core'
 import { sprite, texture, preloadSprites } from './engine/sprites'
 import { Arena } from './engine/battleCanvas'
-import { mix, prefs, sound } from './engine/audio'
+import { isAudioMuted, mix, prefs, sound } from './engine/audio'
 import { t, lang, language } from './i18n'
 import {
   state as s,
@@ -38,13 +38,16 @@ import {
   statChange,
   deployedStats,
 } from './ui/views'
-import { initPlatform, platformBridge } from './platform/bridge'
+import { crazyGames, growthEnabled, storeEnabled } from './core/channel'
+import { enforceCrazyGamesSitelock } from './platform/sitelock'
+import { cg, initPlatform, platformBridge } from './platform/bridge'
 import { claim } from './ui/benefits'
 import { listenForPurchases, requestPurchase } from './ui/treasury'
 import type { Theme } from './core'
 import { poster } from './ui/poster'
-const arena = new Arena(),
-  root = document.querySelector('main')!,
+declare const __CG_ALLOW_LOCALHOST__: boolean
+let arena: Arena
+const root = document.querySelector('main')!,
   dialog = document.querySelector('dialog')!,
   toast = document.querySelector('output')!
 // iOS 15.0–15.3 WebKit predates native dialog support.
@@ -102,7 +105,7 @@ function render() {
   document.documentElement.classList.toggle('low', prefs.reducedMotion)
   document.documentElement.classList.toggle('dim', prefs.reducedFlash)
   document.documentElement.lang = lang
-  document.title = t('title') + ' · ' + t('sub')
+  if (!crazyGames) document.title = t('title') + ' · ' + t('sub')
   root.innerHTML = ui.home ? home() : isResult() ? result() : game()
   if (!isResult()) {
     root.querySelector(ui.home ? '.home' : '.arena')!.prepend(arena.canvas)
@@ -129,6 +132,11 @@ function render() {
     void poster(canvas, ui.hideSeed).then(() => {
       share.disabled = false
     })
+  }
+  if (cg) {
+    if (!ui.home && !isResult() && ui.panel !== 'pause' && ui.panel !== 'settings')
+      cg.gameplayStart()
+    else cg.gameplayStop()
   }
   if (storageError) flash(t('save'))
 }
@@ -214,6 +222,7 @@ function run(a: Action) {
     arena.load(lockedReplay(s))
     if (s.wave % 5 === 0) sound('horn')
   } else if (a.type === 'RESOLVE_BATTLE') {
+    if (s.phase === 'cleared' && s.wave === 20) cg?.happytime()
     const won = arena.replay?.winner === 'left'
     arena.load()
     react(won ? 'bravo' : 'ow')
@@ -470,8 +479,8 @@ let waiting=false
 function action(cmd: string) {
   const [k, id, dir] = cmd.split(':'),
     i = +id
-  if (ui.spinning || waiting) return
-  if (import.meta.env.VITE_CHANNEL === 'taptap_h5') {
+  if (ui.spinning || waiting || (crazyGames && background)) return
+  if (growthEnabled) {
     if(k==='benefits'){
       ui.panel=k
       return render()
@@ -489,7 +498,7 @@ function action(cmd: string) {
       }).catch(reject).finally(()=>{waiting=false})
       return
     }
-  }else{
+  }else if(storeEnabled){
     if(k==='treasury'){
       ui.panel=k
       return render()
@@ -509,6 +518,14 @@ function action(cmd: string) {
     case 'daily':
       return launch(true)
     case 'again':
+      if (crazyGames && growthEnabled && cg && isResult()) {
+        waiting = true
+        void cg.requestMidgameAd().finally(() => {
+          waiting = false
+          launch()
+        })
+        return
+      }
       return launch()
     case 'confirm':
       return launch(ui.pendingDaily, true)
@@ -554,8 +571,10 @@ function action(cmd: string) {
       ui.bp = i
       break
     case 'privacy':
+      if (crazyGames) return
       return platformBridge.openExternalUrl('https://256btc.com/privacy/?lang=' + lang)
     case 'feedback':
+      if (crazyGames) return
       return platformBridge.openExternalUrl('https://256btc.com/support/')
     case 'rate':
       return platformBridge.rate()
@@ -689,7 +708,7 @@ function preview(target: number) {
 const ghost = document.createElement('div')
 ghost.id = 'drag'
 ghost.hidden = true
-document.body.append(ghost)
+
 type Gesture = {
   x: number
   y: number
@@ -796,6 +815,7 @@ document.addEventListener('click', (e) => {
 })
 dialog.addEventListener('cancel', (e) => {
   e.preventDefault()
+  if (crazyGames && (background || waiting)) return
   close()
 })
 dialog.addEventListener('input', (e) => {
@@ -829,6 +849,13 @@ dialog.addEventListener('change', (e) => {
   }
 })
 document.addEventListener('keydown', (e) => {
+  if (crazyGames) {
+    if (e.ctrlKey || e.metaKey || e.altKey) return
+    if (!arena) return
+    const control = (e.target as Element).closest?.('input,select')
+    if (!control && (e.code === 'Space' || e.code.startsWith('Arrow'))) e.preventDefault()
+    if (background || waiting) return
+  }
   if (dialog.open || e.repeat) return
   if (e.code === 'KeyF') {
     if (document.fullscreenElement) void document.exitFullscreen()
@@ -916,7 +943,7 @@ function update(dt: number) {
 let last = performance.now()
 function loop(now: number) {
   requestAnimationFrame(loop)
-  const dt = Math.max(0, Math.min(85, now - last))
+  const dt = Math.max(0, Math.min(crazyGames ? 50 : 85, now - last))
   last = now
   try {
     update(dt)
@@ -925,7 +952,12 @@ function loop(now: number) {
     console.error(error)
   }
 }
-Object.assign(window, {
+if (crazyGames && __CG_ALLOW_LOCALHOST__) {
+  Object.defineProperty(window, '__CG_STATE__', {
+    get: () => Object.freeze({ muted: isAudioMuted(), paused: background, ad: cg?.adInFlight }),
+  })
+}
+if (!crazyGames || __CG_ALLOW_LOCALHOST__) Object.assign(window, {
   render_game_to_text: () =>
     JSON.stringify({
       mode: ui.home ? 'home' : s.phase,
@@ -957,12 +989,18 @@ Object.assign(window, {
   },
 })
 async function boot() {
+  if (crazyGames) {
+    if (!enforceCrazyGamesSitelock()) return
+    document.documentElement.classList.add('cg')
+  }
+  arena = new Arena()
+  document.body.append(ghost)
   await initPlatform()
   restore()
-  if(import.meta.env.VITE_CHANNEL!=='taptap_h5')
+  if (storeEnabled)
     listenForPurchases(()=>{if(ui.home || !ui.spinning && s.phase!=='combat') render()},flash)
   // Keep the home screen usable on slow storage, but never signal ready with vector art.
-  const preview = setTimeout(render, 250)
+  const preview = crazyGames ? undefined : setTimeout(render, 250)
   try {
     await preloadSprites()
   } finally {

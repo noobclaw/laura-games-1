@@ -15,3 +15,7 @@ qa/m5-shots/
 __pycache__/
 qa/m6-landscape-shots/
 qa/taptap-shots/
+/dist-crazygames-*/
+/qa/crazygames-shots/
+/qa/crazygames-verify-report.json
+/node_modules

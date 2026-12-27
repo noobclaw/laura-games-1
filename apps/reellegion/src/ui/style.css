@@ -1,5 +1,6 @@
 * {
   box-sizing: border-box;
+  -webkit-touch-callout: none;
   -webkit-tap-highlight-color: transparent;
 }
 :root {
@@ -2103,5 +2104,22 @@ header button.extra,.shopTop button.extra {width:auto;padding:0 5px;font-size:.7
     aspect-ratio: 1;
     justify-self: center;
     max-width: min(calc((100vh - var(--top) - var(--bot)) * .68), calc((100vh - var(--top) - var(--bot)) * .82 - 49px));
+  }
+}
+
+@media (min-aspect-ratio: 1/1) {
+  .cg .arena { --stat-size: clamp(11px, 1.2vw, 17px) }
+  .cg :is(.badge, .enemyStats) span { font-size: max(11px, .92em) }
+  .cg .prepare .reserves { min-width: 0 }
+  .cg .prepare .reserves .bench { min-width: 0 }
+  .cg .synergy button { min-width: 0 }
+  .cg .actions button { padding-inline: 1px }
+  .cg .charge { font-size: max(11px, calc(var(--panel) * .047)) }
+  .cg header button.extra { font-size: max(11px, .78em) }
+}
+@media (min-width: 1440px) and (min-aspect-ratio: 1/1) {
+  .cg .game:not(.combat, .collapsed) {
+    --panel: min(28.5vw, 50vh);
+    grid-template-columns: var(--panel) 1fr;
   }
 }

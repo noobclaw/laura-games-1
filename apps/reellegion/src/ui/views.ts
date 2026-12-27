@@ -38,6 +38,7 @@ import { grid, bossKey } from '../engine/battleCanvas'
 import { sprite as art } from '../engine/sprites'
 import { prefs } from '../engine/audio'
 import { t, lang, names } from '../i18n'
+import { crazyGames, growthEnabled, storeEnabled } from '../core/channel'
 import { treasury } from './treasury'
 import { benefits, guide, placement } from './benefits'
 const h5=import.meta.env.VITE_CHANNEL==='taptap_h5'
@@ -93,7 +94,10 @@ const tile = (id: string) =>
   `<i class="tile ${id.startsWith('gold_') ? 'gild' : ''}">${art(id)}</i>`
 const mini = () =>
   `<div class="mini">${[...bases.slice(0, 3), 'coin', 'coin', 'coin', ...bases.slice(3, 6)].map(tile).join('')}</div>`
-const entry=()=>h5?b('benefits','🎁 '+t('gift.open'),'feature'):b('treasury','♛ '+t('iap.title'),'feature')
+function entry() {
+  if (growthEnabled) return b('benefits', '🎁 ' + t('gift.open'), 'feature')
+  return storeEnabled ? b('treasury', '♛ ' + t('iap.title'), 'feature') : ''
+}
 export function home() {
   return `<div class="home"><div class="corners">${b('help', '?', 'round', false, t('help'))}${entry()}${b('settings', art('gear'), 'round', false, t('settings'))}</div>
  <div class="emblem"><h1>${t('title')}</h1><strong>✦　${t('sub')}　✦</strong></div>
@@ -157,7 +161,7 @@ export const counts = () =>
   factions.map((f) => s.army.filter((u) => attributes(u).factions.includes(f)).length)
 const synIcons = ['shield', 'heart', 'sword', 'shard']
 function hud() {
-  return `<header><strong>${art('heart')}${s.hearts}</strong><div class="progress">${t('wave', { n: s.wave })}${s.wave <= 20 ? ' / 20' : ' ∞'}<div>${seq(20, (i) => `<i class="${s.wave > i ? 'lit' : ''}">${(i + 1) % 5 === 0 ? art('crown') : ''}</i>`)}</div></div><strong class="wallet">${art('coin')}${price(s.gold)}</strong>${h5 && s.phase==='prepare' && !s.practice ? placement('gold')+placement('refill')+b('benefits','🎁','',false,t('gift.hub')):''}${b('speed', ui.speed + '×', '', false, t('speed'))}${b('pause', 'Ⅱ', '', false, t('pause'))}</header>`
+  return `<header><strong>${art('heart')}${s.hearts}</strong><div class="progress">${t('wave', { n: s.wave })}${s.wave <= 20 ? ' / 20' : ' ∞'}<div>${seq(20, (i) => `<i class="${s.wave > i ? 'lit' : ''}">${(i + 1) % 5 === 0 ? art('crown') : ''}</i>`)}</div></div><strong class="wallet">${art('coin')}${price(s.gold)}</strong>${growthEnabled && s.phase==='prepare' && !s.practice ? placement('gold')+placement('refill')+b('benefits','🎁','',false,t('gift.hub')):''}${b('speed', ui.speed + '×', '', false, t('speed'))}${b('pause', 'Ⅱ', '', false, t('pause'))}</header>`
 }
 function power({ atk, hp }: { atk: number; hp: number }) {
   return `<span>⚔${compact(atk)} ♥${compact(hp)}</span>`
@@ -328,7 +332,7 @@ export function shop() {
       return `<article>${b('inspect:' + id, picture(id) + '<strong>' + t('item.' + id) + '</strong><em>' + description(id) + '</em>', 'detail')}${b('buy:' + id, price(cost), 'gold', s.gold < cost)}</article>`
     })
     .join('')
-  return `<div class="shopTop"><b>${price(s.gold)}</b>${h5?placement('gold'):''}<h2>${t('shop')}</h2><div>${b('undo','↶','',!s.undo.length,t('undo'))}${close()}</div></div>
+  return `<div class="shopTop"><b>${price(s.gold)}</b>${growthEnabled?placement('gold'):''}<h2>${t('shop')}</h2><div>${b('undo','↶','',!s.undo.length,t('undo'))}${close()}</div></div>
  <div class="cards">${cards || t('sold')}</div>${relicOffers.length && coreOffers.length ? b('more', t('manuals') + ' · ' + t('cores') + ' ⇄ ' + t('relics'), 'more' + (corePage ? ' on' : '')) : ''}<div class="smith"><h3>✦ ${t('strip')} ✦</h3>
  <div class="row">${seq(3, (i) => b('col:' + i, t('column', { n: i + 1 }), i === ui.col ? 'on' : ''))}</div>
  <div class="row strip">${strip.map((id, i) => b('tile:' + i, tile(id), i === ui.tile ? 'picked' : '', false, String(i + 1))).join('')}</div>
@@ -523,33 +527,33 @@ function codex() {
   )
 }
 export function modal() {
-  if(h5){
+  if(growthEnabled){
     if(ui.panel==='benefits') return shell('gift.hub',benefits())
-    if(ui.panel==='guide') return shell('gift.shortcut',guide())
-  }else if(ui.panel==='treasury') return shell('iap.title',treasury())
+    if(h5 && ui.panel==='guide') return shell('gift.shortcut',guide())
+  }else if(storeEnabled && ui.panel==='treasury') return shell('iap.title',treasury())
 
   switch (ui.panel) {
     case 'settings':
     case 'pause':
       return shell(
         ui.panel,
-        (h5 ? '' : `<label>${t('lang')}<select id="language">${Object.entries(names)
+        (h5 || crazyGames ? '' : `<label>${t('lang')}<select id="language">${Object.entries(names)
           .map(
             ([id, name]) =>
               `<option lang="${id}" value="${id}" ${lang === id ? 'selected' : ''}>${name}</option>`,
           )
           .join('')}</select></label>`) +
-          b('privacy', t('privacy') + ' ↗', 'wide') +
+          (crazyGames ? '' : b('privacy', t('privacy') + ' ↗', 'wide')) +
           Object.entries(prefs)
             .map(
               ([id, value]) =>
                 `<label>${t(id)}<input data-pref="${id}" ${typeof value === 'boolean' ? 'type="checkbox" ' + (value ? 'checked' : '') : 'type="range" min="0" max="1" step=".01" value="' + value + '"'}></label>`,
             )
             .join('') +
-          '<div class="row">' +
-          b('rate', t('rate') + ' ↗') +
-          b('feedback', t('feedback') + ' ↗') +
-          '</div>' +
+          (crazyGames ? '' : '<div class="row">' +
+            b('rate', t('rate') + ' ↗') +
+            b('feedback', t('feedback') + ' ↗') +
+            '</div>') +
           (ui.home
             ? ''
             : b('resume', t('resume'), 'mint wide') +
@@ -670,6 +674,6 @@ export function result() {
  <section class="rewards"><h2>${t(s.phase === 'cleared' ? 'victory' : 'defeat')}</h2>
  <strong>◆ +${summary.shards} ${t('shards')}</strong>
  ${privacyToggle()}
- ${h5?placement('revive')+placement('bonus'):''}
+ ${growthEnabled?placement('revive')+placement('bonus'):''}
  <div class="row">${b('share', t('share'))}${s.phase === 'cleared' ? b('endless', t('endless'), 'mint') : ''}</div>${b('again', t('again'), 'gold wide')}</section></div>`
 }

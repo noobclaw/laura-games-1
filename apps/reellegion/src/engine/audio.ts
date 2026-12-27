@@ -1,3 +1,9 @@
+import { crazyGames } from '../core/channel'
+import { isAllowedCrazyGamesHost } from '../platform/sitelock'
+
+// Imported before main.boot(). A blocked page must not fetch samples or
+// start background music in response to a click on the sitelock message.
+const enabled = !crazyGames || isAllowedCrazyGamesHost(window.location.hostname)
 export const prefs = {
   mute: false,
   bgm: 0.52,
@@ -14,10 +20,18 @@ let context: AudioContext,
   beat = 0,
   next = 0,
   voices = 0
+let platformMuted = crazyGames
+export function isAudioMuted() {
+  return prefs.mute || platformMuted
+}
+export function setPlatformMute(muted: boolean) {
+  platformMuted = muted
+  mix()
+}
 export function mix() {
   if (!context) return
-  music.gain.value = prefs.mute ? 0 : prefs.bgm ** 2
-  fx.gain.value = prefs.mute ? 0 : prefs.sfx ** 2
+  music.gain.value = isAudioMuted() ? 0 : prefs.bgm ** 2
+  fx.gain.value = isAudioMuted() ? 0 : prefs.sfx ** 2
 }
 function note(
   bus: GainNode,
@@ -28,7 +42,7 @@ function note(
   vol: number,
   delay = 0,
 ) {
-  if (!context || voices >= 32 || document.hidden || prefs.mute) return
+  if (!context || voices >= 32 || document.hidden || isAudioMuted()) return
   const t = context.currentTime + delay,
     o = context.createOscillator(),
     g = context.createGain()
@@ -70,12 +84,12 @@ const samples: Record<string, string> = {
 }
 const buffers = new Map<string, AudioBuffer>()
 // Start I/O before the first gesture. The context and playback remain gesture-gated.
-const downloads = Object.entries(samples).map(async ([key, name]) => {
+const downloads = enabled ? Object.entries(samples).map(async ([key, name]) => {
   try {
     const response = await fetch('./assets/audio/' + name + '.wav')
     if (response.ok) return { key, data: await response.arrayBuffer() }
   } catch {}
-})
+}) : []
 function playBuffer(key: string, column = 0) {
   const buffer = buffers.get(key)
   if (!buffer) return false
@@ -129,7 +143,7 @@ window.addEventListener('reellegion-phase', (e) => {
   else if (context) wake()
 })
 export function wake() {
-  if (background) return
+  if (!enabled || background) return
   if (document.hidden || !window.AudioContext) return
   if (!context) {
     context = new AudioContext()
@@ -172,7 +186,7 @@ const presets = {
   lose: [260, 120, 0.8],
 }
 export function sound(key: keyof typeof presets, column = 0) {
-  if (!context || prefs.mute) return
+  if (!context || isAudioMuted()) return
   if (playBuffer(key, column)) return
   if (key === 'tick') {
     const root = [330, 415, 494][column] ?? 330

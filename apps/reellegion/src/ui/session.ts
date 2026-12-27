@@ -1,4 +1,4 @@
-import {growthEnabled,storeEnabled} from '../core/channel'
+import { crazyGames, growthEnabled, storeEnabled } from '../core/channel'
 import {
   createState,
   applyAction,
@@ -20,7 +20,9 @@ let history: ReturnType<typeof fresh>[] = [],
   locked = false
 export function restore() {
   try {
-    const raw = localStorage.getItem(key) || platformBridge.loadMirroredSave()
+    const raw = crazyGames
+      ? platformBridge.loadMirroredSave()
+      : localStorage.getItem(key) || platformBridge.loadMirroredSave()
     if (raw) {
       const record = JSON.parse(raw)
       state = deserializeAndHealSave(raw)
@@ -50,6 +52,11 @@ function persist(next: typeof state, report: typeof summary, stack: typeof histo
   const save = JSON.parse(serializeSave(next))
   Object.assign(save.meta, milestones)
   const raw = JSON.stringify({ ...save, report, history: stack })
+  if (crazyGames) {
+    if (!platformBridge.mirrorSave(raw)) throw Error()
+    storageError = false
+    return
+  }
   localStorage.setItem(key, raw)
   storageError = false
   try {

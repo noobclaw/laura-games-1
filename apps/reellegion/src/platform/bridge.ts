@@ -1,16 +1,36 @@
+import { crazyBasic, crazyGames } from '../core/channel'
+import { setPlatformMute } from '../engine/audio'
+import { CrazyGamesBridge } from './crazygamesAdapter'
 import { ios } from './iosBridge'
 
-type Channel = 'buyout_ios' | 'buyout_android' | 'buyout_steam' | 'taptap_h5'
+type Channel = 'crazygames_h5' | 'buyout_ios' | 'buyout_android' | 'buyout_steam' | 'taptap_h5'
 const channel: Channel = import.meta.env.VITE_CHANNEL || 'buyout_ios'
 const isTap = import.meta.env.VITE_CHANNEL === 'taptap_h5'
 let adapter: ReturnType<typeof import('./taptapAdapter').connect> | undefined
+export const cg = crazyGames
+  ? new CrazyGamesBridge({
+      basicLaunch: crazyBasic,
+      onAudioMuteChange: setPlatformMute,
+      onPauseChange(paused) {
+        for (const element of document.querySelectorAll<HTMLElement>('main,dialog'))
+          element.inert = paused
+        window.dispatchEvent(
+          new CustomEvent('reellegion-phase', {
+            detail: paused ? 'paused' : 'active',
+          }),
+        )
+      },
+    })
+  : undefined
 export async function initPlatform() {
+  if (cg) return cg.init()
   if (import.meta.env.VITE_CHANNEL === 'taptap_h5') {
     const { connect } = await import('./taptapAdapter')
     adapter = connect()
   }
 }
 function openExternalUrl(url: string) {
+  if (crazyGames) return
   if (!url.startsWith('https://')) return
   if (channel === 'buyout_ios' && ios('openPrivacy', url)) return
   if (channel === 'buyout_steam' && window.__TAURI__)
@@ -39,6 +59,7 @@ async function shareImage(data: string) {
   a.click()
 }
 function rate() {
+  if (crazyGames) return
   if (isTap)
     return openExternalUrl(
       import.meta.env.VITE_TAPTAP_URL || 'https://www.taptap.cn/search/ReelLegion',
@@ -78,13 +99,14 @@ export const platformBridge = {
   },
   notifyReady() {
     if (channel === 'buyout_ios') ios('ready')
+    cg?.loadingStop()
     adapter?.ready()
   },
   mirrorSave(raw: string) {
-    return adapter?.write(raw)
+    return cg ? cg.mirrorSave(raw) : adapter?.write(raw)
   },
   loadMirroredSave() {
-    return adapter?.read()
+    return cg ? cg.loadMirroredSave() : adapter?.read()
   },
   isOnlinePvpEnabled: () => !!adapter?.online.available,
 
@@ -92,6 +114,6 @@ export const platformBridge = {
     return adapter?.online
   },
 }
-export function tapRuntime(){
+export function tapRuntime() {
   return adapter
 }

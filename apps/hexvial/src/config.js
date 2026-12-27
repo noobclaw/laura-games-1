@@ -3,3 +3,4 @@ export const STEAM_DEMO=false
 export const RATE_URL=''
 export const IOS_FREE_TRIAL=false
 export const QA_HOOK=false
+export const ITCH_BUILD=false

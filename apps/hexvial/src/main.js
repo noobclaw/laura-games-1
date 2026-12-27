@@ -6,7 +6,7 @@ import {orchestra} from './audio/sound.js'
 import {effects} from './ui/effects.js'
 import {shareCard,distribute} from './ui/shareCard.js'
 import {platform} from './platform/buyout.js'
-import {STEAM_DEMO,RATE_URL,IOS_FREE_TRIAL,QA_HOOK} from './config.js'
+import {STEAM_DEMO,RATE_URL,IOS_FREE_TRIAL,QA_HOOK,ITCH_BUILD} from './config.js'
 import {isLocked,canPlayMode,canAdvanceAct,normalizeStoreState} from './core/entitlement.js'
 
 const key=STEAM_DEMO?'hexvial.demo.v1':'hexvial.v1',main=document.querySelector('main'),overlay=document.getElementById('overlay')
@@ -50,7 +50,15 @@ const save=()=>{
   try {platform.write(key,raw)} catch(_){}
 }
 if(profile.motion===undefined) profile.motion=matchMedia('(prefers-reduced-motion: reduce)').matches
+// ITCH_BUILD
+function iosLink() {
+  return '<a class="pill ios-link" href="'+RATE_URL+'" target="_blank" rel="noopener noreferrer">'+t('itch_ios')+' ↗</a>'
+}
+// End ITCH_BUILD
 function button(key,html,cl='',off=false) {
+  // ITCH_BUILD
+  if(ITCH_BUILD && key==='rate') return iosLink()
+  // End ITCH_BUILD
   return '<button data-do="'+key+'" class="'+cl+'"'+(off?' disabled':'')+'>'+html+'</button>'
 }
 function round(key,cl='') {
@@ -345,6 +353,9 @@ function result() {
   const goodbye=win && !online() && !s.p[1].hp?farewell(s.act-1):''
   const content=finale?epilogue(s):goodbye+'<div class="results"><section class="winhead"><h1>'+actLabel(s.act)+' '+t(win?'win':'lose')+'</h1>'+s.turns+' '+t('turns')+'　·　'+s.wins+' '+t('streak')+'</section><section class="cards'+(pick?'':' summary')+'">'+cards+'</section></div>'
   main.innerHTML=content+'<div class="loot">'+footer+(win?round('share'):'')+'</div>'
+  // ITCH_BUILD
+  if(ITCH_BUILD) main.insertAdjacentHTML('beforeend',iosLink())
+  // End ITCH_BUILD
 }
 function render() {
   document.documentElement.lang=codes[lang]

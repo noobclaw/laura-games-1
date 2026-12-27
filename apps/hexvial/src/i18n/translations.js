@@ -22,6 +22,7 @@ tutorial|How to play|玩法说明|玩法說明|遊び方|게임 방법|Spielrege
 settings|Settings|设置|設定|設定|설정|Optionen|Réglages|Ajustes|Ajustes|Impostazioni
 language|Language|语言|語言|言語|언어|Sprache|Langue|Idioma|Idioma|Lingua
 privacy|Privacy policy|隐私政策|隱私政策|プライバシー|개인정보 처리방침|Datenschutz|Confidentialité|Privacidad|Privacidade|Privacy
+itch_ios|iOS App Store|获取 iOS 版|取得 iOS 版|iOS 版を入手|iOS 버전 받기|iOS-Version laden|Version iOS|Versión para iOS|Versão para iOS|Versione iOS
 rate|Rate us|给我们评分|給我們評分|評価する|평가하기|Bewerten|Donner un avis|Valorar|Avaliar|Valutaci
 music|Music|音乐|音樂|音楽|음악|Musik|Musique|Música|Música|Musica
 sfx|Sound effects|音效|音效|効果音|효과음|Effekte|Effets sonores|Efectos|Efeitos|Effetti

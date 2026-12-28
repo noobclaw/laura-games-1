@@ -1,0 +1,35 @@
+name: RuneMaze production checks
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: apps/runemaze
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: |
+          python -m pip install Pillow playwright
+          python -m playwright install --with-deps chrome
+      - run: |
+          node tests/entitlement.test.mjs
+          node tests/kernel.test.mjs
+          python tools/check_l10n.py
+          python tools/verify_builds.py
+          python tools/ios_testflight.py prepare
+          python tools/ios_testflight.py verify
+      - run: python tests/release_smoke.py
+      - run: python tests/run_e2e_browser.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: RuneMaze-browser
+          path: apps/runemaze/qa/*.png

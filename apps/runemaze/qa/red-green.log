@@ -1,0 +1,91 @@
+﻿node.exe : node:internal/modules/esm/resolve:989
+At line:2 char:349
++ ... f in 'entitlement','kernel'){& $node "tests/$f.test.mjs" 2>&1 | Out-F ...
++                                  ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (node:internal/modules/esm/resolve:989:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+    throw error;
+    ^
+
+Error [ERR_MODULE_NOT_FOUND]: Cannot find module 
+'C:\Users\KCadmin\.gemini\antigravity\scratch\laura-games-1-runemaze\apps\runemaze\src\core\entitlement.js' imported 
+from C:\Users\KCadmin\.gemini\antigravity\scratch\laura-games-1-runemaze\apps\runemaze\tests\entitlement.test.mjs
+    at finalizeResolution (node:internal/modules/esm/resolve:241:11)
+    at moduleResolve (node:internal/modules/esm/resolve:846:10)
+    at defaultResolve (node:internal/modules/esm/resolve:973:11)
+    at #cachedDefaultResolve (node:internal/modules/esm/loader:756:20)
+    at #resolveAndMaybeBlockOnLoaderThread (node:internal/modules/esm/loader:776:38)
+    at ModuleLoader.resolveSync (node:internal/modules/esm/loader:814:56)
+    at ModuleLoader.getOrCreateModuleJob (node:internal/modules/esm/loader:655:27)
+    at ModuleJobSync.syncLink (node:internal/modules/esm/module_job:328:33)
+    at ModuleJobSync.link (node:internal/modules/esm/module_job:626:17)
+    at new ModuleJobSync (node:internal/modules/esm/module_job:616:26) {
+  code: 'ERR_MODULE_NOT_FOUND',
+  url: 
+'file:///C:/Users/KCadmin/.gemini/antigravity/scratch/laura-games-1-runemaze/apps/runemaze/src/core/entitlement.js'
+}
+
+Node.js v26.15.0
+RED entitlement exit 1
+node.exe : node:internal/modules/esm/resolve:989
+At line:2 char:349
++ ... f in 'entitlement','kernel'){& $node "tests/$f.test.mjs" 2>&1 | Out-F ...
++                                  ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (node:internal/modules/esm/resolve:989:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+    throw error;
+    ^
+
+Error [ERR_MODULE_NOT_FOUND]: Cannot find module 
+'C:\Users\KCadmin\.gemini\antigravity\scratch\laura-games-1-runemaze\apps\runemaze\src\core\engine.js' imported from 
+C:\Users\KCadmin\.gemini\antigravity\scratch\laura-games-1-runemaze\apps\runemaze\tests\kernel.test.mjs
+    at finalizeResolution (node:internal/modules/esm/resolve:241:11)
+    at moduleResolve (node:internal/modules/esm/resolve:846:10)
+    at defaultResolve (node:internal/modules/esm/resolve:973:11)
+    at #cachedDefaultResolve (node:internal/modules/esm/loader:756:20)
+    at #resolveAndMaybeBlockOnLoaderThread (node:internal/modules/esm/loader:776:38)
+    at ModuleLoader.resolveSync (node:internal/modules/esm/loader:814:56)
+    at ModuleLoader.getOrCreateModuleJob (node:internal/modules/esm/loader:655:27)
+    at ModuleJobSync.syncLink (node:internal/modules/esm/module_job:328:33)
+    at ModuleJobSync.link (node:internal/modules/esm/module_job:626:17)
+    at new ModuleJobSync (node:internal/modules/esm/module_job:616:26) {
+  code: 'ERR_MODULE_NOT_FOUND',
+  url: 'file:///C:/Users/KCadmin/.gemini/antigravity/scratch/laura-games-1-runemaze/apps/runemaze/src/core/engine.js'
+}
+
+Node.js v26.15.0
+RED kernel exit 1
+Entitlement matrix passed
+GREEN entitlement exit 0
+1000 seeds, preview mean / p99 / max ms 0.04149911000000469 0.43273599999997714 6.309460999999999
+{ stage: 1, placed: 6, kills: 90, hp: 16 }
+{ stage: 2, placed: 8, kills: 136, hp: 16 }
+{ stage: 3, placed: 10, kills: 188, hp: 16 }
+{ stage: 4, placed: 7, kills: 106, hp: 16 }
+{ stage: 5, placed: 9, kills: 154, hp: 16 }
+{ stage: 6, placed: 11, kills: 220, hp: 16 }
+{ stage: 7, placed: 8, kills: 134, hp: 16 }
+{ stage: 8, placed: 10, kills: 194, hp: 20 }
+{ stage: 9, placed: 12, kills: 270, hp: 16 }
+{ stage: 10, placed: 9, kills: 154, hp: 16 }
+{ stage: 11, placed: 11, kills: 222, hp: 4 }
+{ stage: 12, placed: 13, kills: 327, hp: 14 }
+12 tower combat checks, isolated portal seal, daily, refresh, undefended loss passed
+GREEN kernel exit 0
+Standalone timing run (after browser shutdown)
+1000 seeds, preview mean / p99 / max ms 0.023354921000001284 0.16929500000003372 2.5679239999999908
+{ stage: 1, placed: 6, kills: 90, hp: 16 }
+{ stage: 2, placed: 8, kills: 136, hp: 16 }
+{ stage: 3, placed: 10, kills: 188, hp: 16 }
+{ stage: 4, placed: 7, kills: 106, hp: 16 }
+{ stage: 5, placed: 9, kills: 154, hp: 16 }
+{ stage: 6, placed: 11, kills: 220, hp: 16 }
+{ stage: 7, placed: 8, kills: 134, hp: 16 }
+{ stage: 8, placed: 10, kills: 194, hp: 20 }
+{ stage: 9, placed: 12, kills: 270, hp: 16 }
+{ stage: 10, placed: 9, kills: 154, hp: 16 }
+{ stage: 11, placed: 11, kills: 222, hp: 4 }
+{ stage: 12, placed: 13, kills: 327, hp: 14 }
+12 tower combat checks, isolated portal seal, daily, refresh, undefended loss passed

@@ -1,0 +1,9 @@
+window.render_game_to_text=()=>JSON.stringify({
+ phase:s?.phase||'title',modal,guide,practice,lang:profile.lang,completed:profile.tutorial,
+ stage:s?.stage||0,wave:s?.wave||0,hp:s?.hp||0,gold:s?.gold||0,
+ towers:s?.towers.length||0,level:s?.towers[0]?.level||0,mode:s?.towers[0]?.mode||0,
+ blocks:s?.grid.flat().filter(v=>v===1).length||0,pads:s?find2x2Pads(s.grid).length:0,
+ delta:preview()?.deltaSteps??null,range:!!inspect,rotation,
+ relics:s?.relics.length||0,alive:s?.units.length||0,locked:!access(flags,'daily'),
+ seals:profile.seals,ready:!!document.body.dataset.ready
+})

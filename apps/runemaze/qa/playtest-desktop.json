@@ -1,0 +1,194 @@
+{
+  "viewport": [
+    1280,
+    720
+  ],
+  "touch": false,
+  "steps": [
+    {
+      "visible": "#play"
+    },
+    {
+      "expectState": {
+        "phase": "title",
+        "completed": false,
+        "locked": true
+      }
+    },
+    {
+      "capture": "01-title"
+    },
+    {
+      "click": "#play"
+    },
+    {
+      "expectState": {
+        "guide": 1,
+        "delta": 2
+      }
+    },
+    {
+      "capture": "02-guide"
+    },
+    {
+      "click": [
+        "canvas",
+        0.04782608695652174,
+        0.913235294117647
+      ]
+    },
+    {
+      "expectState": {
+        "guide": 1,
+        "blocks": 0
+      }
+    },
+    {
+      "capture": "03-invalid"
+    },
+    {
+      "drag": {
+        "path": [
+          "#card0",
+          [
+            "canvas",
+            0.27043478260869563,
+            0.5367647058823529
+          ]
+        ],
+        "ms": 460
+      }
+    },
+    {
+      "expectState": {
+        "guide": 2,
+        "blocks": 4
+      }
+    },
+    {
+      "capture": "04-block"
+    },
+    {
+      "click": [
+        "canvas",
+        0.27043478260869563,
+        0.5367647058823529
+      ]
+    },
+    {
+      "expectState": {
+        "guide": 3,
+        "towers": 1,
+        "gold": 110
+      }
+    },
+    {
+      "capture": "05-solar"
+    },
+    {
+      "click": "#skip"
+    },
+    {
+      "expectState": {
+        "guide": 0,
+        "completed": true
+      }
+    },
+    {
+      "capture": "06-skip"
+    },
+    {
+      "click": [
+        "canvas",
+        0.27043478260869563,
+        0.5367647058823529
+      ]
+    },
+    {
+      "expectState": {
+        "range": true,
+        "level": 1
+      }
+    },
+    {
+      "capture": "07-inspect"
+    },
+    {
+      "click": "#upgrade"
+    },
+    {
+      "expectState": {
+        "level": 2,
+        "gold": 76
+      }
+    },
+    {
+      "capture": "08-upgrade"
+    },
+    {
+      "click": "#start"
+    },
+    {
+      "expectState": {
+        "phase": "wave",
+        "wave": 1
+      }
+    },
+    {
+      "capture": "09-wave"
+    },
+    {
+      "reload": true
+    },
+    {
+      "expectState": {
+        "ready": true,
+        "phase": "title",
+        "completed": true,
+        "towers": 0
+      }
+    },
+    {
+      "capture": "10-reload"
+    },
+    {
+      "click": "#play"
+    },
+    {
+      "expectState": {
+        "modal": "stages"
+      }
+    },
+    {
+      "capture": "11-campaign"
+    },
+    {
+      "click": "#stage-1"
+    },
+    {
+      "expectState": {
+        "guide": 0,
+        "towers": 0,
+        "wave": 0,
+        "gold": 155
+      }
+    },
+    {
+      "capture": "12-restart"
+    },
+    {
+      "hold": [
+        "r",
+        500
+      ]
+    },
+    {
+      "expectState": {
+        "rotation": 1
+      }
+    },
+    {
+      "capture": "13-hold"
+    }
+  ]
+}

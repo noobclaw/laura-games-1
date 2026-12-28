@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import { readFileSync, writeFileSync, readdirSync, rmSync, mkdirSync, cpSync, statSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { translations } from '../src/i18n/translations.js'
@@ -169,6 +170,7 @@ with zipfile.ZipFile(sys.argv[2]) as z:
 `,release,zip)
 const zipBytes=statSync(zip).size
 assert(zipBytes<=10000000)
-const result={zip,zipBytes,rootIndex:true,sdkUrl,builds}
+const sha256=createHash('sha256').update(readFileSync(zip)).digest('hex')
+const result={zip,zipBytes,sha256,rootIndex:true,sdkUrl,builds}
 writeFileSync(report,JSON.stringify(result,null,2)+'\n')
 console.log(result)

@@ -1,12 +1,43 @@
 import assert from 'node:assert/strict'
 import {execFileSync} from 'node:child_process'
 import {basename,resolve} from 'node:path'
-import {writeFileSync,rmSync} from 'node:fs'
+import {writeFileSync,readdirSync,rmSync} from 'node:fs'
 import {withBrowser,openGame,shots} from './crazygames_browser.mjs'
+
+const expectedFiles=['index.html','game.js','style.css','art-boss0.webp',
+  'art-boss1.webp','art-boss2.webp','art-boss3.webp','art-brass.webp',
+  'art-hall.webp','art-portrait.webp','art-title.webp','art-vials.webp',
+  'art-victory.webp'].sort()
+function checkFiles(files){
+  const nested=files.filter(file=>file.includes('/')).length
+  assert.equal(nested,0)
+  assert.deepEqual(files.sort(),expectedFiles)
+  return {count:files.length,nested}
+}
+const layout={}
+for(const target of ['basic','qa','full-qa']){
+  const entries=readdirSync('dist/crazygames-'+target,{withFileTypes:true})
+  assert.ok(entries.every(entry=>entry.isFile()),target)
+  layout[target]=checkFiles(entries.map(entry=>entry.name))
+}
+layout.zip=checkFiles(execFileSync('unzip',['-Z1','dist/hexvial-crazygames-basic.zip'],{encoding:'utf8'}).trim().split('\n'))
+
+// Include CSS backgrounds and later scenes, even when no <img> is currently visible.
+async function checkImages(page,target){
+  const files=expectedFiles.filter(f=>/\.(png|jpg|webp)$/.test(f))
+  const broken=await page.evaluate(async files=>{
+    const images=[...document.images,...files.map(src=>Object.assign(new Image(),{src}))]
+    await Promise.allSettled(images.map(img=>img.decode()))
+    return images.filter(img=>!(img.complete&&img.naturalWidth>0)).map(img=>img.src)
+  },files)
+  assert.deepEqual(broken,[])
+  layout[target].images=files.length
+  layout[target].brokenImages=broken.length
+}
 
 const report='qa/crazygames-verify-report.json'
 rmSync(report,{force:true})
-const results={sdk:'mock v3',cases:[]}
+const results={layout,sdk:'mock v3',cases:[]}
 async function check(g, stage, shot) {
   const {page,errors,basic}=g
   const status=await page.evaluate(basic=>{
@@ -68,6 +99,7 @@ async function exercise(browser,url,width,height,basic,index) {
     assert.deepEqual(await page.evaluate(()=>[innerWidth,innerHeight]),[width,height])
     assert.equal(await page.evaluate(()=>document.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true}))),false)
     assert.deepEqual((await spy()).log.slice(0,5),['init','loadingStart','data.getItem','data.setItem','loadingStop'])
+    if(!basic||width===1280)await checkImages(page,basic?'qa':'full-qa')
     await check(g,'title',snap(0,'title'))
     for (const k of ['daily','relics','endless'])assert(await button(k).isVisible())
     await click('tutorial');await check(g,'help');await click('close')
@@ -157,6 +189,7 @@ await withBrowser(async(browser,url,tmp)=>{
   results.release={blocked:true,initCalls:0,errors:blocked.errors}
   const positive=await openGame(browser,'https://games.crazygames.com/index.html',800,450,{localOrigin:resolve(tmp,'release')})
   assert.deepEqual(await positive.page.evaluate(()=>qa.log.slice(0,2)),['init','loadingStart'])
+  await checkImages(positive.page,'zip')
   assert.deepEqual(positive.errors,[])
   await positive.page.close()
   results.release.allowedHost='games.crazygames.com (local archive via routing)'

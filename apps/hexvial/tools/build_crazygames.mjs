@@ -39,7 +39,7 @@ function entry(basic) {
     if (node.type === 'SwitchCase' && remove.has(node.test?.value)) spans.push(node)
   })
   for (const node of spans.reverse()) src = src.slice(0,node.start) + src.slice(node.end)
-  return src.replaceAll('canReward()',String(!basic)).replaceAll('online()','false')
+  return src.replaceAll('art/','art-').replaceAll('canReward()',String(!basic)).replaceAll('online()','false')
     .replaceAll('platform.crazygames','true').replaceAll('platform.cn','false')
     .replaceAll('platform.basicLaunch',String(basic)).replace("id+'.png'", "id+'.webp'")
     .replace("if(id==='share')", 'if(false)')
@@ -107,9 +107,10 @@ async function bundle(basic, local) {
 }
 
 function audit(dir) {
-  const files=readdirSync(dir,{recursive:true,withFileTypes:true}).filter(f=>f.isFile())
+  const files=readdirSync(dir,{withFileTypes:true})
+  assert(files.every(f=>f.isFile()&&!f.name.includes('/')),dir)
+  assert.equal(files.length,13)
   let bytes=0
-  assert(files.length<=100)
   for(const f of files) {
     const path=resolve(f.parentPath,f.name)
     assert.match(path.slice(resolve(dir).length+1),/^[a-zA-Z0-9_/.-]+$/)
@@ -120,7 +121,7 @@ function audit(dir) {
   assert(bytes<=15000000)
   assert(read(dir+'/index.html').includes('<script src="'+sdkUrl+'"></script>'))
   parse(read(dir+'/game.js'))
-  return {files:files.length,bytes,sourceMaps:0,forbiddenHits:0,es2017:true}
+  return {files:files.length,nested:0,bytes,sourceMaps:0,forbiddenHits:0,es2017:true}
 }
 
 rmSync(report,{force:true})
@@ -130,8 +131,8 @@ for (const f of readdirSync('assets').filter(f=>f.endsWith('.svg'))) {
   const svg=read('assets/'+f)
   html=f==='items.svg'?html.replace('</body>',svg+'</body>'):html.replace('<!--'+f.slice(0,-4)+'-->',svg)
 }
-html=html.replaceAll('.png','.webp')
-const css=esbuild.transformSync(read('src/style.css').replaceAll('.png','.webp'),{loader:'css',minify:true,legalComments:'none',charset:'utf8'}).code
+html=html.replaceAll('art/','art-').replaceAll('.png','.webp')
+const css=esbuild.transformSync(read('src/style.css').replaceAll('art/','art-').replaceAll('.png','.webp'),{loader:'css',minify:true,legalComments:'none',charset:'utf8'}).code
 const builds={}
 for (const [dir,basic,local] of variants) {
   const {js,encodedStrings}=await bundle(basic,local)
@@ -141,16 +142,17 @@ for (const [dir,basic,local] of variants) {
 from PIL import Image
 from pathlib import Path
 import sys
-art=Path(sys.argv[1])/'art'
-art.mkdir()
+out=Path(sys.argv[1])
 for file in Path('assets/hd').glob('*.png'):
     if file.stem.startswith('icon'):continue
     limit=640 if file.stem.startswith('boss') else 1280
     with Image.open(file) as im:
         im.thumbnail((limit,limit),Image.Resampling.LANCZOS)
-        im.save(art/(file.stem+'.webp'),quality=88,method=5)
+        im.save(out/('art-'+file.stem+'.webp'),quality=88,method=5)
 `,dir)
-  else cpSync(release+'/art',dir+'/art',{recursive:true})
+  else for(const file of readdirSync(release).filter(f=>/^art-.*\.webp$/.test(f))) {
+    cpSync(release+'/'+file,dir+'/'+file)
+  }
   for(const [file,content] of Object.entries({'game.js':js,'style.css':css,'index.html':html})) writeFileSync(dir+'/'+file,content)
   builds[dir]={basicLaunch:basic,allowLocalhost:local,encodedStrings,...audit(dir)}
 }
@@ -165,12 +167,12 @@ with zipfile.ZipFile(sys.argv[2]) as z:
     assert z.testzip() is None and 'index.html' in z.namelist()
     assert len(z.namelist())==len(files)<=100
     for name in z.namelist():
-        assert name.isascii() and '..' not in name and not name.startswith('/') and not name.lower().endswith('.map')
+        assert name.isascii() and '..' not in name and '/' not in name and not name.lower().endswith('.map')
         assert z.read(name)==(root/name).read_bytes()
 `,release,zip)
 const zipBytes=statSync(zip).size
 assert(zipBytes<=10000000)
 const sha256=createHash('sha256').update(readFileSync(zip)).digest('hex')
-const result={zip,zipBytes,sha256,rootIndex:true,sdkUrl,builds}
+const result={zip,zipBytes,sha256,nested:0,rootIndex:true,sdkUrl,builds}
 writeFileSync(report,JSON.stringify(result,null,2)+'\n')
 console.log(result)

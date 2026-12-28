@@ -89,7 +89,16 @@ def run(browser,url):
             state(p,lang=lang,wave=2,level=2)
             visible(p)
             p.tap('#close');visible(p);p.tap('#resume');visible(p)
-            p.tap('#tab1');visible(p);p.tap('#pause');p.tap('#settings')
+            for tab in range(4):
+                p.tap(f'#tab{tab}');visible(p)
+                require(p.locator(f'#tab{tab}.chosen').count(),1)
+                if tab:
+                    require(p.locator('#deck button[id^="pick-"]').count(),4)
+                bad=p.locator('#deck button').evaluate_all("""cards=>cards.filter(e=>
+                  e.scrollWidth>e.clientWidth||e.scrollHeight>e.clientHeight
+                ).map(e=>[document.documentElement.lang,e.id,e.textContent,e.scrollWidth,e.clientWidth,e.scrollHeight,e.clientHeight])""")
+                require(bad,[])
+            p.tap('#pause');p.tap('#settings')
         p.select_option('#language','en')
         with p.expect_download() as dl:p.tap('#share')
         data=dl.value.path().read_bytes()

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync, readFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync, readFileSync, readdirSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { act, advance, launchBrowser, mockSdk, serve, shots, state } from './crazygames-browser.mjs'
 
@@ -28,6 +28,15 @@ const saved = (p) => p.evaluate((key) => JSON.parse(localStorage.getItem(key)), 
 const screenshot = (p, name) => p.screenshot({ path: shots + '/' + name + '.png' })
 const count = (p, selector) => p.locator(selector).count()
 
+async function checkImages(page) {
+  const broken = await page.evaluate(async () => {
+    const images = Array.from(document.images)
+    await Promise.allSettled(images.map((img) => img.decode()))
+    return images.filter((img) => !(img.complete && img.naturalWidth > 0)).map((img) => img.src)
+  })
+  assert.deepEqual(broken, [])
+}
+
 async function scenario(dir, name, width, height, test) {
   const server = await serve(dir)
   const p = await browser.newPage({
@@ -48,8 +57,35 @@ async function scenario(dir, name, width, height, test) {
   })
   p.on('requestfailed', (r) => error('requestfailed', r.url()))
   try {
+    await p.addInitScript(() => {
+      window.addEventListener('error', (e) => {
+        if (e.target instanceof HTMLImageElement) console.error('Image failed: ' + e.target.src)
+      }, true)
+      // The game catches decode failures and falls back to synthesized sound.
+      window.audioDecoded = 0
+      const decode = AudioContext.prototype.decodeAudioData
+      AudioContext.prototype.decodeAudioData = async function (...args) {
+        try {
+          const buffer = await decode.apply(this, args)
+          window.audioDecoded++
+          return buffer
+        } catch (e) {
+          console.error('Audio decode failed: ' + e.message)
+          throw e
+        }
+      }
+    })
     await mockSdk(p)
     await test(p, server.url, record)
+    await checkImages(p)
+    const files = readdirSync(dir)
+    const audio = files.filter((file) => file.endsWith('.wav'))
+    await p.waitForFunction((count) => window.audioDecoded === count, audio.length)
+    record.audioDecoded = await p.evaluate(() => window.audioDecoded)
+    const requested = await p.evaluate(() => performance.getEntriesByType('resource')
+      .map((r) => new URL(r.name).pathname.slice(1)))
+    for (const file of files.filter((name) => /^(sprite-|audio-)/.test(name)))
+      assert(requested.includes(file), 'Missing request: ' + file)
     record.events = await events(p)
     assert.deepEqual(report.errors, [])
     record.passed = true
@@ -68,6 +104,7 @@ async function scenario(dir, name, width, height, test) {
 // Inspect rendered text ranges as well as controls. A scrollable list may
 // extend vertically, but no text may be clipped by a hidden-overflow parent.
 async function layout(page, record, screen, basic = true) {
+  await checkImages(page)
   await page.evaluate(() => document.fonts.ready)
   const result = await page.evaluate(() => {
     const root = document.querySelector('dialog[open]') || document.querySelector('main')
@@ -531,6 +568,16 @@ try {
     })
     await ready(p, 'https://games.crazygames.com/')
     await p.waitForLoadState('networkidle')
+    const images = readdirSync(extracted).filter((f) => /\.(png|webp)$/.test(f))
+    report.imagesDecoded = await p.evaluate(async (files) => {
+      await Promise.all(files.map(async (file) => {
+        const img = new Image()
+        img.src = file
+        await img.decode()
+        if (!(img.complete && img.naturalWidth > 0)) throw Error(file)
+      }))
+      return files.length
+    }, images)
     assert(
       await p.evaluate(
         () => !window.__CG_STATE__ && !window.advanceTime && !window.render_game_to_text,

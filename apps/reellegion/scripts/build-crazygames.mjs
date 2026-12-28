@@ -9,6 +9,7 @@ import {
   renameSync,
   mkdtempSync,
   rmSync,
+  rmdirSync,
 } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { parse } from 'acorn'
@@ -37,7 +38,8 @@ function scan(file, source, basic, local) {
     for (const [url] of text.matchAll(/https?:\/\/[^\s"'<>`\\]*/gi))
       assert(url === sdk || url === 'http://www.w3.org/2000/svg', file + ' unapproved URL')
     if (!local) assert.doesNotMatch(text, /__CG_STATE__|render_game_to_text|advanceTime/)
-    if (basic) assert.doesNotMatch(text, /gift\.\w|GRANT_VIDEO|REVIVE_RUN|GRANT_GROWTH/)
+    assert.doesNotMatch(text, /navigator\s*\.\s*(?:canShare|share)|SHARE CARD|data-act=["']share["']|assets\//i)
+    if (basic) assert.doesNotMatch(text, /requestAd|gift\.\w|GRANT_VIDEO|REVIVE_RUN|GRANT_GROWTH/)
   }
 }
 
@@ -108,9 +110,40 @@ function checkPaths(files) {
   assert(files.includes('index.html') && files.length <= 150)
   assert.equal(new Set(files).size, files.length)
   for (const file of files) {
+    assert(!file.includes('/'), file)
     assert(/^[\x20-\x7e]+$/.test(file) && !/\.\.|^\/|\\|:|\.DS_Store|\.map$/i.test(file), file)
   }
 }
+// Use the same prefixes for copied public files and runtime-generated URLs.
+function flatten(text) {
+  return text
+    .replace(/(?:\.?\/)?assets\/audio\//g, 'audio-')
+    .replace(/(?:\.?\/)?assets\/sprites\//g, 'sprite-')
+    .replace(/(?:\.?\/)?assets\//g, '')
+}
+
+function flattenPublic(dir) {
+  const names = new Set(readdirSync(dir))
+  function move(folder) {
+    for (const entry of readdirSync(join(dir, folder), { withFileTypes: true })) {
+      const file = folder + '/' + entry.name
+      if (entry.isDirectory()) move(file)
+      else {
+        const name = flatten(file)
+        assert(entry.isFile() && !name.includes('/') && !names.has(name), file)
+        names.add(name)
+        renameSync(join(dir, file), join(dir, name))
+      }
+    }
+    rmdirSync(join(dir, folder))
+  }
+  move('assets')
+  return readdirSync(dir, { withFileTypes: true }).map((entry) => {
+    assert(entry.isFile(), entry.name)
+    return entry.name
+  }).sort()
+}
+
 async function compile(dir, basic, local) {
   process.env.VITE_CHANNEL = 'crazygames_h5'
   process.env.VITE_CG_BASIC = basic ? '1' : '0'
@@ -123,16 +156,17 @@ async function compile(dir, basic, local) {
     locales.map((id) => id.split('/').pop()),
     ['en.json'],
   )
-  const files = readdirSync(dir, { recursive: true, withFileTypes: true })
-    .filter((entry) => !entry.isDirectory())
-    .map((entry) => {
-      assert(entry.isFile())
-      return join(entry.parentPath, entry.name).slice(dir.length + 1)
-    })
-    .sort()
+  const files = flattenPublic(dir)
   checkPaths(files)
-  for (const name of ['assets/icon-1024.png', 'favicon.png']) assert(files.includes(name))
+  for (const name of ['icon-1024.png', 'favicon.png', 'arena-bg.webp', 'shop-bg.webp']) assert(files.includes(name))
   assert(!files.some((file) => /taptap/i.test(file)))
+  for (const file of files.filter((name) => /\.(html|css|js)$/.test(name))) {
+    const path = join(dir, file)
+    const source = flatten(readFileSync(path, 'utf8'))
+    for (const [url] of source.replaceAll(sdk, '').matchAll(/[\w./-]+\.(?:webp|png|wav|css|js)\b/g))
+      assert(files.includes(url.replace(/^\.\//, '')), file + ' references ' + url)
+    writeFileSync(path, source)
+  }
   const html = readFileSync(join(dir, 'index.html'), 'utf8')
   assert(
     html.includes('<script src="' + sdk + '"></script>') &&
@@ -164,6 +198,7 @@ async function compile(dir, basic, local) {
     local,
     bytes,
     files: files.length,
+    nested: 0,
     maps: 0,
     forbidden: 0,
     locales: ['en'],
@@ -201,6 +236,7 @@ try {
     bytes: bytes.length,
     sha256: sha(bytes),
     files: entries.length,
+    nested: 0,
     maps: 0,
     verifiedContents: true,
   }

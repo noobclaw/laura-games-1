@@ -21,6 +21,12 @@ export default defineConfig(({ mode }) => {
         name: 'channel-resources',
         enforce: 'pre',
         transform(code, id) {
+          if (cg && basic && id.endsWith('/src/platform/crazygamesAdapter.ts')) {
+            // Keep the bridge API but exclude the SDK ad implementation from Basic.
+            return code
+              .replace(/get adsEnabled\(\)[\s\S]*?(?=  get adInFlight)/, 'get adsEnabled() { return false }\n')
+              .replace(/private async request\([\s\S]*?(?=  mirrorSave\()/, 'private async request() { return false }\n')
+          }
           if (/src\/i18n\/[^/]+\.json$/.test(id)) {
             const dict = JSON.parse(code)
             if (tap && id.endsWith('/zh-Hans.json')) Object.assign(dict, taptapZh)
@@ -31,6 +37,7 @@ export default defineConfig(({ mode }) => {
                   key.startsWith('iap.') ||
                   (basic && growth) ||
                   [
+                    'share',
                     'privacy',
                     'rate',
                     'feedback',
@@ -93,7 +100,19 @@ export default defineConfig(({ mode }) => {
         : tap || cg
           ? {
               modulePreload: false,
-              rollupOptions: { output: { inlineDynamicImports: true, format: 'iife' } },
+              rollupOptions: {
+                output: {
+                  inlineDynamicImports: true,
+                  format: 'iife',
+                  ...(cg
+                    ? {
+                        entryFileNames: '[name]-[hash].js',
+                        chunkFileNames: '[name]-[hash].js',
+                        assetFileNames: '[name]-[hash][extname]',
+                      }
+                    : {}),
+                },
+              },
             }
           : {}),
     },

@@ -411,3 +411,66 @@ body[data-scene="contract"]{background:radial-gradient(ellipse at 50% 0,#609be85
 .tier .fit{min-width:0}
 .tier.secret{color:#ffe07a;box-shadow:0 0 15rem #ffab3688}
 .ending small{color:#ffebc4}
+
+/* The portal uses a landscape stage for menus as well as duels. */
+.pg,.pg *{-webkit-touch-callout:none;user-select:none}
+.pg-paused *{animation-play-state:paused!important}
+.pg.wide .title,.pg.wide .victory{width:1280rem;height:720rem;font-size:19rem}
+.pg.wide[data-scene="title"]{background:linear-gradient(90deg,#04191acf,#09141bdd),url(art/hall.png) center/cover}
+.pg.wide .title:before{inset:0 0 0 auto;width:660rem;background-size:cover;background-position:center 53%;
+  mask-image:linear-gradient(90deg,transparent,#000 22%);-webkit-mask-image:linear-gradient(90deg,transparent,#000 22%)}
+.pg.wide .logo{top:69rem;left:54rem;width:614rem}
+.pg.wide .play{left:173rem;bottom:182rem;width:376rem;height:94rem;font-size:38rem}
+.pg.wide .level{bottom:288rem;left:245rem;width:232rem}
+.pg.wide nav{left:79rem;bottom:46rem;width:564rem;height:104rem}
+.pg.wide nav button{font-size:22rem}
+.pg.wide nav svg{width:43rem;height:43rem}
+.pg.wide .help{left:32rem;top:28rem}
+.pg.wide .round{width:56rem;height:56rem}
+.pg.wide .round svg{width:32rem;height:32rem}
+.pg.wide .victory:before{background-size:cover;background-position:center 7%;filter:brightness(.55)}
+.pg.wide .results{inset:100rem 300rem 115rem}
+.pg.wide .victory>.farewell{top:32rem;left:375rem;width:530rem;font-size:18rem}
+.pg.wide .farewell+.results{top:145rem}
+.pg.wide .cards{width:475rem}
+.pg.wide .card small,.pg.wide .cards h2,.pg.wide .winhead,.pg.wide .loot .framed{font-size:18rem}
+.pg.wide .card strong{max-width:330rem;font-size:22rem}
+.pg.wide .ending{inset:28rem 324rem 106rem}
+.pg.wide .ending .farewell{width:100%}
+.pg.wide .ending :is(.scroll p,.farewell,small,.ribbon){font-size:18rem}
+.pg.wide .panel{width:480rem;font-size:19rem}
+.pg.wide :is(.panel button,.panel p,.legend,.cheat,.skipTut,.coach header,.coach header b,.notice,.pill,.slot,.signet){font-size:18rem}
+.pg.wide .panel button{min-height:46rem}
+.pg.wide .badge,.pg.wide .speech,.pg.wide .health{font-size:15rem}
+.pg.wide .health{left:130rem}
+.pg.wide .decree h2{font-size:19rem}
+.pg.wide .coach header{gap:4rem}
+.pg.wide .skipTut{padding:7rem 9rem}
+.pg.wide .moves small{font-size:14rem}
+.pg.wide .coach{width:312rem}
+.pg.wide .game:not([data-step="1"]) .coach{left:948rem;top:116rem}
+.pg.wide .notice:not(.steal){left:486rem;width:460rem}
+.pg.wide .tray.dense{top:auto;height:132rem;display:grid;grid-template-columns:repeat(4,1fr)}
+.pg.wide .dense .slot{flex-direction:row;font-size:18rem}
+.pg.wide .dense svg{width:36rem}
+.pg .decree:after{left:0;right:0}
+.pg.wide .victory .results{background:radial-gradient(ellipse,#031719e8,transparent 76%)}
+.pg.wide .victory .loot .framed{width:330rem}
+.pg:has(.panel) .game{animation:none}
+.pg .game:before,.pg .struck:after,.pg .shade{inset:min(0px,calc(50% - 50vh)) min(0px,calc(50% - 50vw))}
+.pg.wide .title:before{right:min(0px,calc(50% - 50vw));width:max(660rem,52vw)}
+.pg.wide .victory:before{inset:min(0px,calc(50% - 50vh)) min(0px,calc(50% - 50vw));mask-image:none}
+.pg #stage{overflow:clip}
+
+.pg-paused *:before,.pg-paused *:after{animation-play-state:paused!important}
+.pg:not(.wide) :is(.title,.victory):before{inset:0 min(0px,calc(50% - 50vw));background-size:cover;mask-image:none}
+.pg .feedback{max-width:90%;text-align:center}
+.pg .cards .reroll{min-height:44rem;height:auto}
+.pg .card small{white-space:normal}
+.pg.wide .panel:has(.catalog){width:850rem}
+.pg.wide .catalog{grid-template-columns:repeat(3,minmax(0,1fr));max-height:none}
+.pg.wide .tally{left:25%;width:50%}
+.pg:not(.wide) .catalog{max-height:none}
+.pg .catalog div{overflow-wrap:anywhere}
+.pg .boost{position:static;order:1;padding:1rem 6rem}
+.pg .count{white-space:nowrap}

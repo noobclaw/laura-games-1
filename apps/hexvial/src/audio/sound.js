@@ -1,8 +1,29 @@
 export function orchestra(settings) {
   let ctx,notes,music,fx,noise,next=0,beat=0
+  let platformMuted=false, paused=false
+  const isMuted=()=>platformMuted || paused || document.hidden || (settings().musicOff && settings().sfxOff)===true
+  function syncContext() {
+    if(!ctx)return
+    mix()
+    if(platformMuted || paused || document.hidden) ctx.suspend().catch(()=>{})
+    else ctx.resume().catch(()=>{})
+  }
+  function setPlatformMute(value) {
+    if(platformMuted!==value) {platformMuted=value;syncContext()}
+  }
+  function setPaused(value) {
+    if(paused!==value) {paused=value;syncContext()}
+  }
   const roots=[146.83,116.54,130.81,110],ratios=[1,1.5,2,2.4,3,2,1.5,2.4]
   function mix() {
     if(!ctx) return
+    if(platformMuted || paused || document.hidden) {
+      for(const bus of [music,fx]) {
+        bus.gain.cancelScheduledValues(ctx.currentTime)
+        bus.gain.value=0
+      }
+      return
+    }
     const p=settings()
     music.gain.setTargetAtTime(p.musicOff?0:p.music/100,ctx.currentTime,.02)
     fx.gain.setTargetAtTime(p.sfxOff?0:p.sfx/100,ctx.currentTime,.02)
@@ -25,8 +46,9 @@ export function orchestra(settings) {
       music.connect(notes)
       fx.connect(notes)
       mix()
+      if(platformMuted || paused || document.hidden) ctx.suspend().catch(()=>{})
     }
-    if(ctx.state!=='running') ctx.resume().catch(()=>{})
+    if(!platformMuted && !paused && !document.hidden && ctx.state!=='running') ctx.resume().catch(()=>{})
   }
   function tone(bus,f,t,len,vol,type='sine',end=f,attack=.009) {
     const wave=ctx.createOscillator(),g=ctx.createGain()
@@ -62,7 +84,7 @@ export function orchestra(settings) {
     tone(bus,148,t,.11,vol*.18,'triangle',100)
   }
   function tick(tense,critical) {
-    if(!ctx || ctx.state!=='running'||ctx.currentTime+.12<next) return
+    if(!ctx || isMuted() || ctx.state!=='running'||ctx.currentTime+.12<next) return
     next=Math.max(ctx.currentTime,next)
     const root=roots[Math.floor(beat/8)%4]
     const f=root*ratios[beat%8]
@@ -80,7 +102,7 @@ export function orchestra(settings) {
     elixir:[523,659,784,1047],ice:[2093,1976,1397,1175],
     ward:[659,988,1318,1976],win:[294,440,587,698,880,1175]}
   function sound(name) {
-    if(!ctx || settings().sfxOff)return
+    if(!ctx || isMuted() || settings().sfxOff)return
     const t=ctx.currentTime
     if(name==='seal') {
       for(let i=0;i<3;i++) air(t+i*.087,.10,.14,'bandpass',3700,1100,2)
@@ -151,8 +173,6 @@ export function orchestra(settings) {
     scores[name].forEach((f,i)=>tone(fx,f,t+i*(bell?.004:click?.018:.065),
       click?.095:bell?1.65:.85,.115/(i+1)))
   }
-  document.addEventListener('visibilitychange',()=>{
-    if(ctx) (document.hidden?ctx.suspend():ctx.resume()).catch(()=>{})
-  })
-  return {unlock,mix,tick,sound}
+  document.addEventListener('visibilitychange',syncContext)
+  return {unlock,mix,tick,sound,setPlatformMute,setPaused,isMuted}
 }

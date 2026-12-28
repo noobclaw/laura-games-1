@@ -9,7 +9,8 @@ import {platform} from './platform/buyout.js'
 import {STEAM_DEMO,RATE_URL} from './config.js'
 
 const key=STEAM_DEMO?'hexvial.demo.v1':'hexvial.v1',main=document.querySelector('main'),overlay=document.getElementById('overlay')
-const native=window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.hexvial
+const langKey=key+'.language'
+const native=!platform.playgama && window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.hexvial
 const fx=effects(document.getElementById('dust'))
 const template=id=>document.getElementById(id).innerHTML
 const icon=id=>'<svg aria-hidden="true" class="'+(id==='hex'||id==='elixir'?id:'art')+'"><use href="#'+id+'"/></svg>'
@@ -24,10 +25,48 @@ function read() {
   }
   return null
 }
-let profile=restore(read(),Date.now())
-if(STEAM_DEMO && profile.run && (profile.run.act!==1 || !profile.run.demo)) profile.run=null
-let lang=codes.includes(profile.lang)?codes.indexOf(profile.lang):platform.cn?1:
-  locale(Array.from(navigator.languages||[]).concat(navigator.language))
+let profile,lang,paused=false,pausedAt=0,liftClock=0,stamping=0
+async function boot() {
+  let loaded
+  if(platform.playgama) {
+    document.body.classList.add('pg')
+    platform.onAudioMuteChange=audio.setPlatformMute
+    platform.onPauseChange=value=>{
+      if(paused===value)return
+      paused=value
+      audio.setPaused(value)
+      document.body.classList.toggle('pg-paused',value)
+      liftClock=0
+      if(value) {
+        pausedAt=performance.now()
+        platform.flush()
+      } else {
+        if(stamping) stamping+=Math.sign(stamping)*(performance.now()-pausedAt)
+        last=performance.now()
+      }
+    }
+    await platform.init()
+    loaded=await platform.loadState(key,langKey)
+    profile=restore(loaded.profile,Date.now())
+    if(profile.run && profile.run.demo) profile.run=null
+    lang=codes.includes(loaded.lang)?codes.indexOf(loaded.lang):platform.getLanguageIndex(codes)
+    window.addEventListener('pagehide',platform.flush)
+  } else {
+    profile=restore(read(),Date.now())
+    if(STEAM_DEMO && profile.run && (profile.run.act!==1 || !profile.run.demo)) profile.run=null
+    lang=codes.includes(profile.lang)?codes.indexOf(profile.lang):platform.cn?1:
+      locale(Array.from(navigator.languages||[]).concat(navigator.language))
+  }
+  if(profile.motion===undefined) profile.motion=matchMedia('(prefers-reduced-motion: reduce)').matches
+  render()
+  if(!loaded || !loaded.unavailable) save()
+  requestAnimationFrame(tick)
+  if(!platform.playgama) {
+    if(document.readyState==='complete') signalReady()
+    else window.addEventListener('load',signalReady,{once:true})
+    setTimeout(()=>{if(!readySent) signalReady()},1200)
+  }
+}
 let run=null,modal='',selected=-1,picked=0,notice='',effect=null,plan=null,remaining=0,toast=0
 let stopFrames=0,finishing=false,speech='',tense=false
 let wide=false,busy=false,seat=0,room=null,code='',pendingMode='',inbox=[],lastClick=-Infinity
@@ -41,10 +80,9 @@ const save=()=>{
   profile.lang=codes[lang]
   profile.run=savedRun(profile.run,run)
   const raw=JSON.stringify(profile)
-  try {localStorage.setItem(key,raw)} catch(_){}
+  if(!platform.playgama) try {localStorage.setItem(key,raw)} catch(_){}
   try {platform.write(key,raw)} catch(_){}
 }
-if(profile.motion===undefined) profile.motion=matchMedia('(prefers-reduced-motion: reduce)').matches
 function button(key,html,cl='',off=false) {
   return '<button data-do="'+key+'" class="'+cl+'"'+(off?' disabled':'')+'>'+html+'</button>'
 }
@@ -59,7 +97,7 @@ function resize() {
   if(!w || !h)return
   wide=w/h>1.15
   document.body.classList.toggle('wide',wide)
-  const board=wide && (pact || (run && (finishing || !['RELIC_PICK','END','STAKE'].includes(run.phase))))
+  const board=wide && (platform.playgama || pact || (run && (finishing || !['RELIC_PICK','END','STAKE'].includes(run.phase))))
   document.documentElement.style.fontSize=(board?Math.min(w/1280,h/720):Math.min(w/390,h/844))+'px'
   if(canvasSize!==innerWidth+','+innerHeight) {
     canvasSize=innerWidth+','+innerHeight
@@ -84,7 +122,7 @@ const crests=[
 function crest(i) {
   return '<svg class="crest" viewBox="0 0 48 48" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="'+crests[i]+'"/></svg>'
 }
-let pact=null,sealChoice=0,stamping=0
+let pact=null,sealChoice=0
 function contract() {
   main.className='contract'
   const badges=crests.map((_,i)=>button('seal'+i,'<span>'+crest(i)+'</span>'+fit(t('seal'+i)),
@@ -299,7 +337,8 @@ function relicIcon(id) {
   const n=RELICS.indexOf(id)
   return icon(n<=2?'relic'+n:['goblet','item2','item4','heart','item3','item8','item1','relics','item7','item5','daily','item2','item9','item3','lucky','item3','item4','endless','item8','item6','relics'][n-3])
 }
-const video=(key,label)=>platform.cn&&!online()?button(key,'▷ '+t('video')+' · '+label,'pill reroll'):''
+const canReward=()=>platform.cn || (platform.playgama && platform.canReward())
+const video=(key,label)=>canReward()&&!online()?button(key,'▷ '+t('video')+' · '+label,'pill reroll'):''
 function portrait(i,state) {
   return '<span class="portrait '+state+'"><img class="face '+state+'" alt="'+(online()?t('hero'):t('b'+i))+'" src="'+imageURL('boss'+i)+'"></span>'
 }
@@ -333,7 +372,11 @@ function result() {
   const finale=win && s.phase==='END' && !s.demo && s.act===4 && ['story','daily'].includes(s.mode)
   const goodbye=win && !online() && !s.p[1].hp?farewell(s.act-1):''
   const content=finale?epilogue(s):goodbye+'<div class="results"><section class="winhead"><h1>'+actLabel(s.act)+' '+t(win?'win':'lose')+'</h1>'+s.turns+' '+t('turns')+'　·　'+s.wins+' '+t('streak')+'</section><section class="cards'+(pick?'':' summary')+'">'+cards+'</section></div>'
-  main.innerHTML=content+'<div class="loot">'+footer+(win?round('share'):'')+'</div>'
+  main.innerHTML=content+'<div class="loot">'+footer+(win&&!platform.playgama?round('share'):'')+'</div>'
+}
+function syncGameplay() {
+  if(platform.playgama) platform.setGameplay(!!run && !modal && !finishing &&
+    !['RELIC_PICK','END','STAKE'].includes(run.phase))
 }
 function render() {
   document.documentElement.lang=codes[lang]
@@ -347,6 +390,7 @@ function render() {
   tense=!!run && main.classList.contains('game') && (run.p[0].hp<=2 || run.p[1].hp<=2)
   main.dataset.phase=pact?'PACT':run?run.phase:'TITLE'
   resize()
+  syncGameplay()
 }
 function meter(k) {
   return '<div class="row"><span>'+t(k)+'</span><div class="meter" tabindex="0" role="slider" data-meter="'+k+'" aria-label="'+t(k)+'" aria-valuenow="'+profile[k]+'"><div style="width:'+profile[k]+'%"></div></div>'+
@@ -355,13 +399,15 @@ function meter(k) {
 function settings() {
   const toggle=k=>button(k,t(k)+'　'+(profile[k]?'✓':'○'),profile[k]?'on':'')
   return button('language',t('language')+'　'+names[lang]+'  ›','cta')+
-    '<a href="https://256btc.com/privacy/" target="_blank" rel="noopener">'+t('privacy')+' ↗</a>'+
+    (platform.playgama?'':'<a href="https://256btc.com/privacy/" target="_blank" rel="noopener">'+t('privacy')+' ↗</a>')+
     meter('music')+meter('sfx')+toggle('motion')+toggle('icons')+
-    '<div class="row">'+button('day',t('day')+' · '+profile.checks)+button('rate',t('rate')+' ↗')+'</div>'+
-    (run?button('home',t('home')):button('share',icon('share')+t('share')))
+    '<div class="row">'+button('day',t('day')+' · '+profile.checks)+(platform.playgama?'':button('rate',t('rate')+' ↗'))+'</div>'+
+    (run?button('home',t('home')):platform.playgama?'':button('share',icon('share')+t('share')))
 }
-function popup(id) {
+function popup(id,page=0) {
   modal=id
+  syncGameplay()
+  if(platform.playgama) main.inert=!!modal
   const option=(prefix,v,i)=>button(prefix+i,v)
   let content=''
   switch(id) {
@@ -379,10 +425,17 @@ function popup(id) {
         (profile.day===today && profile.double!==today?video('double','×2'):'')
       break
     }
-    case 'relics':content='<p>'+profile.seen.length+'/24　·　◉ '+profile.gold+'</p>'+button('skin',t('skin'))+
-      '<section class="catalog">'+RELICS.map(r=>'<div>'+relicIcon(r)+(profile.seen.includes(r)?'◆ ':'◇ ')+t(r)+'<br>'+relicText(r)+'</div>').join('')+'</section>';break
+    case 'relics': {
+      const visible=platform.playgama?RELICS.slice(page*6,page*6+6):RELICS
+      content='<p>'+profile.seen.length+'/24　·　◉ '+profile.gold+'</p>'+button('skin',t('skin'))+
+      '<section class="catalog">'+visible.map(r=>'<div>'+relicIcon(r)+(profile.seen.includes(r)?'◆ ':'◇ ')+t(r)+'<br>'+relicText(r)+'</div>').join('')+'</section>'
+      if(platform.playgama) content+='<div class="row">'+button('catalog'+(page-1),'◀','',!page)+
+        '<span>'+(page+1)+' / 4</span>'+button('catalog'+(page+1),'▶','',page===3)+'</div>'
+      break
+    }
     case 'skin':content='<p>◉ '+profile.gold+'</p><div class="grid">'+Array.from({length:9},(_,i)=>button('skin'+i,
-      '<span style="color:hsl('+i*38+',75%,70%)">◆</span> '+(i+1)+(profile.skins.includes(i)?' ✓':' · 50 ◉'+(platform.cn?' / ▷':'')),i===profile.skin?'on':'')).join('')+'</div>';break
+      '<span style="color:hsl('+i*38+',75%,70%)">◆</span> '+(i+1)+(profile.skins.includes(i)?' ✓':' · 50 ◉'+(canReward()?' / ▷':'')),i===profile.skin?'on':'',
+      platform.playgama && !canReward() && !profile.skins.includes(i) && profile.gold<50)).join('')+'</div>';break
     case 'share':content=button('send',t('share'),'cta');break
     case 'online':content=button('create',t('create'))+button('match',t('match'),'cta')+button('join',t('join'));break
     case 'room':content='<h2>'+code+' …</h2>'+(code?button('invite',t('share')):'');break
@@ -395,7 +448,6 @@ function popup(id) {
   overlay.innerHTML=id?'<section role="dialog" class="panel"><h2>'+t(['room','wait','emotes'].includes(id)?'online':id)+'</h2>'+content+button('close',t('close'))+'</section>':''
   if(id==='share') overlay.querySelector('h2').after(shareCard(t,actLabel,run||{act:Math.min(4,profile.best),turns:profile.lastTurns||0},run?run.wins:profile.best))
 }
-let liftClock=0
 function schedule(hold=0) {
   plan=null
   const phase=run.phase
@@ -407,6 +459,8 @@ function schedule(hold=0) {
 function message(text,ms=1200) {notice=text;toast=ms}
 function enter(game) {
   run=game
+  if(platform.playgama && !run.practice && !['END','RELIC_PICK','STAKE'].includes(run.phase))
+    platform.levelStarted(run.mode,run.act)
   stopFrames=0
   finishing=false
   toast=0
@@ -447,6 +501,12 @@ function leave() {
   render()
 }
 function rewardOutcome() {
+  if(platform.playgama) {
+    if(run.phase==='RELIC_PICK' || (run.phase==='END' && run.winner===0)) {
+      platform.levelCompleted(run.mode,run.act)
+      if(run.act===4 && ['story','daily'].includes(run.mode)) platform.achievement()
+    } else if(run.phase==='END') platform.levelFailed(run.mode,run.act)
+  }
   profile.best=Math.max(profile.best,run.wins)
   profile.lastTurns=run.turns
   if(run.phase==='END') {
@@ -544,6 +604,7 @@ function dispatch(a,remote=false) {
   }
   if(a.type==='PICK' && a.id && !profile.seen.includes(a.id)) profile.seen.push(a.id)
   if(!online() && !run.practice && run.phase!==prev.phase) {
+    if(platform.playgama && (run.act!==prev.act || a.type==='REVIVE')) platform.levelStarted(run.mode,run.act)
     if(a.type==='REVIVE') profile.gold-=prev.gold
     rewardOutcome()
   }
@@ -571,11 +632,32 @@ function openRoom(kind) {
   })
   room.open(kind,code)
 }
-async function rewarded(action) {
-  if(!platform.cn||online()||busy) return
+async function nextAct() {
+  if(platform.playgama) {
+    busy=true
+    try {await platform.interstitial('act_transition')} finally {busy=false}
+  }
+  dispatch({type:'PICK',id:run.offers[picked]})
+}
+async function goHome() {
+  if(run && run.phase==='END'&&!online()&&!run.practice) {
+    if(platform.playgama) {
+      busy=true
+      try {await platform.interstitial('run_end')} finally {busy=false}
+    }
+    profile.run=null
+    run=null
+    save()
+  }
+  leave()
+}
+async function rewarded(placement,action) {
+  if(!canReward()||online()||busy) return
   busy=true
   let success=false
-  try {success=await platform.reward()} catch (_) {} finally {busy=false}
+  try {success=await platform.reward(placement)} catch (_) {} finally {busy=false}
+  const previous=document.querySelector('.feedback')
+  if(previous) previous.remove()
   if(!success) {
     const note=document.createElement('div')
     note.className='feedback'
@@ -593,15 +675,20 @@ function click(k) {
     const target=main.querySelector('.spot')
     if(!target || (k!==target.dataset.do && k!=='skipTut' && !(k==='skip' && run.tutorial===1))) return
   }
-  if(/^lang\d/.test(k)) {lang=Number(k.slice(4));save();render();popup('');return}
+  if(/^lang\d/.test(k)) {
+    lang=Number(k.slice(4))
+    if(platform.playgama) platform.write(langKey,codes[lang])
+    save();render();popup('');return
+  }
   if(/^num\d/.test(k)) {code=(code+k.slice(3)).slice(0,8);return popup('join')}
   if(/^emoji\d/.test(k)) {room.emote(Number(k.slice(5)));return popup('')}
+  if(platform.playgama && k.length===8 && /^catalog[0-3]/.test(k)) return popup('relics',Number(k.slice(-1)))
   if(/^skin\d/.test(k)) {
     const n=Number(k.slice(4))
     const obtain=()=>{profile.skins.push(n);profile.skin=n;popup('skin')}
     if(profile.skins.includes(n)) profile.skin=n
     else if(profile.gold>=50) {profile.gold-=50;obtain()}
-    else return rewarded(obtain)
+    else return rewarded('unlock_skin',obtain)
     save();render();return popup('skin')
   }
   if(/^item\d/.test(k)) {
@@ -649,15 +736,13 @@ function click(k) {
       const face=main.querySelector('.face')
       if(face) face.classList.add('shake')
       return
-    case 'claim':return dispatch({type:'PICK',id:run.offers[picked]})
+    case 'claim':return nextAct()
     case 'cash':case 'stake':return dispatch({type:k.toUpperCase()})
-    case 'home':
-      if(run && run.phase==='END'&&!online()) {profile.run=null;run=null;save()}
-      return leave()
+    case 'home':return goHome()
     case 'collect':profile=checkIn(profile,date());break
     case 'double':
-      return rewarded(()=>{profile.double=profile.day;profile.gold+=5+5*((profile.checks-1)%7);popup('day')})
-    case 'reroll':case 'revive':return rewarded(()=>dispatch({type:k.toUpperCase()}))
+      return rewarded('double_checkin',()=>{profile.double=profile.day;profile.gold+=5+5*((profile.checks-1)%7);popup('day')})
+    case 'reroll':case 'revive':return rewarded(k,()=>dispatch({type:k.toUpperCase()}))
     case 'music':case 'sfx':profile[k+'Off']=!profile[k+'Off'];audio.mix();break
     case 'motion':case 'icons':profile[k]=!profile[k];break
     case 'rate':
@@ -680,6 +765,7 @@ function click(k) {
   save();render();popup(modal)
 }
 document.addEventListener('click',e=>{
+  if(!profile || (platform.playgama && (paused || busy))) return
   const btn=e.target.closest('[data-do]')
   if(!btn && run && !run.tutorial && !modal && run.phase==='REVEAL_RACK') {audio.unlock();return click('skip')}
   if(!btn || btn.disabled || (!pact && performance.now()-lastClick<95))return
@@ -696,6 +782,7 @@ function volume(el,value) {
   save()
 }
 function slide(e) {
+  if(!profile || (platform.playgama && (paused || busy))) return
   const el=e.target.closest('.meter')
   if(!el || !e.buttons && e.type==='pointermove')return
   if(e.type==='pointerdown') {audio.unlock();el.setPointerCapture(e.pointerId)}
@@ -705,8 +792,10 @@ function slide(e) {
 document.addEventListener('pointerdown',slide)
 document.addEventListener('pointermove',slide)
 document.addEventListener('keydown',e=>{
+  if(!profile || (platform.playgama && (paused || busy))) return
   if(e.key==='Escape') click(modal?'close':'settings')
   const el=e.target.closest('.meter')
+  if(platform.playgama && el && e.key.startsWith('Arrow')) e.preventDefault()
   if(el && e.key.startsWith('Arrow')) volume(el,profile[el.dataset.meter]+(['ArrowRight','ArrowUp'].includes(e.key)?5:-5))
 })
 window.addEventListener('resize',resize)
@@ -717,16 +806,18 @@ if(typeof ResizeObserver!=='undefined') new ResizeObserver(resize).observe(stage
 let last=0,startupFrames=0
 function tick(now) {
   requestAnimationFrame(tick)
-  const dt=Math.min(50,now-last)
+  const dt=Math.max(0,Math.min(50,now-last))
   last=now
-  if(document.hidden)return
+  if(document.hidden && !platform.playgama)return
   if(startupFrames<2) {
     if(++startupFrames===1) resize()
     else signalReady()
   }
+  if(paused || document.hidden) {liftClock=0;return}
   audio.tick(tense && !modal,tense && main.classList.contains('soul-lock'))
   if(stopFrames>0) {
-    if(--stopFrames===0)main.classList.remove('still')
+    stopFrames=Math.max(0,stopFrames-(platform.playgama?dt*60/1000:1))
+    if(stopFrames===0)main.classList.remove('still')
     return
   }
   fx.tick(dt/1000,profile.motion,wide,main.classList.contains('soul-lock'))
@@ -735,7 +826,7 @@ function tick(now) {
   // Keep the lift synchronized with scheduled WebAudio even across a slow paint.
   if(run.phase==='RESOLVING') {
     const current=performance.now()
-    if(liftClock) remaining-=current-liftClock
+    if(liftClock) remaining-=platform.playgama?Math.min(50,current-liftClock):current-liftClock
     liftClock=current
   } else remaining-=dt
   if(toast>0 && (toast-=dt)<=0) {
@@ -756,17 +847,13 @@ function tick(now) {
   else if(plan)dispatch(plan)
   else if(online()&&phase===phases[1-seat]&&inbox.length) dispatch(inbox.shift(),true)
 }
-render()
-save()
-requestAnimationFrame(tick)
 let readySent=false
 function signalReady() {
   resize()
   if(readySent || !main.firstElementChild || !main.clientWidth || !main.clientHeight) return
   readySent=true
   document.documentElement.dataset.ready='hexvial-ready'
+  if(platform.playgama) platform.ready()
   if(native) native.postMessage({type:'ready'})
 }
-if(document.readyState==='complete') signalReady()
-else window.addEventListener('load',signalReady,{once:true})
-setTimeout(()=>{if(!readySent) signalReady()},1200)
+boot()

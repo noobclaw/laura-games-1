@@ -523,7 +523,7 @@ function codex() {
     ][ui.tab]
   return shell(
     'codex',
-    `${b('card', t('share'), 'gold wide')}<div class="tabs">${tabs.map((tab, i) => b('tab:' + i, t(tab), i === ui.tab ? 'on' : '')).join('')}</div><h3>${ids.filter((id) => (ui.tab === 4 ? s.meta.achievements : s.meta.codex).includes(id)).length} / ${ids.length}</h3><div class="list">${ids.map((id) => (ui.tab === 4 ? '<p>' + (s.meta.achievements.includes(id) ? '✓ ' : '◇ ') + t('feat.' + id) + '</p>' : b('inspect:' + id, picture(id) + t((ui.tab ? 'item.' : 'unit.') + id) + (s.meta.codex.includes(id) ? ' ✓' : '')))).join('')}</div>`,
+    `${crazyGames ? '' : b('card', t('share'), 'gold wide')}<div class="tabs">${tabs.map((tab, i) => b('tab:' + i, t(tab), i === ui.tab ? 'on' : '')).join('')}</div><h3>${ids.filter((id) => (ui.tab === 4 ? s.meta.achievements : s.meta.codex).includes(id)).length} / ${ids.length}</h3><div class="list">${ids.map((id) => (ui.tab === 4 ? '<p>' + (s.meta.achievements.includes(id) ? '✓ ' : '◇ ') + t('feat.' + id) + '</p>' : b('inspect:' + id, picture(id) + t((ui.tab ? 'item.' : 'unit.') + id) + (s.meta.codex.includes(id) ? ' ✓' : '')))).join('')}</div>`,
   )
 }
 export function modal() {
@@ -597,6 +597,7 @@ export function modal() {
           b('play', t('play'), 'gold wide'),
       )
     case 'card':
+      if (crazyGames) return ''
       return shell(
         'share',
         '<canvas id="poster"></canvas>' + privacyToggle() + b('share', t('share'), 'gold wide'),
@@ -670,10 +671,12 @@ export function modal() {
 const privacyToggle = () =>
   `<label class="privacy-toggle">${t('hide')}<input type="checkbox" id="hideSeed" ${ui.hideSeed ? 'checked' : ''}></label>`
 export function result() {
+  const share = crazyGames ? '' : b('share', t('share'))
+  const endless = s.phase === 'cleared' ? b('endless', t('endless'), 'mint') : ''
   return `<div class="result">${b('home', '⌂', 'round', false, t('home'))}<canvas id="poster"></canvas>
  <section class="rewards"><h2>${t(s.phase === 'cleared' ? 'victory' : 'defeat')}</h2>
  <strong>◆ +${summary.shards} ${t('shards')}</strong>
- ${privacyToggle()}
+ ${crazyGames ? '' : privacyToggle()}
  ${growthEnabled?placement('revive')+placement('bonus'):''}
- <div class="row">${b('share', t('share'))}${s.phase === 'cleared' ? b('endless', t('endless'), 'mint') : ''}</div>${b('again', t('again'), 'gold wide')}</section></div>`
+ ${share || endless ? `<div class="row">${share}${endless}</div>` : ''}${b('again', t('again'), 'gold wide')}</section></div>`
 }

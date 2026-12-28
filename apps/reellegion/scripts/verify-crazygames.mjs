@@ -86,7 +86,7 @@ async function layout(page, record, screen, basic = true) {
         if (style.visibility === 'hidden' || +style.opacity === 0) return
         if (style.overflowY === 'auto' && node.scrollHeight > node.clientHeight + 1) {
           if (rect.bottom < box.top || rect.top > box.bottom) return
-          if (node.dataset.panel === 'tree') {
+          if (node.dataset.panel === 'tree' || node.dataset.panel === 'codex') {
             top = -Infinity
             bottom = Infinity
           }
@@ -159,13 +159,26 @@ async function layout(page, record, screen, basic = true) {
   assert.equal(result.width, record.width)
   assert.equal(result.height, record.height)
   assert(result.english)
-  const denied = ['privacy', 'rate', 'feedback', 'treasury', 'shortcut', 'friends', 'confirmGuide']
+  const denied = [
+    'privacy',
+    'rate',
+    'feedback',
+    'treasury',
+    'shortcut',
+    'friends',
+    'confirmGuide',
+    'share',
+    'card',
+  ]
   if (basic) denied.push('benefits', 'gold', 'refill', 'revive', 'bonus', 'supply')
   assert.deepEqual(
     acts.filter((id) => denied.includes(id)),
     [],
   )
-  assert.equal(await count(page, '#language,a[href],.rune-board'), 0)
+  assert.equal(
+    await count(page, '#language,a[href],.rune-board,#hideSeed,.privacy-toggle,[download]'),
+    0,
+  )
   assert.deepEqual(result.issues, [], screen + ' ' + JSON.stringify(result.issues))
 }
 async function ready(page, url) {
@@ -174,6 +187,19 @@ async function ready(page, url) {
   assert.deepEqual(await events(page), ['init', 'loadingStart', 'loadingStop'])
   assert.equal(await page.title(), 'ReelLegion · Spin & Summon')
   assert.equal(await count(page, '.home canvas'), 1)
+}
+async function codex(p, r, basic) {
+  await act(p, 'codex')
+  assert.equal(await count(p, 'dialog[open][data-panel=codex] .tabs button'), 5)
+  assert.equal(await count(p, 'dialog #poster'), 0)
+  await layout(p, r, 'codex', basic)
+  await screenshot(p, r.name + '-codex')
+  const last = p.locator('dialog[open] .list [data-act^="inspect:"]').last()
+  await last.click()
+  assert.equal(await count(p, 'dialog[open].inspect'), 1)
+  await act(p, 'close')
+  assert.equal(await count(p, 'dialog[open][data-panel=codex]'), 1)
+  await act(p, 'close')
 }
 async function basic(p, url, r) {
   const click = (id) => act(p, id)
@@ -185,6 +211,7 @@ async function basic(p, url, r) {
     await layout(p, r, screen)
   }
   await shot('home', wide ? '01-home-1280x720' : small ? '06-home-800x450' : '08-home-844x390')
+  await codex(p, r, true)
   await click('tree')
   await layout(p, r, 'tree')
   await click('close')
@@ -298,6 +325,7 @@ async function ad(page, type, success) {
 }
 async function full(p, url, r) {
   await ready(p, url)
+  await codex(p, r, false)
   await act(p, 'benefits')
   assert.equal(await count(p, '[data-act=supply]'), 1)
   await layout(p, r, 'benefits', false)
@@ -444,9 +472,25 @@ async function result(p, url, r, full, victory = false) {
   assert((await saved(p)).report.shards > 0)
   assert.equal((await events(p)).filter((x) => x === 'happytime').length, victory ? 1 : 0)
   assert.equal((await events(p)).filter((x) => x === 'gameplayStop').length, 1)
+  assert.equal(await count(p, '.rewards .row'), +victory)
+  assert.equal(await count(p, '.rewards .row > [data-act=endless]:only-child:visible'), +victory)
+  assert.equal(await count(p, '.rewards [data-act=again]:visible'), 1)
+  await p.waitForFunction(() => {
+    const canvas = document.querySelector('.result #poster')
+    return canvas?.getContext('2d').getImageData(540, 675, 1, 1).data[3] === 255
+  })
   await screenshot(p, r.name)
   await layout(p, r, 'result', !full)
-  if (full) assert.equal(await count(p, '[data-act=bonus],[data-act=revive]'), 2)
+  const poster = await p.locator('.result #poster').boundingBox()
+  const rewards = await p.locator('.result .rewards').boundingBox()
+  assert(poster.x + poster.width < rewards.x)
+  assert(Math.abs(poster.y + poster.height / 2 - rewards.y - rewards.height / 2) <= 1)
+  for (const button of await p.locator('.rewards button').all()) {
+    const box = await button.boundingBox()
+    assert(Math.abs(box.x - rewards.x) <= 1 && Math.abs(box.width - rewards.width) <= 1)
+  }
+  assert.equal(await count(p, '[data-act=bonus]'), +full)
+  assert.equal(await count(p, '[data-act=revive]'), +(full && !victory))
   await act(p, 'again')
   if (full) r.midgame = await ad(p, 'midgame', true)
   assert.equal((await state(p)).wave, 1)
@@ -460,6 +504,19 @@ try {
     JSON.parse(readFileSync('dist/crazygames-build-report.json')).zip.sha256,
   )
   execFileSync('unzip', ['-q', zip, '-d', extracted])
+  const contents = execFileSync('unzip', ['-p', zip], { maxBuffer: 20_000_000 }).toString('latin1')
+  report.zipMatches = {
+    navigatorShare: (contents.match(/navigator\s*\.\s*share/g) ?? []).length,
+    navigatorCanShare: (contents.match(/navigator\s*\.\s*canShare/g) ?? []).length,
+    download: (contents.match(/\.download\s*=/g) ?? []).length,
+    posterFile: (contents.match(/ReelLegion\.png/g) ?? []).length,
+  }
+  assert.deepEqual(report.zipMatches, {
+    navigatorShare: 0,
+    navigatorCanShare: 0,
+    download: 0,
+    posterFile: 0,
+  })
   await scenario(extracted, 'sitelock', 1280, 720, async (p, url) => {
     await p.goto(url)
     assert.equal(await p.locator('body').innerText(), 'Available only on CrazyGames')
@@ -492,6 +549,7 @@ try {
     await scenario(qa, 'basic-' + w, w, h, basic)
   await scenario(fullDir, 'full', 1280, 720, full)
   await scenario(fullDir, 'full-defeat', 800, 450, (...args) => result(...args, true))
+  await scenario(fullDir, 'full-victory', 844, 390, (...args) => result(...args, true, true))
   await scenario(qa, 'basic-defeat', 800, 450, (...args) => result(...args, false))
   await scenario(qa, 'basic-victory', 1280, 720, (...args) => result(...args, false, true))
   await scenario(fullDir, 'full-rewards', 1280, 720, extraRewards)

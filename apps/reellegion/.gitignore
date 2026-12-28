@@ -19,3 +19,4 @@ qa/taptap-shots/
 /qa/crazygames-shots/
 /qa/crazygames-verify-report.json
 /node_modules
+/qa/crazygames-soak.json

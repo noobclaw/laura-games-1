@@ -125,12 +125,12 @@ function render() {
   } else if (dialog.open) dialog.close()
   const canvas = document.querySelector<HTMLCanvasElement>('main #poster, dialog[open] #poster')
   if (canvas) {
-    const share = document.querySelector<HTMLButtonElement>(
+    const share = crazyGames ? null : document.querySelector<HTMLButtonElement>(
       'main [data-act="share"],dialog[open] [data-act="share"]',
-    )!
-    share.disabled = true
+    )
+    if (share) share.disabled = true
     void poster(canvas, ui.hideSeed).then(() => {
-      share.disabled = false
+      if (share) share.disabled = false
     })
   }
   if (cg) {
@@ -679,6 +679,7 @@ function action(cmd: string) {
     case 'endless':
       return run({ type: 'ENTER_ENDLESS' })
     case 'share':
+      if (crazyGames) return
       void platformBridge
         .shareCard(
           document

@@ -38,6 +38,7 @@ function openExternalUrl(url: string) {
   window.open(url, '_blank', 'noopener,noreferrer')
 }
 async function shareImage(data: string) {
+  if (import.meta.env.VITE_CHANNEL === 'crazygames_h5' || import.meta.env.VITE_CHANNEL === 'crazygames') return
   if (channel === 'buyout_ios' && ios('shareImage', data)) return
   if (channel === 'buyout_steam' && window.__TAURI__)
     return window.__TAURI__.core.invoke('save_card', { data })

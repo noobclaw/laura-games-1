@@ -170,3 +170,58 @@ describe('CrazyGames SDK v3', () => {
     expect(bridge.loadMirroredSave()).toBe('offline')
   })
 })
+
+describe('CrazyGames poster restrictions', () => {
+  async function loadViews() {
+    vi.resetModules()
+    setup(true)
+    vi.stubGlobal('__CG__', true)
+    vi.stubGlobal('__CG_BASIC__', true)
+    vi.stubGlobal('Image', class {})
+    vi.stubGlobal('matchMedia', () => ({ matches: false }))
+    vi.stubEnv('VITE_CHANNEL', 'crazygames_h5')
+    return import('../src/ui/views')
+  }
+  afterEach(() => {
+    vi.unstubAllEnvs()
+    vi.resetModules()
+  })
+
+  it('keeps the Codex tabs but removes both paths to the share dialog', async () => {
+    const { ui, modal } = await loadViews()
+    ui.panel = 'codex'
+    const html = modal()
+    expect(html.match(/data-act="tab:/g)).toHaveLength(5)
+    expect(html.includes('data-act="card"')).toBe(false)
+    expect(html.includes('data-act="share"')).toBe(false)
+    ui.panel = 'card'
+    expect(modal()).toBe('')
+  })
+
+  it.each(['defeat', 'cleared'] as const)('keeps only playable actions on %s', async (phase) => {
+    const { result } = await loadViews()
+    const { state } = await import('../src/ui/session')
+    state.phase = phase
+    const html = result()
+    expect(html).toContain('<canvas id="poster"')
+    expect(html).not.toMatch(/hideSeed|privacy-toggle|data-act="(share|card)"/)
+    expect(html.match(/class="row"/g) ?? []).toHaveLength(phase === 'cleared' ? 1 : 0)
+    expect([...html.matchAll(/data-act="([^"]+)"/g)].map((m) => m[1])).toEqual(
+      phase === 'cleared' ? ['home', 'endless', 'again'] : ['home', 'again'],
+    )
+  })
+
+  it('ignores share requests even with Web Share and a download fallback available', async () => {
+    await loadViews()
+    const { platformBridge } = await import('../src/platform/bridge')
+    const share = vi.fn(),
+      canShare = vi.fn(() => false),
+      click = vi.fn()
+    vi.stubGlobal('navigator', { share, canShare })
+    vi.stubGlobal('document', { createElement: () => ({ click }) })
+    await platformBridge.shareImage('data:image/png;base64,AA==')
+    expect(canShare).not.toHaveBeenCalled()
+    expect(share).not.toHaveBeenCalled()
+    expect(click).not.toHaveBeenCalled()
+  })
+})

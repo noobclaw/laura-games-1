@@ -39,3 +39,8 @@ build/
 *.apks
 decompiled/
 raw_competitor/
+
+/apps/hexvial/qa/wx-shots/
+/apps/hexvial/qa/wx-verify-report.json
+/apps/hexvial/qa/wx-icon-1024.png
+*.zip

@@ -1,0 +1,7 @@
+{
+  "appid": "touristappid",
+  "projectname": "魔药酒馆对决",
+  "compileType": "game",
+  "setting": {"es6": false, "minified": false, "urlCheck": true},
+  "packOptions": {"ignore": []}
+}

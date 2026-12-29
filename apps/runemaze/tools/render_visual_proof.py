@@ -1,4 +1,7 @@
-"""Offline Stage 1 asset build and deterministic Chrome visual checks."""
+"""Concept utilities and Chrome visual checks against the offline ES modules."""
+from http.server import ThreadingHTTPServer,SimpleHTTPRequestHandler
+from functools import partial
+from threading import Thread
 import argparse
 import base64
 import io
@@ -50,10 +53,10 @@ def audit():
     sheet.save(OUT/'icon-audit-sheet.png')
 
 
-def capture(browser):
+def capture(browser,url):
     for name,w,h in [('title',390,844),('battle',390,844),('battle',1280,720)]:
         page=browser.new_page(viewport={'width':w,'height':h},device_scale_factor=2)
-        page.goto((ROOT/'src/visual_proof.html').as_uri())
+        page.goto(url+'/src/visual_proof.html')
         page.wait_for_selector('#play')
         if name=='battle':
             page.click('#play')
@@ -62,18 +65,18 @@ def capture(browser):
         page.close()
 
 
-def check_interaction(browser):
+def check_interaction(browser,url):
     page=browser.new_page(viewport={'width':390,'height':844})
     errors=[]
     page.on('pageerror',lambda exc: errors.append(str(exc)))
-    page.goto((ROOT/'src/visual_proof.html').as_uri())
+    page.goto(url+'/src/visual_proof.html')
     page.click('#play')
     page.click('#skip')
     page.click('#pause')
     page.click('#resume')
     page.click('#rotate')
     page.set_viewport_size({'width':1280,'height':720})
-    page.wait_for_selector('.wide #dock')
+    page.wait_for_function("document.querySelector('#dock').getBoundingClientRect().x>innerWidth/2")
     assert not errors,errors
     page.close()
 
@@ -84,6 +87,10 @@ def main():
     parser.add_argument('--size', type=int, choices=(2048,3072,4096), default=2048)
     args = parser.parse_args()
     if 'ui' in args.tasks or 'test' in args.tasks:build('web')
+    ThreadingHTTPServer.request_queue_size=64
+    server=ThreadingHTTPServer(('127.0.0.1',0),partial(SimpleHTTPRequestHandler,directory=str(ROOT)))
+    Thread(target=server.serve_forever,daemon=True).start()
+    url='http://127.0.0.1:'+str(server.server_port)
     with sync_playwright() as p:
         browser = p.chromium.launch(channel='chrome', headless=True, args=['--enable-unsafe-swiftshader'])
         page = browser.new_page()
@@ -99,10 +106,11 @@ def main():
             for name in ['A','core','fire','ice','arc','acid','boss','foe']:
                 bake(page, name, 1536 if name=='A' else 384)
         if 'ui' in args.tasks:
-            capture(browser)
+            capture(browser,url)
         if 'test' in args.tasks:
-            check_interaction(browser)
+            check_interaction(browser,url)
         browser.close()
+    server.shutdown()
 
 
 if __name__ == '__main__':

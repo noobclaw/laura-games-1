@@ -28,6 +28,9 @@ jobs:
           python tools/ios_testflight.py verify
       - run: python tests/release_smoke.py
       - run: python tests/run_e2e_browser.py
+      - run: python tests/launch_frames.py
+      - run: python tests/playtest_plans.py
+      - run: python tests/scene_stress.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:

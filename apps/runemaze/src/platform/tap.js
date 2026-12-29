@@ -1,58 +1,56 @@
-let video=null,retried=false,resolveAd=null,adTimer
-platformSave=data=>{
- try{window.tap?.setStorage({key:storageKey,data})}catch{}
+let video=null,flight=null,cloudPending=false
+platformSave=(data,key=storageKey)=>{
+ if(cloudPending)return
+ try{window.tap?.setStorage?.({key,data})}catch{}
 }
-function adDone(ok){
- clearTimeout(adTimer)
- const finish=resolveAd;resolveAd=null;finish?.(ok)
+function finishAd(ok,request=flight){
+ if(!request||request!==flight)return
+ clearTimeout(request.timer);flight=null;request.done(ok)
 }
-function adError(err={}){
- const code=Number(err.errCode ?? err.errno)
- if(code===2004&&!retried&&resolveAd){
-  retried=true
-  Promise.resolve().then(()=>video.load()).then(()=>video.show()).catch(()=>adDone(false))
- }else adDone(false)
+function adError(err){
+ const code=Number(err?.errCode ?? err?.errno)
+ if(!flight)return
+ // During a show attempt only its promise owns the retry.
+ if(flight.open)finishAd(false)
+ else flight.errorCode=code
 }
 function showVideo(done){
- retried=false;resolveAd=done
- adTimer=setTimeout(()=>adDone(false),120000)
+ if(flight||!video)return done(false)
+ const request=flight={done,open:false}
+ request.timer=setTimeout(()=>finishAd(false,request),120000)
  try{
-  if(!video){
-   video=window.tap.createRewardedVideoAd({})
-   video.onClose(res=>adDone(res?.isEnded===true))
-   video.onError(adError)
-  }
-  Promise.resolve(video.show()).catch(adError)
- }catch{adDone(false)}
-}
-
-
-function volumeControl(k){
- return '<div role="slider" tabindex="0" aria-label="'+tr(k)+'" aria-valuemin="0" aria-valuemax="100" aria-valuenow="'+profile[k]+'" data-volume="'+k+'" style="width:56%;height:36px;touch-action:none;display:grid;align-items:center;cursor:pointer"><div style="height:8px;border-radius:6px;background:#304562"><div style="background:#43f3cc;height:100%;width:'+profile[k]+'%;border-radius:6px"><b style="float:right;margin:-6px -10px 0 0;width:20px;height:20px;background:#ffe398;border:2px solid #956632;border-radius:50%"></b></div></div></div>'
-}
-function adjust(el,value){
- const k=el.dataset.volume
- profile[k]=max(0,min(100,Math.round(value)))
- el.setAttribute('aria-valuenow',profile[k])
- el.firstChild.firstChild.style.width=profile[k]+'%'
- levels()
-}
-function slide(e){
- const el=e.target.closest('[data-volume]')
- if(!el)return
- if(e.type==='pointerdown')el.setPointerCapture(e.pointerId)
- if(!el.hasPointerCapture(e.pointerId))return
- const b=el.getBoundingClientRect()
- adjust(el,100*(e.clientX-b.left)/b.width)
+  video.show().catch(()=>{
+   if(request!==flight)return
+   delete request.errorCode
+   return video.load().then(()=>request===flight&&video.show())
+  }).then(()=>{
+   if('errorCode' in request)finishAd(false,request)
+   else request.open=true
+  }).catch(()=>finishAd(false,request))
+ }catch{finishAd(false,request)}
 }
 platformInit=()=>{
- panel.addEventListener('pointerdown',slide)
-panel.addEventListener('pointermove',slide)
-panel.addEventListener('lostpointercapture',e=>{if(e.target.dataset.volume)save()})
-panel.addEventListener('keydown',e=>{
- const k=e.target.dataset.volume
- if(k&&['ArrowLeft','ArrowRight'].includes(e.key)){
-  adjust(e.target,profile[k]+(e.key==='ArrowLeft'?-5:5));save()
+ try{
+  video=window.tap?.createRewardedVideoAd?.({orientation:'portrait'})
+  video?.onClose(res=>finishAd(res?.isEnded===true))
+  video?.onError(adError)
+ }catch{video=null}
+ if(!window.tap?.getStorage)return
+ cloudPending=true
+ const finish=()=>{
+  cloudPending=false
+  save()
+  if(!practice)renderUI()
  }
-})
+ try{
+  window.tap?.getStorage({key:storageKey,success(res){
+   const data=res?.data
+   const cloud=readSave(typeof data==='string'?data:JSON.stringify(data))
+   const target=savedProfile||profile
+   for(const k of ['stage','best','sparks','seals'])target[k]=Math.max(target[k],cloud[k])
+   for(const k in target.talents)target.talents[k]=Math.max(target.talents[k],cloud.talents[k])
+   target.tutorial||=cloud.tutorial
+   finish()
+  },fail:finish})
+ }catch{finish()}
 }

@@ -22,6 +22,87 @@ function distance(s,start){
   }
  }
 }
+function encounter(stage=3){
+ const s=E.create({stage})
+ s.wave=s.waves-1
+ E.startWave(s);E.tick(s,1/60);s.timer=100
+ return s
+}
+{
+ const s=encounter(),boss=s.units[0]
+ boss.walk=boss.path.length-1.001
+ E.tick(s,.02)
+ assert.equal(s.hp,8);assert.ok(s.events.some(e=>e.kind==='boss_leak'))
+}
+{
+ const s=encounter(),boss=s.units[0]
+ boss.hp=boss.max/2
+ for(let i=0;i<3;i++)s.units.push({...boss,boss:false,id:'mender',heal:i*.1})
+ for(let i=0;i<30;i++)E.tick(s,1/60)
+ assert.equal(boss.hp,boss.max*.5+boss.max*.015)
+}
+{
+ const s=E.create()
+ s.grid[1][4]=1;E.build(s,'blade',4,1)
+ E.startWave(s);s.towers[0].cd=1;E.tick(s,.01)
+ const a=s.units[0]
+ Object.assign(a,{hp:1000,speed:0,walk:3,y:3})
+ const far={...a,walk:9,y:9},justBeyond={...a,walk:5.1,y:5.1},bounce={...a,x:5,y:4,walk:4}
+ s.units.push(far,justBeyond,bounce)
+ s.towers[0].cd=0;E.tick(s,.01)
+ assert.equal(far.hp,1000);assert.equal(justBeyond.hp,1000);assert.ok(a.hp<1000&&bounce.hp<1000)
+ assert.ok(s.towers[0].damage>0)
+}
+for(const [stage,event] of [[3,'charge'],[6,'pulse'],[9,'fission'],[12,'rally']]){
+ const s=encounter(stage),b=s.units[0]
+ if(stage===9)b.hp=b.max/2
+ if(stage===6)s.towers.push({id:'spark',cx:1,cy:5,stats:{damage:0}})
+ for(let i=0;i<400;i++)E.tick(s,1/60)
+ assert.equal(s.events.filter(e=>e.kind===event).length,1)
+ if(stage===3)assert.ok(b.shieldUntil>s.clock)
+ if(stage===6)assert.ok(s.towers[0].frozenUntil>s.clock)
+ if(stage===9)assert.equal(s.units.filter(u=>u.mini&&u.armor&&u.max===b.max*.18).length,2)
+ if(stage===12)assert.equal(s.units.filter(u=>u.id==='swarm'&&u.immuneUntil>s.clock).length,2)
+}
+for(const difficulty of ['standard','heroic','mythic']){
+ const s=E.create({stage:12,difficulty,hero:'bram'})
+ assert.equal(s.refresh,1)
+ s.wave=s.waves-1
+ const before=JSON.stringify(s),mix=E.wavePreview(s)
+ assert.equal(JSON.stringify(s),before)
+ E.startWave(s)
+ const actual=[]
+ while(s.spawned<s.count){
+  s.timer=0;E.tick(s,.01);actual.push(s.units.at(-1).id)
+ }
+ assert.deepEqual(actual,mix);assert.equal(actual[0],'colossus')
+ const b=s.units[0],k=['standard','heroic','mythic'].indexOf(difficulty)
+ assert.equal(b.speed,.87*[1,1.05,1.12][k])
+ assert.equal(b.max,Math.round(735*(1+.109*11)*1.19**12*[.92,1.18,1.45][k]))
+}
+{
+ const profile=E.readSave('{"sparks":1160}')
+ assert.equal(Object.keys(profile.talents).length,8)
+ for(const id in profile.talents){
+  for(let i=0;i<3;i++)assert.ok(E.learn(profile,id))
+  assert.ok(!E.learn(profile,id))
+ }
+ assert.equal(profile.sparks,0)
+ const s=E.create({talents:profile.talents,mode:'endless'})
+ E.refundTalents(profile);assert.equal(profile.sparks,1160)
+ assert.deepEqual([s.gold,s.hp,s.refresh,s.draftRerolls],[191,22,5,3])
+ for(let i=0;i<2;i++)assert.ok(E.keystone(s,i,2))
+ assert.equal(s.gold,169);assert.equal(s.keystonesLeft,0);assert.ok(!E.keystone(s,2,2))
+ assert.ok(E.undo(s));assert.equal(s.gold,180)
+ assert.ok(E.build(s,'spark',0,2))
+ const raw=E.serializeRun(s),hint=E.bestHint(s)
+ assert.equal(E.serializeRun(s),raw);assert.deepEqual(E.restoreRun(raw),s)
+ assert.ok(E.placeBlock(s,hint.i,hint.x,hint.y,hint.r))
+ assert.ok(hint.deltaSteps>=2)
+ assert.equal(E.restoreRun('{'),null)
+ assert.equal(E.localDay(new Date(2026,0,2,23,55)),'2026-01-02')
+}
+console.log('PASS boss leak, menders, blade, 4 skills, preview, difficulty, talents, keystones, save, hint, local date')
 let maxMs=0,total=0,times=[]
 for(let seed=1;seed<=1000;seed++){
  let s=E.create({stage:1+seed%12,seed})
@@ -131,7 +212,10 @@ for(const id of Object.keys(towers)){
 }
 const replay=E.create({seed:45})
 const old=JSON.stringify(replay)
-assert.ok(E.reroll(replay));assert.ok(!E.reroll(replay));assert.ok(E.undo(replay))
+assert.equal(replay.refresh,2)
+assert.ok(E.reroll(replay));assert.ok(E.reroll(replay));assert.equal(replay.refresh,0)
+assert.ok(E.reroll(replay));assert.equal(replay.gold,140)
+for(let i=0;i<3;i++)assert.ok(E.undo(replay))
 assert.equal(JSON.stringify(replay),old)
 assert.deepEqual(E.create({mode:'daily',date:'2026-12-27'}),E.create({mode:'daily',date:'2026-12-27',seed:9876}))
 assert.ok(E.create({hero:'lyra'}).hand.every(c=>c.rune&&['DOT','I2','L'].includes(c.id)))
@@ -148,3 +232,34 @@ while(empty.phase==='build'){
 }
 assert.equal(empty.phase,'loss')
 console.log('12 tower combat checks, isolated portal seal, daily, refresh, undefended loss passed')
+
+// A draft checkpoint must preserve both choices and the deterministic redraw.
+{
+ const s=E.create({talents:{relic_insight:1}})
+ s.wave=1;s.hp=s.maxHP=40
+ E.startWave(s)
+ while(s.phase==='wave')E.tick(s,1/60)
+ assert.equal(s.phase,'draft')
+ const clone=E.restoreRun(E.serializeRun(s))
+ assert.deepEqual(clone.choices,s.choices)
+ assert.ok(E.rerollDraft(clone));assert.ok(E.rerollDraft(s))
+ assert.deepEqual(clone.choices,s.choices);assert.ok(!E.rerollDraft(s))
+ assert.ok(E.choose(clone,clone.choices[0]))
+ assert.equal(clone.phase,'build')
+}
+for(const [tier,payout] of [['standard',5],['heroic',7],['mythic',9]]){
+ const s=E.create({difficulty:tier})
+ E.startWave(s)
+ while(s.phase==='wave')E.tick(s,1/60)
+ assert.equal(s.sparks,payout)
+}
+{
+ const s=E.create({stage:12})
+ const hint=E.bestHint(s)
+ for(const [i] of s.hand.entries())for(let r=0;r<4;r++)for(let y=0;y<13;y++)for(let x=0;x<9;x++){
+  const p=E.previewBlock(s,i,x,y,r)
+  if(p.valid)assert.ok(p.deltaSteps<hint.deltaSteps||
+   p.deltaSteps===hint.deltaSteps&&p.new2x2Pads.length<=hint.new2x2Pads.length)
+ }
+}
+console.log('PASS draft round trip, limited redraw, tier spark payouts, exhaustive hint score and fusion tie-break')

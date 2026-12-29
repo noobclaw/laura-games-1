@@ -12,6 +12,7 @@ if __name__=='__main__':
     for lang,data in words.items():
         assert keys==set(data),(lang,keys^set(data))
         assert all(type(v)==str and v.strip() for v in data.values()),lang
+    assert not re.search('[a-zA-Z]',''.join(words['zh-Hans'].values()))
     source='\n'.join(p.read_text('utf8') for p in (ROOT/'src').rglob('*.js'))
     refs=set(re.findall(r"tr\('([\w]+)'\)",source))
     assert not refs-keys,refs-keys

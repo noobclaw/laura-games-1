@@ -20,7 +20,7 @@ def prepare(qa=False):
     write_json(ICON,images=[dict(idiom='universal',platform='ios',size='1024x1024',filename='icon-1024.png')])
     write_json(CAT/'Midnight.colorset',colors=[dict(idiom='universal',color={'color-space':'srgb',
         'components':dict(red='0x06',green='0x0C',blue='0x19',alpha='1.000')})])
-    shutil.copyfile(ROOT/'assets/concepts/icon-A.png',ICON/'icon-1024.png')
+
     for lang in LANGS:
         path=APP/(lang+'.lproj')
         path.mkdir(exist_ok=True)
@@ -61,10 +61,13 @@ def verify(qa=False):
     assert 'Bundle.main.resourceURL!.appendingPathComponent("www", isDirectory: true).standardizedFileURL' in server, 'Loopback must serve the bundled www directory'
     assert 'appendingPathComponent(name).standardizedFileURL' in server
     assert '127.0.0.1' in server and 'file.path.hasPrefix(self.root.path + "/")' in server
-    assert (WEB/'index.html').exists() and (WEB/'sprites/A.png').exists()
+    assert (WEB/'index.html').exists() and (WEB/'render3d/scene3d.js').is_file()
+    assert '<script type="module" src="game.js"></script>' in (WEB/'index.html').read_text('utf8')
+    for name in ['three.module.min.js','three.core.min.js']:
+        assert (WEB/'vendor'/name).read_bytes()==(ROOT/'vendor'/name).read_bytes()
     js=(WEB/'game.js').read_text('utf8')
     assert "BUILD_MODE='buyout'" in js and 'runemaze-ready' in js and "type:'ready'" in js
-    assert 'const IOS_FREE_TRIAL=true' in js
+    assert 'const IOS_FREE_TRIAL=true' in js and '$3.99' in js and 'PokiSDK' not in js and 'window.tap' not in js
     assert ('render_game_to_text' in js)==qa
     assert 'const QA_HOOK='+json.dumps(qa) in js
     store=(APP/'StoreManager.swift').read_text('utf8')

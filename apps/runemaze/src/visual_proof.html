@@ -3,14 +3,100 @@
 <meta charset="utf-8">
 <base href="../dist/web/runemaze/">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-<link rel="icon" href="sprites/core.png">
+<link rel="icon" href="data:,">
 <title>RuneMaze</title>
 <link rel="stylesheet" href="game.css">
 <body>
-<main id="safe">
- <div id="world"><canvas></canvas><div id="controls"></div></div>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+      <defs>
+        <linearGradient id="gold" x2="0" y2="1">
+          <stop stop-color="#fffbc5" />
+          <stop offset=".34" stop-color="#ffdb72" />
+          <stop offset=".51" stop-color="#fff3ae" />
+          <stop offset=".55" stop-color="#ecaa35" />
+          <stop offset=".88" stop-color="#c37925" />
+          <stop offset="1" stop-color="#ffe891" />
+        </linearGradient>
+        <linearGradient id="ruby" x2=".3" y2="1">
+          <stop stop-color="#ffb181" />
+          <stop offset=".4" stop-color="#ff443b" />
+          <stop offset="1" stop-color="#9b061c" />
+        </linearGradient>
+        <symbol id="heart" viewBox="0 0 32 32">
+          <path
+            fill="url(#ruby)"
+            stroke="#ffb463"
+            stroke-width="1.5"
+            d="M16 29 3 16 2 9 7 4 12 4 16 8 20 4 25 4 30 9 29 16Z"
+          />
+          <path fill="#ffdec4" d="M5 11 8 6 12 6 9 9 7 13Z" />
+        </symbol>
+        <symbol id="coin" viewBox="0 0 32 32">
+          <circle fill="url(#gold)" stroke="#a05314" stroke-width="2" cx="16" cy="16" r="14" />
+          <circle fill="#d8891b" stroke="#ffdd61" stroke-width="2" cx="16" cy="16" r="10" />
+          <path fill="#ffed89" d="m16 7 6 9-6 9-6-9Z" />
+        </symbol>
+        <symbol id="pauseIcon" viewBox="0 0 32 32">
+          <path fill="url(#gold)" d="M7 5H14V27H7ZM18 5H25V27H18Z" />
+        </symbol>
+        <symbol id="hintIcon" viewBox="0 0 32 32">
+          <path
+            fill="url(#gold)"
+            d="M12 22C12 16 5 17 6 10Q7 2 16 2T26 10C27 17 20 16 20 22ZM12 24H20V27L17 30H15L12 27Z"
+          />
+          <path fill="#fffbe1" d="M9 13Q8 6 16 5L13 8Z" />
+        </symbol>
+        <symbol id="swords" viewBox="0 0 32 32">
+          <g fill="url(#gold)" stroke="#7b4c23" stroke-width="1">
+            <path id="blade" d="M2 2 8 3 24 21 28 18 30 20 26 25 30 29 27 31 23 27 19 30 17 28 21 24 3 8Z" />
+            <use href="#blade" transform="translate(32) scale(-1 1)" />
+          </g>
+        </symbol>
+      </defs>
+    </svg>
+    <main id="safe">
+ <div id="world"><canvas></canvas><div id="labels"></div><svg class="crest" viewBox="0 0 400 185">
+        <g fill="#0e3941" stroke="#5b331b" stroke-width="6" stroke-linejoin="round">
+          <path id="wing" d="M189 70 104 54 52 32 66 58 108 78 79 73 94 92 185 117Z" fill="url(#gold)" />
+          <use href="#wing" transform="translate(400) scale(-1 1)" />
+          <path
+            d="M200 9 214 37 242 27 236 63 358 76 390 62 379 108 388 138 245 132 200 172 155 132 12 138 21 108 10 62 42 76 164 63 158 27 186 37Z"
+            fill="url(#gold)"
+          />
+          <path
+            d="M200 24 214 52 235 41 228 70 358 84 379 76 371 108 378 130 241 122 200 160 159 122 22 130 29 108 21 76 42 84 172 70 165 41 186 52Z"
+            stroke-width="2"
+          />
+          <path d="M200 24 222 52 200 82 178 52Z" fill="#0ccd9c" stroke="url(#gold)" stroke-width="4" />
+          <path d="M200 26 180 52 200 48Z" fill="#a4fff1" stroke="none" />
+          <path d="M200 28 218 52 200 78Z" fill="#008473" stroke="none" />
+          <path
+            d="M61 126 179 126 200 142 221 126 339 126"
+            stroke="url(#gold)"
+            stroke-width="3"
+            fill="none"
+          />
+        </g>
+        <path id="arcTitle" d="M18 123 Q200 102 382 123" fill="none" />
+        <g
+          font-family="Georgia,serif"
+          font-weight="bold"
+          font-size="62"
+          letter-spacing="-2"
+          text-anchor="middle"
+          stroke-linejoin="round"
+        >
+          <text dy="4" stroke="#071317" stroke-width="9">
+            <textPath href="#arcTitle" startOffset="50%"></textPath>
+          </text>
+          <text fill="url(#gold)" stroke="#ffe9a3" stroke-width=".8">
+            <textPath href="#arcTitle" startOffset="50%"></textPath>
+          </text>
+        </g>
+      </svg>
+      <div id="controls"></div></div>
  <div id="veil" hidden><section id="panel"></section></div>
  <div id="toast" role="status"></div>
 </main>
-<script src="game.js"></script>
+<script type="module" src="game.js"></script>
 </body></html>

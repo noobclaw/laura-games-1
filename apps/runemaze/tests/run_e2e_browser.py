@@ -10,6 +10,7 @@ from build_platform import build
 from check_l10n import catalogs
 OUT=ROOT/'qa'
 OUT.mkdir(exist_ok=True)
+ThreadingHTTPServer.request_queue_size=64
 class Quiet(SimpleHTTPRequestHandler):
     def log_message(self,*args):pass
 
@@ -17,15 +18,17 @@ def require(actual,want):
     if not actual==want:raise AssertionError((actual,want))
 
 def state(p,**expected):
-    p.wait_for_function('w=>{const a=JSON.parse(window.render_game_to_text());return Object.keys(w).every(k=>a[k]===w[k])}',arg=expected,timeout=18000)
+    p.wait_for_function('w=>{const a=JSON.parse(window.render_game_to_text());return Object.keys(w).every(k=>a[k]===w[k])}',arg=expected,timeout=45000)
     a=json.loads(p.evaluate('render_game_to_text()'))
+    require(a['glError'],0)
+    require(a['version'],'174')
+    assert a['dpr']<=2 and a['draws']<=105,a
     for k,v in expected.items():require(a[k],v)
     return a
 
 def point(p,x,y,wide=False):
-    b=p.locator('canvas').bounding_box()
-    return (b['x']+b['width']*((23+(y+.5)*64)/1150 if wide else (19.5+(x+.5)*39)/390),
-            b['y']+b['height']*((77+(8.5-x)*64)/680 if wide else (74+(y+.5)*39)/790))
+    return p.evaluate('([x,y])=>projectCell(x,y)',[x,y])
+
 def visible(p):
     bad=p.evaluate("""()=>[...document.querySelectorAll('#controls button,#panel button,#panel select,#panel a,#guide')].filter(e=>{
       const b=e.getBoundingClientRect()
@@ -33,18 +36,31 @@ def visible(p):
     }).map(e=>[e.id,e.textContent,e.scrollWidth,e.clientWidth,e.scrollHeight,e.clientHeight])""")
     require(bad,[])
 def snap(p,name):
+    print('Capture',name,flush=True)
     p.screenshot(path=OUT/(name+'.png'))
 def run(browser,url):
+    import subprocess,os
+    saved=subprocess.check_output([os.environ.get('NODE','node'),'--input-type=module','-e','''
+      import * as E from './src/core/engine.js'
+      const s=E.create({stage:3})
+      s.wave=9; s.hand=[{id:'O',rune:'ARCANE'}]
+      console.log(E.serializeRun(s))
+    '''],cwd=ROOT,text=True).strip()
+    boss_fixture='localStorage.setItem("runemaze.run.v1",'+json.dumps(saved)+')'
     errors=[]
-    def open_game(target='web',w=393,h=852,mock=''):
+    def open_game(target='web',w=390,h=844,mock=''):
         p=browser.new_page(viewport={'width':w,'height':h},has_touch=w<600)
-        p.set_default_timeout(5500)
-        p.on('pageerror',lambda exc:errors.append(str(exc)))
-        p.on('console',lambda msg:errors.append(msg.text) if msg.type=='error' else None)
+        p.set_default_timeout(20000)
+        p.on('pageerror',lambda exc:errors.append(str(exc)+' '+exc.stack))
+        p.on('console',lambda msg:errors.append(msg.text) if msg.type=='error' or 'GL_INVALID' in msg.text or 'WebGL: CONTEXT_LOST' in msg.text else None)
+        p.on('requestfailed',lambda r:errors.append(r.url))
+        p.on('request',lambda r:errors.append(r.url) if not r.url.startswith(url) else None)
         p.on('response',lambda r:errors.append(r.url) if r.status>=400 else None)
         p.add_init_script('window.resizes=0; window.addEventListener("resize",()=>resizes++);'+mock)
         p.goto(url+'/'+target+'/runemaze/')
         p.wait_for_selector('body[data-ready]')
+        print('WebGL',p.evaluate('''()=>{const gl=document.querySelector("canvas").getContext("webgl2")
+          return gl.getParameter(gl.getExtension("WEBGL_debug_renderer_info").UNMASKED_RENDERER_WEBGL)}'''),flush=True)
         return p
     try:
         p=open_game(mock="""document.addEventListener('DOMContentLoaded',()=>{
@@ -56,7 +72,7 @@ def run(browser,url):
         snap(p,'title')
         for k in ['help','settings','daily','endless']:
             b=p.locator('#'+k).bounding_box()
-            assert b['y']>=59 and b['y']+b['height']<=818.1,b
+            assert b['y']>=59 and b['y']+b['height']<=810.1,b
         p.tap('#daily');state(p,modal='unlock');p.tap('#close')
         p.tap('#play');state(p,guide=1,delta=2)
         visible(p);snap(p,'guide')
@@ -70,6 +86,8 @@ def run(browser,url):
         p.touchscreen.tap(*point(p,5,4));state(p,pads=2,guide=5)
         p.tap('#start');state(p,phase='draft',modal='draft',wave=2)
         snap(p,'draft')
+        p.reload();state(p,checkpoint=True)
+        p.tap('#continue');state(p,phase='draft',modal='draft',wave=2)
         require(p.locator('[id^=choose-]').count(),3)
         p.locator('[id^=choose-]').first.tap();state(p,guide=0,completed=True,relics=1)
         p.touchscreen.tap(*point(p,4,4));state(p,range=True,level=1)
@@ -85,6 +103,7 @@ def run(browser,url):
         p.tap('#pause');p.tap('#settings')
         languages,_=catalogs()
         for lang in languages:
+            print('Layout',lang,flush=True)
             p.select_option('#language',lang)
             state(p,lang=lang,wave=2,level=2)
             visible(p)
@@ -117,7 +136,19 @@ def run(browser,url):
         p.tap('#close');p.tap('#resume')
         p.wait_for_function('JSON.parse(render_game_to_text()).gold>46')
         snap(p,'wave3')
-        p.reload();state(p,completed=True,phase='title')
+        p.reload();state(p,completed=True,phase='title',checkpoint=True)
+        snap(p,'continue');p.tap('#continue')
+        state(p,phase='build',wave=2,towers=2,level=2,mode=1,relics=1)
+        p.tap('#start');state(p,phase='wave',wave=3)
+        p.tap('#pause');p.tap('#home');p.tap('#continue')
+        state(p,phase='build',wave=2,towers=2,level=2,mode=1,relics=1)
+        p.tap('#keystone');p.touchscreen.tap(*point(p,8,12))
+        state(p,keystones=1,blocks=7)
+        p.tap('#hint');hint=state(p)
+        assert hint['delta']>=0
+        snap(p,'hint')
+        p.touchscreen.tap(*point(p,*hint['hover']))
+        assert state(p)['blocks']>7
         print('PASS safe area, tutorial, combat, draft, inspector, languages, share, practice, reload',flush=True)
         p.close()
         p=open_game(w=1280,h=720)
@@ -134,17 +165,23 @@ def run(browser,url):
         snap(p,'desktop');p.close()
         p=open_game('taptap_cn',mock="""
         window.counts={created:0,shown:0,reload:0,saves:0}
-        window.tap={setStorage({key,data}){counts.saves++;window.mirror=data},
+        window.tap={getStorage({key,success}){success({data:JSON.stringify({stage:5,best:22,sparks:70,talents:{artisan_reroll:1}})})},setStorage({key,data}){counts.saves++;window.mirror=data},
           createRewardedVideoAd(o){
-            if('adUnitId' in o)throw Error('unexpected argument')
+            if(o.orientation!=='portrait'||'adUnitId' in o)throw Error('unexpected argument')
             counts.created++
             return {onClose(f){this.close=f},onError(f){this.error=f},load(){counts.reload++;return Promise.resolve()},
               show(){counts.shown++
-                if(counts.shown===1)return Promise.reject({errCode:'2004'})
+                if(counts.shown===1){this.error({errno:'2004'});return Promise.reject({errCode:'2004'})}
                 this.close({isEnded:counts.shown===3});return Promise.resolve()
               }}
           }}
         """)
+        require(p.evaluate('counts.created'),1)
+        state(p,sparks=70)
+        require(p.evaluate("JSON.parse(mirror).stage"),5)
+        p.tap('#talents');p.tap('#learn-treasury');state(p,sparks=50)
+        snap(p,'talents')
+        p.tap('#refund');state(p,sparks=90);p.tap('#close')
         p.tap('#play');p.tap('#skip');state(p,gold=155,locked=False,lang='zh-Hans')
         p.tap('#boost');state(p,gold=155);require(p.evaluate('counts.shown'),2)
         p.tap('#boost');state(p,gold=190)
@@ -165,12 +202,33 @@ def run(browser,url):
         p.tap('#daily');p.tap('#purchase');state(p,locked=False)
         require(p.locator('.mode-lock').count(),0)
         p.reload();p.tap('#settings');p.tap('#restore');state(p,locked=False)
-        p.tap('#close');p.tap('#hero');p.tap('#hero-bram');p.tap('#stage-12')
+        p.tap('#close');p.tap('#hero');p.tap('#hero-bram');p.tap('#tier-mythic')
+        state(p,difficulty='mythic');snap(p,'difficulty');p.tap('#stage-12')
         state(p,stage=12)
         snap(p,'chapter4')
+        for n in [6,9,12,3]:
+            p.tap('#pause');p.tap('#home');p.tap('#hero');p.tap('#stage-'+str(n))
+            state(p,stage=n)
+            snap(p,'realm'+str(n))
+        # Resume a deterministic pre-boss build checkpoint using public kernel functions.
+        p.close()
+        for width,height in [(390,844),(1280,720)]:
+            p=open_game(w=width,h=height,mock=boss_fixture)
+            tap=p.touchscreen.tap if width==390 else p.mouse.click
+            p.click('#continue')
+            tap(*point(p,7,11));state(p,pads=1)
+            p.click('#tab3');p.click('#pick-railgun')
+            tap(*point(p,8,12));state(p,towers=1,range=True,gold=15)
+            snap(p,'edge'+str(width))
+            p.close()
+        p=open_game(mock=boss_fixture)
+        p.tap('#continue');state(p,stage=3,wave=9)
+        p.tap('#start');state(p,boss=True)
+        p.wait_for_selector('#boss');state(p,charging=True)
+        snap(p,'boss')
         p.close()
         require(errors,[])
-        print('PASS drag, undo, TapTap retry/early close/reward/storage. Zero browser errors.')
+        print('PASS desktop drag and undo, 2x2 edge mounts on both viewports, boss charge, talents, difficulty, TapTap retry/early close/reward/storage, StoreKit mock. Zero browser errors.')
     except Exception:
         print('Browser errors',errors,flush=True)
         if 'p' in locals() and not p.is_closed():
@@ -183,7 +241,7 @@ if __name__=='__main__':
     threading.Thread(target=server.serve_forever,daemon=True).start()
     try:
         with sync_playwright() as pw:
-            b=pw.chromium.launch(channel='chrome',headless=True)
+            b=pw.chromium.launch(channel='chrome',args=['--enable-webgl','--enable-unsafe-swiftshader','--ignore-gpu-blocklist'],headless=True)
             run(b,'http://127.0.0.1:'+str(server.server_port))
             b.close()
     finally:

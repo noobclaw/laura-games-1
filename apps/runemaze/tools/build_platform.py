@@ -1,4 +1,4 @@
-"""Assemble a classic offline script, retaining only the target's catalog and adapters."""
+"""Assemble an offline module, retaining only the target's catalog and adapters."""
 import argparse,json,re,shutil,zipfile
 from pathlib import Path
 from check_l10n import catalogs,ROOT
@@ -16,9 +16,11 @@ def build(target,trial=False,qa=False):
     dest=ROOT/'dist'/target
     root=dest/('www' if target=='ios' else 'runemaze')
     root.mkdir(parents=True,exist_ok=True)
-    (root/'sprites').mkdir(exist_ok=True)
-    for p in [*(ROOT/'assets/sprites').glob('*.png'),ROOT/'assets/concepts/A.png']:
-        shutil.copyfile(p,root/'sprites'/p.name)
+    if (root/'sprites').exists():shutil.rmtree(root/'sprites')
+    for folder in ['render3d','vendor']:
+        (root/folder).mkdir(exist_ok=True)
+        for p in (SRC/folder if folder=='render3d' else ROOT/folder).iterdir():
+            if p.suffix in ['.js','.txt']:shutil.copyfile(p,root/folder/p.name)
     languages,words=catalogs()
     if offline:
         lang='zh-Hans' if cn else 'en'
@@ -32,28 +34,28 @@ def build(target,trial=False,qa=False):
            'const IOS_FREE_TRIAL='+json.dumps(trial),'const QA_HOOK='+json.dumps(qa),
            'const languages='+json.dumps(languages,ensure_ascii=False),
            'const words='+json.dumps(words,ensure_ascii=False)]
-    for file in ['core/data','core/engine','core/entitlement','render/art','render/vfx','audio/sound','platform/base']:
+    for file in ['core/data','core/engine','core/entitlement','audio/sound','platform/base']:
         parts.append('function access(){return true}' if file=='core/entitlement' and not trial else script(file))
-    if target!='taptap_cn': parts.append(script('platform/volume'))
-    if not offline: parts.append(script('platform/links'))
+    parts.append(script('platform/sliders' if cn else 'platform/volume'))
+
     if trial: parts.append(script('platform/ios'))
     if target in ('poki','taptap_cn'):
         parts.extend([script('platform/boost'),script('platform/'+('tap' if cn else 'poki'))])
     parts.append(script('main'))
     if qa: parts.append(script('platform/qa'))
-    js='(function(){\n'+';\n'.join(parts)+'\n})();\n'
+    js="import * as view from './render3d/scene3d.js'\n"+'(function(){\n'+';\n'.join(parts)+'\n})();\n'
     funcs=re.findall(r'^function (\w+)\(',js,re.M)
     assert len(funcs)==len(set(funcs)),[k for k in funcs if funcs.count(k)>1]
     page=load('visual_proof.html').replace('<base href="../dist/web/runemaze/">','').replace('lang="en"','lang="'+next(iter(words))+'"').replace('<title>RuneMaze','<title>'+next(iter(words.values()))['name'])
     files={'index.html':page,'game.js':js,'game.css':load('game.css')}
     for name,body in files.items():(root/name).write_text(body,'utf8')
-    combined=''.join(files.values())
+    combined=''.join(files.values())+''.join(p.read_text('utf8') for p in (root/'render3d').glob('*.js'))
     if offline:
         assert not re.search(r'https?://|fetch\b|storekit|purchase|iap\b|adUnitId|AppStore',combined,re.I)
         if cn:
             assert not re.search('[a-zA-Z]', ''.join(words['zh-Hans'].values()))
         else:assert not re.search('[\u3400-\u9fff]',combined)
-    if target=='taptap_cn':
+    if cn:
         for pat in [r'[$¥￥]|<input',r'gambl|casino|dice|slot|roulette|lottery|赌博|抽奖|赌|骰|博彩|老虎机']:
             match=re.search(pat,combined,re.I)
             assert not match,combined[match.start()-24:match.end()+24]
@@ -66,7 +68,7 @@ def build(target,trial=False,qa=False):
         archive=dest/('runemaze-'+folder+'-v1.0.0.zip')
         with zipfile.ZipFile(archive,'w',zipfile.ZIP_DEFLATED) as z:
             for p in paths:z.write(p,p.relative_to(dest if target=='taptap_cn' else root).as_posix())
-        assert archive.stat().st_size<=10*1024**2
+        assert archive.stat().st_size<=5*1024**2
     print(target,len(paths),'files',size,'bytes','QA' if qa else 'production')
 if __name__=='__main__':
     args=argparse.ArgumentParser()

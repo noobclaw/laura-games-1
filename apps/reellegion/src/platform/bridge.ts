@@ -1,16 +1,26 @@
 import { ios } from './iosBridge'
 
-type Channel = 'buyout_ios' | 'buyout_android' | 'buyout_steam' | 'taptap_h5'
+type Channel = 'buyout_ios' | 'buyout_android' | 'buyout_steam' | 'taptap_h5' | 'p233_h5'
 const channel: Channel = import.meta.env.VITE_CHANNEL || 'buyout_ios'
 const isTap = import.meta.env.VITE_CHANNEL === 'taptap_h5'
 let adapter: ReturnType<typeof import('./taptapAdapter').connect> | undefined
-export async function initPlatform() {
+export const is233 = import.meta.env.VITE_CHANNEL === 'p233_h5'
+let p233: ReturnType<typeof import('./p233-sdk').connect> | undefined
+export const runtime233 = () => p233
+export const adRuntime = () => is233 ? p233?.ads : adapter?.ads
+export async function initPlatform(credit:(id:string,n:number)=>boolean, received:(id:string)=>boolean) {
+  if (import.meta.env.VITE_CHANNEL === 'p233_h5') {
+    const { connect } = await import('./p233-sdk')
+    p233 = connect(credit,received)
+    return
+  }
   if (import.meta.env.VITE_CHANNEL === 'taptap_h5') {
     const { connect } = await import('./taptapAdapter')
     adapter = connect()
   }
 }
 function openExternalUrl(url: string) {
+  if (is233) return
   if (!url.startsWith('https://')) return
   if (channel === 'buyout_ios' && ios('openPrivacy', url)) return
   if (channel === 'buyout_steam' && window.__TAURI__)
@@ -39,6 +49,7 @@ async function shareImage(data: string) {
   a.click()
 }
 function rate() {
+  if (is233) return
   if (isTap)
     return openExternalUrl(
       import.meta.env.VITE_TAPTAP_URL || 'https://www.taptap.cn/search/ReelLegion',
@@ -78,6 +89,10 @@ export const platformBridge = {
   },
   notifyReady() {
     if (channel === 'buyout_ios') ios('ready')
+    if(is233) {
+      window.ready=true
+      document.getElementById('errorCard')!.hidden=true
+    }
     adapter?.ready()
   },
   mirrorSave(raw: string) {

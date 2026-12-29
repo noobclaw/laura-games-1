@@ -34,7 +34,7 @@ const tables: Record<Locale, typeof en> = {
   'pt-BR': pt,
   it,
 }
-const tapBuild = import.meta.env.VITE_CHANNEL === 'taptap_h5'
+const tapBuild = import.meta.env.VITE_CHANNEL === 'taptap_h5' || import.meta.env.VITE_CHANNEL === 'p233_h5'
 const valid = (id: string | null): id is Locale =>
   tapBuild ? id === 'zh-Hans' : !!id && Object.prototype.hasOwnProperty.call(names, id)
 const storageKey = tapBuild ? 'rl.lang.h5' : 'rl.lang'

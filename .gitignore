@@ -39,3 +39,10 @@ build/
 *.apks
 decompiled/
 raw_competitor/
+
+# Local 233 tooling, credentials and build evidence
+.233-agent/
+publish.json
+publish.env
+dist-p233*/
+**/qa/p233/

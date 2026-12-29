@@ -40,7 +40,29 @@ import { prefs } from '../engine/audio'
 import { t, lang, names } from '../i18n'
 import { treasury } from './treasury'
 import { benefits, guide, placement } from './benefits'
-const h5=import.meta.env.VITE_CHANNEL==='taptap_h5'
+import { is233, runtime233 } from '../platform/bridge'
+const h5=is233 || import.meta.env.VITE_CHANNEL==='taptap_h5'
+const escapeText=(text:string)=>text.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;')
+const social=()=>b('rank','🏆 排行榜')+b('share','📤 分享战绩')
+function identity(){
+  const host=runtime233(),profile=host?.profile()
+  const portrait=profile?.avatar?'<img referrerpolicy="no-referrer" alt="" src="'+escapeText(profile.avatar)+'">':art('shield')
+  return b('identity',portrait+'<span>'+escapeText(profile?.name||'军团长')+'</span>','identity')
+}
+function community(){
+  const host=runtime233()
+  return '<div class="community">'+social()+
+    (host?.canOpenCreatorInfo()?b('creator','创作者'):'')+
+    (host?.hasActivity()?b('activity','🎁 发行人活动'):'')+'</div>'
+}
+export const info233={title:'',text:''}
+function preferences233(){
+  return Object.entries(prefs).map(([id,value])=>typeof value==='boolean'?
+    b('pref:'+id,t(id)+' · '+(value?'开':'关'),'wide '+(value?'on':'')):
+    '<label>'+t(id)+'<select data-volume="'+id+'">'+
+    Array.from(new Set([0,.2,.4,.6,.8,1,value])).sort((a,b)=>a-b).map(n=>
+    '<option value="'+n+'" '+(value===n?'selected':'')+'>'+Math.round(n*100)+'%</option>').join('')+'</select></label>').join('')
+}
 
 import { state as s, summary } from './session'
 export const ui = {
@@ -95,11 +117,11 @@ const mini = () =>
   `<div class="mini">${[...bases.slice(0, 3), 'coin', 'coin', 'coin', ...bases.slice(3, 6)].map(tile).join('')}</div>`
 const entry=()=>h5?b('benefits','🎁 '+t('gift.open'),'feature'):b('treasury','♛ '+t('iap.title'),'feature')
 export function home() {
-  return `<div class="home"><div class="corners">${b('help', '?', 'round', false, t('help'))}${entry()}${b('settings', art('gear'), 'round', false, t('settings'))}</div>
+  return `<div class="home"><div class="corners">${is233?identity():''}${b('help', '?', 'round', false, t('help'))}${entry()}${b('settings', art('gear'), 'round', false, t('settings'))}</div>
  <div class="emblem"><h1>${t('title')}</h1><strong>✦　${t('sub')}　✦</strong></div>
  <div class="hero">${h5 ? '<img src="./assets/taptap-icon-512.png" alt="">' : '<img src="./assets/icon-1024.png" alt="">' + mini()}${owl()}</div>
  <div class="start">${b('play', '▶　' + t('play'), 'gold play')}${active() ? b('continue', t('continue') + ' · ' + t('wave', { n: s.wave }), 'continue') : ''}</div>
- <nav>${['tree', 'codex', 'modes'].map((id, i) => b(id, art(['hammer', 'book', 'clock'][i]) + t(id), i === 0 && canClaim() ? 'dot' : '')).join('')}</nav></div>`
+ ${is233?community():''}<nav>${['tree', 'codex', 'modes'].map((id, i) => b(id, art(['hammer', 'book', 'clock'][i]) + t(id), i === 0 && canClaim() ? 'dot' : '')).join('')}</nav></div>`
 }
 export const items: Record<string, Record<string, number>> = { ...relics, ...cores, ...decrees }
 function picture(id: string) {
@@ -157,7 +179,8 @@ export const counts = () =>
   factions.map((f) => s.army.filter((u) => attributes(u).factions.includes(f)).length)
 const synIcons = ['shield', 'heart', 'sword', 'shard']
 function hud() {
-  return `<header><strong>${art('heart')}${s.hearts}</strong><div class="progress">${t('wave', { n: s.wave })}${s.wave <= 20 ? ' / 20' : ' ∞'}<div>${seq(20, (i) => `<i class="${s.wave > i ? 'lit' : ''}">${(i + 1) % 5 === 0 ? art('crown') : ''}</i>`)}</div></div><strong class="wallet">${art('coin')}${price(s.gold)}</strong>${h5 && s.phase==='prepare' && !s.practice ? placement('gold')+placement('refill')+b('benefits','🎁','',false,t('gift.hub')):''}${b('speed', ui.speed + '×', '', false, t('speed'))}${b('pause', 'Ⅱ', '', false, t('pause'))}</header>`
+  const extras = h5 && s.phase==='prepare' && !s.practice ? placement('gold')+placement('refill') : ''
+  return `<header class="${is233 && extras?'withVideo':''}"><strong>${art('heart')}${s.hearts}</strong><div class="progress">${t('wave', { n: s.wave })}${s.wave <= 20 ? ' / 20' : ' ∞'}<div>${seq(20, (i) => `<i class="${s.wave > i ? 'lit' : ''}">${(i + 1) % 5 === 0 ? art('crown') : ''}</i>`)}</div></div><strong class="wallet">${art('coin')}${price(s.gold)}</strong>${h5 && s.phase==='prepare' && !s.practice ? extras+b('benefits','🎁','',false,t('gift.hub')):''}${b('speed', ui.speed + '×', '', false, t('speed'))}${b('pause', 'Ⅱ', '', false, t('pause'))}</header>`
 }
 function power({ atk, hp }: { atk: number; hp: number }) {
   return `<span>⚔${compact(atk)} ♥${compact(hp)}</span>`
@@ -519,15 +542,21 @@ function codex() {
     ][ui.tab]
   return shell(
     'codex',
-    `${b('card', t('share'), 'gold wide')}<div class="tabs">${tabs.map((tab, i) => b('tab:' + i, t(tab), i === ui.tab ? 'on' : '')).join('')}</div><h3>${ids.filter((id) => (ui.tab === 4 ? s.meta.achievements : s.meta.codex).includes(id)).length} / ${ids.length}</h3><div class="list">${ids.map((id) => (ui.tab === 4 ? '<p>' + (s.meta.achievements.includes(id) ? '✓ ' : '◇ ') + t('feat.' + id) + '</p>' : b('inspect:' + id, picture(id) + t((ui.tab ? 'item.' : 'unit.') + id) + (s.meta.codex.includes(id) ? ' ✓' : '')))).join('')}</div>`,
+    `${is233?'':b('card', t('share'), 'gold wide')}<div class="tabs">${tabs.map((tab, i) => b('tab:' + i, t(tab), i === ui.tab ? 'on' : '')).join('')}</div><h3>${ids.filter((id) => (ui.tab === 4 ? s.meta.achievements : s.meta.codex).includes(id)).length} / ${ids.length}</h3><div class="list">${ids.map((id) => (ui.tab === 4 ? '<p>' + (s.meta.achievements.includes(id) ? '✓ ' : '◇ ') + t('feat.' + id) + '</p>' : b('inspect:' + id, picture(id) + t((ui.tab ? 'item.' : 'unit.') + id) + (s.meta.codex.includes(id) ? ' ✓' : '')))).join('')}</div>`,
   )
 }
 export function modal() {
   if(h5){
     if(ui.panel==='benefits') return shell('gift.hub',benefits())
-    if(ui.panel==='guide') return shell('gift.shortcut',guide())
+    if(!is233 && ui.panel==='guide') return shell('gift.shortcut',guide())
   }else if(ui.panel==='treasury') return shell('iap.title',treasury())
 
+  if(is233 && ui.panel==='identity'){
+    const host=runtime233(), profile=host?.profile()
+    return '<div class="bar"><h2>'+escapeText(profile?.name||'军团长')+'</h2>'+close()+'</div><p>'+escapeText(profile?.authHint||'')+'</p>'+
+      (host?.canLogin() && !profile?.authenticated ? b('sync','同步头像和昵称','gold wide'):'')
+  }
+  if(is233 && ui.panel==='info233')return '<div class="bar"><h2>'+escapeText(info233.title)+'</h2>'+close()+'</div><p class="summary233">'+escapeText(info233.text)+'</p>'
   switch (ui.panel) {
     case 'settings':
     case 'pause':
@@ -539,7 +568,7 @@ export function modal() {
               `<option lang="${id}" value="${id}" ${lang === id ? 'selected' : ''}>${name}</option>`,
           )
           .join('')}</select></label>`) +
-          b('privacy', t('privacy') + ' ↗', 'wide') +
+          (is233?preferences233():b('privacy', t('privacy') + ' ↗', 'wide') +
           Object.entries(prefs)
             .map(
               ([id, value]) =>
@@ -549,7 +578,7 @@ export function modal() {
           '<div class="row">' +
           b('rate', t('rate') + ' ↗') +
           b('feedback', t('feedback') + ' ↗') +
-          '</div>' +
+          '</div>') +
           (ui.home
             ? ''
             : b('resume', t('resume'), 'mint wide') +
@@ -593,6 +622,7 @@ export function modal() {
           b('play', t('play'), 'gold wide'),
       )
     case 'card':
+      if(is233)return ''
       return shell(
         'share',
         '<canvas id="poster"></canvas>' + privacyToggle() + b('share', t('share'), 'gold wide'),
@@ -669,7 +699,7 @@ export function result() {
   return `<div class="result">${b('home', '⌂', 'round', false, t('home'))}<canvas id="poster"></canvas>
  <section class="rewards"><h2>${t(s.phase === 'cleared' ? 'victory' : 'defeat')}</h2>
  <strong>◆ +${summary.shards} ${t('shards')}</strong>
- ${privacyToggle()}
+ ${is233?'':privacyToggle()}
  ${h5?placement('revive')+placement('bonus'):''}
- <div class="row">${b('share', t('share'))}${s.phase === 'cleared' ? b('endless', t('endless'), 'mint') : ''}</div>${b('again', t('again'), 'gold wide')}</section></div>`
+ <div class="row">${is233?social():b('share', t('share'))}${s.phase === 'cleared' ? b('endless', t('endless'), 'mint') : ''}</div>${b('again', t('again'), 'gold wide')}</section></div>`
 }

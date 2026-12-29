@@ -1,0 +1,50 @@
+<script>
+(function(w,d){
+  if(!w.globalThis) w.globalThis=w;
+  'goBackResult nativeLogin updateProductList payResult invocation backToWeb refreshUI handlePageStatus'.split(' ').forEach(function(k){
+    if(typeof w[k]!=='function'){
+      w[k]=function(){};
+      w[k].__jsb_null_fun=true;
+    }
+  });
+  w.ready=false;
+  function diagnose(e){
+    var target=e.target, url=e.filename || target && (target.src || target.href) || '';
+    var msg=e.message || (e.reason && e.reason.message) || '资源加载失败';
+    var local=!url || new URL(url,location.href).origin===location.origin;
+    w.__runtimeErr={message:msg,line:e.lineno || 0};
+    if(w.ready || !local || /Script error\.?$/.test(msg) || /pandora-loader\.js/.test(url) ||
+      (e.lineno===1 && (!url || /\/index\.html(?:[?#]|$)/.test(url) || url===location.href))) return;
+    function show(){
+      var card=d.getElementById('errorCard');
+      if(card && !w.ready) card.hidden=false;
+    }
+    if(d.body) show(); else d.addEventListener('DOMContentLoaded',show);
+  }
+  w.addEventListener('error',diagnose,true);
+  w.addEventListener('unhandledrejection',diagnose);
+  if(!w.WeakRef){
+    w.WeakRef=function(o){ this.deref=function(){return o;}; };
+  }
+  if(!w.FinalizationRegistry){
+    w.FinalizationRegistry=function(){};
+    w.FinalizationRegistry.prototype.register=function(){};
+    w.FinalizationRegistry.prototype.unregister=function(){return false;};
+  }
+  var ctx=w.CanvasRenderingContext2D && w.CanvasRenderingContext2D.prototype;
+  if(ctx && !ctx.roundRect) ctx.roundRect=function(x,y,a,b,r){
+    r=Math.min(Math.abs(a)/2,Math.abs(b)/2,Math.max(0,Number(Array.isArray(r)?r[0]:r)||0));
+    this.moveTo(x+r,y);this.arcTo(x+a,y,x+a,y+b,r);this.arcTo(x+a,y+b,x,y+b,r);
+    this.arcTo(x,y+b,x,y,r);this.arcTo(x,y,x+a,y,r);this.closePath();
+  };
+  if(w.crypto && !w.crypto.randomUUID) w.crypto.randomUUID=function(){
+    var data=w.crypto.getRandomValues(new Uint8Array(16));
+    data[6]=(data[6]&15)|64;data[8]=(data[8]&63)|128;
+    return Array.prototype.map.call(data,function(n,i){
+      return ([4,6,8,10].indexOf(i)<0?'':'-')+('0'+n.toString(16)).slice(-2);
+    }).join('');
+  };
+})(window,document);
+</script>
+<script async id="ds233" src="https://wstatic-01-ali.233leyuan.com/common/skills/233-ds/sdk.js"></script>
+<script async id="ad233" src="https://cdn.233xyx.com/h5ad/metah5ad_v1.min.js"></script>

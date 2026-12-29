@@ -18,11 +18,11 @@ import {
   dispatch,
   storageError,
   startPractice,
-  restore,
+  restore, creditPublisher, milestones,
 
 } from './ui/session'
 import {
-  ui,
+  ui, info233,
   game,
   home,
   inspect,
@@ -38,7 +38,7 @@ import {
   statChange,
   deployedStats,
 } from './ui/views'
-import { initPlatform, platformBridge } from './platform/bridge'
+import { initPlatform, platformBridge, is233, runtime233 } from './platform/bridge'
 import { claim } from './ui/benefits'
 import { listenForPurchases, requestPurchase } from './ui/treasury'
 import type { Theme } from './core'
@@ -95,7 +95,9 @@ function draw() {
       showDropTargets(),
     )
 }
+const blocked=()=>is233 && !!runtime233()?.blocked()
 function render() {
+  if(blocked())return
   const panel = ui.inspect || ui.panel || s.phase
   const scroll = dialog.open && dialog.dataset.panel === panel ? dialog.scrollTop : 0
   dialog.dataset.panel = panel
@@ -292,7 +294,7 @@ function payout(spin = false) {
   // Render replaces the wallet and tiles. Only animate this roll on its own board.
   const lines = ui.lines, board = s
   requestAnimationFrame(() => {
-    if (ui.home || s !== board || (ui.lines !== lines && ui.lines.length)) return
+    if (blocked() || ui.home || s !== board || (ui.lines !== lines && ui.lines.length)) return
     if (goldGained > 0) flyCoins(goldGained, lines)
     if (summons.length && !prefs.reducedMotion) flySummons(summons)
   })
@@ -466,22 +468,62 @@ function place(i: number) {
   if (target >= 0) ui.inspect = 'unit:' + target
   render()
 }
+function savePreferences(){
+  mix()
+  try{localStorage.setItem('rl.preferences',JSON.stringify(prefs))}
+  catch{flash(t('save'))}
+  render()
+}
+async function socialAction(command:string){
+  const host=runtime233()
+  if(!host)return
+  const entry=ui.home, phase=s.phase
+  try{
+    if(command==='sync')return await host.login()
+    if(command==='creator')return await host.creator()
+    if(command==='activity')return await host.activity()
+    const sharing=command==='share'
+    const text=sharing?await host.share(ui.home?milestones.bestWave:s.wave):await host.rank()
+    if(!text || blocked() || entry!==ui.home || phase!==s.phase || ui.panel)return
+    if(typeof text!=='string')return flash(text.text)
+    info233.title=sharing?'长按复制战绩':'军团波次榜'
+    info233.text=text
+    ui.panel='info233'
+    render()
+  }catch(error){host.failed(error);if(!blocked())flash('暂时无法连接 233 乐园，请稍后重试。')}
+}
 let waiting=false
 function action(cmd: string) {
   const [k, id, dir] = cmd.split(':'),
     i = +id
-  if (ui.spinning || waiting) return
-  if (import.meta.env.VITE_CHANNEL === 'taptap_h5') {
+  if (ui.spinning || waiting || blocked()) return
+  if(is233){
+    if(k==='identity'||(k==='play' && !ui.panel)){
+      ui.panel=k==='play'?'modes':k
+      return render()
+    }
+    if(['share','sync','rank','creator','activity'].includes(k)){
+      void socialAction(k)
+      return
+    }
+    if(k==='pref' && ['mute','reducedMotion','reducedFlash'].includes(id)){
+      const key=id as 'mute'|'reducedMotion'|'reducedFlash'
+      prefs[key]=!prefs[key]
+      return savePreferences()
+    }
+  }
+  if (is233 || import.meta.env.VITE_CHANNEL === 'taptap_h5') {
     if(k==='benefits'){
       ui.panel=k
       return render()
     }
-    if(['shortcut','confirmGuide','friends','supply','gold','refill','bonus','revive'].includes(k)){
+    if((!is233 && ['shortcut','confirmGuide','friends'].includes(k)) || ['supply','gold','refill','bonus','revive'].includes(k)){
       waiting=true
       const balance=s.meta.shards
       void claim(k,!ui.home).then(result=>{
+        if(blocked())return
         if(result==='guide') ui.panel='guide'
-        if(k==='confirmGuide') ui.panel='benefits'
+        if(!is233 && k==='confirmGuide') ui.panel='benefits'
         if(k==='revive' && result) {resetSelection();arena.load();ui.lines=[]}
         render()
         if(!result) flash(t(storageError?'save':'gift.failed'))
@@ -554,10 +596,13 @@ function action(cmd: string) {
       ui.bp = i
       break
     case 'privacy':
+      if(is233)return
       return platformBridge.openExternalUrl('https://256btc.com/privacy/?lang=' + lang)
     case 'feedback':
+      if(is233)return
       return platformBridge.openExternalUrl('https://256btc.com/support/')
     case 'rate':
+      if(is233)return
       return platformBridge.rate()
     case 'claim':
       return run({ type: 'CLAIM_DAILY_CHECKIN', timestamp: Date.now() })
@@ -660,6 +705,7 @@ function action(cmd: string) {
     case 'endless':
       return run({ type: 'ENTER_ENDLESS' })
     case 'share':
+      if(is233)return
       void platformBridge
         .shareCard(
           document
@@ -817,6 +863,10 @@ dialog.addEventListener('input', (e) => {
 })
 dialog.addEventListener('change', (e) => {
   const el = e.target as HTMLSelectElement
+  if(is233 && (el.dataset.volume==='bgm'||el.dataset.volume==='sfx')){
+    prefs[el.dataset.volume]=Number(el.value)
+    return savePreferences()
+  }
   if (el.id === 'language') {
     language(el.value)
     toast.hidden = true
@@ -859,7 +909,7 @@ window.addEventListener('reellegion-phase', (e) => {
   background = (e as CustomEvent).detail !== 'active'
 })
 function update(dt: number) {
-  if (background) return
+  if (blocked() || background) return
   if (document.hidden || ui.panel === 'pause') return
   if (!ui.home && s.phase === 'combat' && dialog.open) return
   if (arena.step(dt, ui.speed)) {
@@ -920,12 +970,12 @@ function loop(now: number) {
   last = now
   try {
     update(dt)
-    if (!background && !document.hidden && !isResult() && ui.panel !== 'pause') draw()
+    if (!blocked() && !background && !document.hidden && !isResult() && ui.panel !== 'pause') draw()
   } catch (error) {
     console.error(error)
   }
 }
-Object.assign(window, {
+if(!is233) Object.assign(window, {
   render_game_to_text: () =>
     JSON.stringify({
       mode: ui.home ? 'home' : s.phase,
@@ -957,9 +1007,29 @@ Object.assign(window, {
   },
 })
 async function boot() {
-  await initPlatform()
+  if(is233){
+    for(const type of ['click','pointerdown','pointerup','pointermove','keydown','input','change','cancel','touchstart','wheel']){
+      window.addEventListener(type,e=>{
+        if(!blocked())return
+        e.stopImmediatePropagation()
+        if(e.cancelable)e.preventDefault()
+      },{capture:true,passive:false})
+    }
+    window.addEventListener('p233limit',()=>{
+      cancelGesture()
+      if(blocked()){
+        if(dialog.open)dialog.close()
+        document.getAnimations?.().forEach(a=>a.pause())
+      }else if(window.ready)render()
+    })
+    window.addEventListener('p233change',()=>{
+      if(window.ready && !blocked() && !ui.spinning && !waiting &&
+        (ui.home || s.phase!=='combat'))render()
+    })
+  }
+  await initPlatform(creditPublisher,id=>!!s.meta.receipts[id])
   restore()
-  if(import.meta.env.VITE_CHANNEL!=='taptap_h5')
+  if(!is233 && import.meta.env.VITE_CHANNEL!=='taptap_h5')
     listenForPurchases(()=>{if(ui.home || !ui.spinning && s.phase!=='combat') render()},flash)
   // Keep the home screen usable on slow storage, but never signal ready with vector art.
   const preview = setTimeout(render, 250)

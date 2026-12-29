@@ -7,12 +7,12 @@ import {
   type Action,
   type BattleReplay,
 } from '../core'
-import { platformBridge } from '../platform/bridge'
+import { platformBridge, is233, runtime233 } from '../platform/bridge'
 import { shouldReview } from '../platform/review'
 export const key = 'reellegion.v1'
 export const milestones = { installedAt: Date.now(), lastReviewPrompt: 0, bestWave: 1 }
 const started = performance.now()
-const fresh = () => ({ peak: 0, fused: 0, shards: 0, mvp: 0 })
+const fresh = () => ({ ...(is233 ? {wins:0} : {}), peak: 0, fused: 0, shards: 0, mvp: 0 })
 export let summary = fresh(),
   state = createState(),
   storageError = false
@@ -34,7 +34,9 @@ export function restore() {
           if (Number.isSafeInteger(record.report[k])) summary[k] = record.report[k]
       }
       if (Array.isArray(record.history))
-        history = record.history.filter(
+        history = record.history.map((x:typeof summary) =>
+          is233 && x && x.wins===undefined ? {...x,wins:0} : x
+        ).filter(
           (x: typeof summary) =>
             x &&
             Object.keys(fresh()).every((k) => Number.isSafeInteger(x[k as keyof typeof summary])),
@@ -56,7 +58,8 @@ function persist(next: typeof state, report: typeof summary, stack: typeof histo
     platformBridge.mirrorSave(raw)
   } catch {}
 }
-export function dispatch(action: Action): ReturnType<typeof applyAction>['events'] | null {
+export function dispatch(action: Action, adRequest?: string): ReturnType<typeof applyAction>['events'] | null {
+  if (adRequest && state.meta.receipts[adRequest]) return null
   const delivery = storeEnabled && (action.type==='GRANT_IAP' || action.type==='RESTORE_ENTITLEMENTS')
   if(delivery && state.practice){
     const practice=state
@@ -80,6 +83,7 @@ export function dispatch(action: Action): ReturnType<typeof applyAction>['events
     state = nextState
     return events
   }
+  if (adRequest) nextState.meta.receipts[adRequest] = true
   let report = { ...summary },
     stack = history.slice()
   if(growthEnabled && action.type==='GRANT_VIDEO' && action.slot==='bonus') report.shards*=2
@@ -95,6 +99,7 @@ export function dispatch(action: Action): ReturnType<typeof applyAction>['events
     if (event.type === 'shards') report.shards = Number(event.shards)
     if (event.type === 'battle') {
       const replay = event.replay as BattleReplay
+      if (is233 && replay.winner==='left') report.wins=(report.wins??0)+1
       const damage = replay.damage.slice(0, state.army.length)
       replay.initial[0].units.forEach((u, i) => {
         if (u.echoOf !== undefined) damage[u.echoOf] += replay.damage[i]
@@ -115,6 +120,9 @@ export function dispatch(action: Action): ReturnType<typeof applyAction>['events
     storageError = true
     if (metaOnly || delivery || action.type==='SET_THEME' || (growthEnabled && ['GRANT_GROWTH','GRANT_VIDEO','REVIVE_RUN'].includes(action.type))) return null
   }
+  if (is233 && !storageError && previous.phase!==nextState.phase &&
+      (nextState.phase==='cleared'||nextState.phase==='defeat'))
+    void runtime233()?.submit(nextState.wave,report.wins??0)
   state = nextState
   summary = report
   history = stack
@@ -125,3 +133,18 @@ export function startPractice() {
   state = { ...temp, practice: state }
 }
 
+
+// Publisher rewards have no gameplay action. Use the same one-write commit as dispatch.
+export function creditPublisher(receipt:string, amount:number) {
+  if (state.practice || state.meta.receipts[receipt] || !Number.isSafeInteger(amount) || amount<=0) return false
+  // A gameplay undo must never roll back an acknowledged delivery.
+  const credit = (meta:typeof state.meta) => ({
+    ...meta,shards:meta.shards+amount,receipts:{...meta.receipts,[receipt]:true as const}
+  })
+  const next={...state,meta:credit(state.meta),undo:state.undo.map(row=>({...row,meta:credit(row.meta)}))}
+  if (![next,...next.undo].every(row=>Number.isSafeInteger(row.meta.shards)))return false
+  try { persist(next,summary,history) }
+  catch { storageError=true; return false }
+  state=next
+  return true
+}

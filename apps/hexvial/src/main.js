@@ -9,7 +9,7 @@ import {platform} from './platform/buyout.js'
 import {STEAM_DEMO,RATE_URL,IOS_FREE_TRIAL,QA_HOOK} from './config.js'
 import {isLocked,canPlayMode,canAdvanceAct,normalizeStoreState} from './core/entitlement.js'
 
-const key=STEAM_DEMO?'hexvial.demo.v1':'hexvial.v1',main=document.querySelector('main'),overlay=document.getElementById('overlay')
+const key=platform.p233?'hexvial.233.ad.v1':STEAM_DEMO?'hexvial.demo.v1':'hexvial.v1',main=document.querySelector('main'),overlay=document.getElementById('overlay')
 const native=window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.hexvial
 const fx=effects(document.getElementById('dust'))
 const template=id=>document.getElementById(id).innerHTML
@@ -25,7 +25,7 @@ function read() {
   }
   return null
 }
-let profile=restore(read(),Date.now())
+let profile=platform.p233?p233Restore(read()):restore(read(),Date.now())
 if(STEAM_DEMO && profile.run && (profile.run.act!==1 || !profile.run.demo)) profile.run=null
 let lang=codes.includes(profile.lang)?codes.indexOf(profile.lang):platform.cn?1:
   locale(Array.from(navigator.languages||[]).concat(navigator.language))
@@ -40,11 +40,12 @@ const allowedRun=game=>allowedMode(game.mode) && (!trialLocked() || (game.act===
 const audio=orchestra(()=>profile)
 const sound=audio.sound
 const online=()=>run && run.mode==='online'
-const date=()=>new Date().toISOString().slice(0,10)
+const date=()=>new Date(Date.now()+(platform.p233?28800000:0)).toISOString().slice(0,10)
 const save=()=>{
   if(run && run.practice) return
   profile.lang=codes[lang]
   profile.run=savedRun(profile.run,run)
+  if(platform.p233) return p233Commit(profile)
   const raw=JSON.stringify(profile)
   try {localStorage.setItem(key,raw)} catch(_){}
   try {platform.write(key,raw)} catch(_){}
@@ -64,7 +65,7 @@ function resize() {
   if(!w || !h)return
   wide=w/h>1.15
   document.body.classList.toggle('wide',wide)
-  const board=wide && (pact || (run && (finishing || !['RELIC_PICK','END','STAKE'].includes(run.phase))))
+  const board=wide && (platform.p233 || pact || (run && (finishing || !['RELIC_PICK','END','STAKE'].includes(run.phase))))
   document.documentElement.style.fontSize=(board?Math.min(w/1280,h/720):Math.min(w/390,h/844))+'px'
   if(canvasSize!==innerWidth+','+innerHeight) {
     canvasSize=innerWidth+','+innerHeight
@@ -133,6 +134,7 @@ function tickPact(now) {
   if(elapsed>850 || (profile.motion && elapsed>340)) finishPact()
 }
 function title() {
+  if(platform.p233) return p233Home()
   main.className='title'
   const locked=trialLocked()
   if(locked) main.classList.add('trial')
@@ -310,7 +312,7 @@ function relicIcon(id) {
   const n=RELICS.indexOf(id)
   return icon(n<=2?'relic'+n:['goblet','item2','item4','heart','item3','item8','item1','relics','item7','item5','daily','item2','item9','item3','lucky','item3','item4','endless','item8','item6','relics'][n-3])
 }
-const video=(key,label)=>platform.cn&&!online()?button(key,'▷ '+t('video')+' · '+label,'pill reroll'):''
+const video=(key,label)=>(platform.p233?platform.ads():platform.cn)&&!online()?button(key,'▷ '+t('video')+' · '+label,'pill reroll'):''
 function portrait(i,state) {
   return '<span class="portrait '+state+'"><img class="face '+state+'" alt="'+(online()?t('hero'):t('b'+i))+'" src="'+imageURL('boss'+i)+'"></span>'
 }
@@ -344,6 +346,10 @@ function result() {
   const finale=win && s.phase==='END' && !s.demo && s.act===4 && ['story','daily'].includes(s.mode)
   const goodbye=win && !online() && !s.p[1].hp?farewell(s.act-1):''
   const content=finale?epilogue(s):goodbye+'<div class="results"><section class="winhead"><h1>'+actLabel(s.act)+' '+t(win?'win':'lose')+'</h1>'+s.turns+' '+t('turns')+'　·　'+s.wins+' '+t('streak')+'</section><section class="cards'+(pick?'':' summary')+'">'+cards+'</section></div>'
+  if(platform.p233 && s.phase==='END') {
+    main.innerHTML=content+p233Social(false)+'<div class="loot">'+footer+'</div>'
+    return
+  }
   main.innerHTML=content+'<div class="loot">'+footer+(win?round('share'):'')+'</div>'
 }
 function render() {
@@ -398,6 +404,7 @@ function settings() {
     (run?button('home',t('home')):button('share',icon('share')+t('share')))
 }
 function popup(id) {
+  if(platform.p233 && p233Panel(id)) return
   modal=id
   const option=(prefix,v,i)=>button(prefix+i,v)
   let content='',heading=['room','wait','emotes'].includes(id)?'online':id
@@ -594,7 +601,8 @@ function dispatch(a,remote=false) {
   }
   finishing=!!effect && ['RELIC_PICK','END','STAKE'].includes(run.phase)
   schedule(hold)
-  save()
+  const saved=save()
+  if(platform.p233 && saved && !run.practice && run.phase==='END' && prev.phase!=='END') platform.submit(run)
   render()
   if(stopFrames) {
     main.classList.add('still')
@@ -638,6 +646,7 @@ function click(k) {
     const target=main.querySelector('.spot')
     if(!target || (k!==target.dataset.do && k!=='skipTut' && !(k==='skip' && run.tutorial===1))) return
   }
+  if(platform.p233 && p233Click(k)) return
   if(/^lang\d/.test(k)) {lang=Number(k.slice(4));save();render();popup('');return}
   if(/^num\d/.test(k)) {code=(code+k.slice(3)).slice(0,8);return popup('join')}
   if(/^emoji\d/.test(k)) {room.emote(Number(k.slice(5)));return popup('')}
@@ -777,7 +786,7 @@ function tick(now) {
   requestAnimationFrame(tick)
   const dt=Math.min(50,now-last)
   last=now
-  if(document.hidden)return
+  if(document.hidden || (platform.p233 && platform.restricted))return
   if(startupFrames<2) {
     if(++startupFrames===1) resize()
     else signalReady()
@@ -846,6 +855,7 @@ if(QA_HOOK) window.addEventListener('load',()=>{
   })
 },{once:true})
 // End QA snapshot
+if(platform.p233) platform.startServices()
 render()
 save()
 requestAnimationFrame(tick)
@@ -854,6 +864,7 @@ function signalReady() {
   resize()
   if(readySent || !main.firstElementChild || !main.clientWidth || !main.clientHeight) return
   readySent=true
+  if(platform.p233) window.ready=true
   document.documentElement.dataset.ready='hexvial-ready'
   if(native) native.postMessage({type:'ready'})
 }

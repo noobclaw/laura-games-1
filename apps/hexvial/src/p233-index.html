@@ -1,0 +1,226 @@
+<!doctype html>
+<html lang="zh-Hans"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1, user-scalable=no">
+<title>魔药酒馆对决</title>
+<link rel="icon" href="data:,">
+<script>
+(function(w){
+  w.ready=false
+  for(const name of ['goBackResult','nativeLogin','updateProductList','payResult','invocation','backToWeb','refreshUI','handlePageStatus']){
+    if(typeof w[name]!=='function'){
+      w[name]=function(){}
+      w[name].__jsb_null_fun=true
+    }
+  }
+  function report(e){
+    const url=e.filename||e.target.src||e.target.href||''
+    const message=e.message||'资源加载失败'
+    w.__runtimeErr={message:message.slice(0,140),line:e.lineno||0}
+    if(w.ready || /Script error\.|pandora-loader\.js/.test(message+' '+url)
+        || (url && new URL(url,location.href).origin!==location.origin)
+        || (e.lineno===1 && (!url || /index\.html|\/(?!.)/.test(url)))) return
+    function show(){
+      const card=document.getElementById('errorCard')
+      card.hidden=false
+      card.querySelector('p').textContent=message+' · '+(url.split('/').pop()||'首页').split('?')[0]
+    }
+    if(document.body && document.getElementById('errorCard')) show()
+    else document.addEventListener('DOMContentLoaded',show,{once:true})
+  }
+  w.addEventListener('error',report,true)
+  if(!w.globalThis) w.globalThis=w
+  if(!w.WeakRef) w.WeakRef=class {constructor(value){this.value=value} deref(){return this.value}}
+  if(!w.FinalizationRegistry) w.FinalizationRegistry=class {register(){} unregister(){return false}}
+  const proto=CanvasRenderingContext2D.prototype
+  if(!proto.roundRect) proto.roundRect=function(x,y,a,b,r){
+    r=Math.min(Math.abs(a)/2,Math.abs(b)/2,Math.max(0,Number(Array.isArray(r)?r[0]:r)||0))
+    this.moveTo(x+r,y)
+    this.arcTo(x+a,y,x+a,y+b,r);this.arcTo(x+a,y+b,x,y+b,r)
+    this.arcTo(x,y+b,x,y,r);this.arcTo(x,y,x+a,y,r);this.closePath()
+  }
+  if(!crypto.randomUUID) crypto.randomUUID=function(){
+    const bytes=crypto.getRandomValues(new Uint8Array(16))
+    bytes[6]=bytes[6]&15|64;bytes[8]=bytes[8]&63|128
+    return Array.from(bytes,(b,i)=>([4,6,8,10].includes(i)?'-':'')+b.toString(16).padStart(2,'0')).join('')
+  }
+})(window)
+</script>
+<script async id="ds233" src="https://wstatic-01-ali.233leyuan.com/common/skills/233-ds/sdk.js"></script>
+<script async id="ad233" src="https://cdn.233xyx.com/h5ad/metah5ad_v1.min.js"></script>
+<link rel="stylesheet" href="style.css">
+<style>
+[hidden]{display:none!important}
+#playLimit,#errorCard{position:fixed;inset:0;z-index:90;background:#071e22fa;text-align:center;padding:36vh 7vw 0;font:600 18px/1.6 "PingFang SC",sans-serif;color:#ffe8ad}
+#playLimit{z-index:100}
+.paused *{animation-play-state:paused!important}
+.logo{top:77rem;text-align:center;font:900 46rem/1.22 "Songti SC","STSong",serif;
+color:#ffe3a1;text-shadow:0 2rem #7e3e05,0 4rem #462304,0 5rem 12rem black;-webkit-text-stroke:.7rem #ffe198}
+.logo small{display:block;font:600 13rem/2 "PingFang SC",sans-serif;letter-spacing:4rem;color:#fff2d4;-webkit-text-stroke:0}
+.title .gear{right:16rem;top:13rem}
+.tavern,.community,.identity,.partners,.loot{display:flex;justify-content:center;align-items:center}
+.identity,.community button,.partners button{background:linear-gradient(#163538f5,#071b21f5);border:1rem solid #ce9a4b;box-shadow:0 3rem 8rem #020a0d;border-radius:24rem;min-height:44rem}
+.identity{position:absolute;top:14rem;left:50%;transform:translateX(-50%);padding:3rem 16rem 3rem 5rem;gap:9rem;font-size:15rem}
+.identity span{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;max-width:146rem}
+.identity img{height:34rem;width:34rem;object-fit:cover;border-radius:50%;border:1rem solid var(--gold)}
+.community,.partners{position:absolute;width:100%;bottom:98rem;gap:8rem}
+.community button,.partners button{font-size:14rem;padding:0 12rem}
+.community .due:after{content:'';position:absolute;background:#ed4223;width:10rem;height:10rem;border:1rem solid #ffdb8e;border-radius:50%;right:1rem;top:2rem}
+.partners{top:157rem;bottom:auto}
+.partners button{font-size:13rem}
+.title .play{bottom:150rem}
+.title .level{bottom:222rem}
+.title nav{bottom:10rem}
+.victory .community{bottom:105rem}
+.ending{inset:150rem 21rem 154rem}
+.panel button,.cards .reroll,.notice .pill{min-height:44rem}
+.panel .manual,.panel .manual *{-webkit-user-select:text;user-select:text}
+.panel .manual{padding:12rem;background:#030e14;border-radius:8rem;color:#ffe59b}
+.panel .calendar{display:grid;grid-template-columns:repeat(4,1fr);gap:6rem}
+.calendar div{border:1rem solid #87602f;background:#10282e;border-radius:9rem;padding:12rem 0;font-size:13rem;line-height:1.9}
+.calendar div:last-child{grid-column:span 2}
+.calendar b{display:block;color:#ffd879;font-size:17rem}
+.calendar .today{border-color:#ffdd80;background:#116050;box-shadow:inset 0 0 9rem #ffc45155}
+.calendar .claimed{color:#8be6cc}
+.panel button:disabled{opacity:.65}
+.wide .title{width:1280rem;height:720rem}
+.wide .title:before{background-size:cover;background-position:center 47%;mask-image:none;-webkit-mask-image:none;
+background-image:linear-gradient(90deg,#030d16ed 0%,#030d16ad 35%,transparent 70%),url(art/hall.webp)}
+.wide .title:after{content:'';position:absolute;inset:0 0 0 40%;background:url(art/title.webp) center 46%/cover;z-index:-1;
+-webkit-mask-image:linear-gradient(90deg,transparent,#000 24%,#000 94%,transparent)}
+.wide .title .logo{left:3%;width:44%;top:132rem;font-size:74rem}
+.wide .logo small{font-size:20rem}
+.wide .title .identity{left:25%}
+.wide .title .play{left:145rem;bottom:276rem;width:350rem;height:88rem}
+.wide .title .level{left:190rem;width:260rem;bottom:368rem}
+.wide .title nav{width:510rem;left:65rem;bottom:66rem;height:104rem}
+.wide .title nav button{font-size:21rem}
+.wide .title .community,.wide .partners{width:50%;bottom:192rem;gap:14rem}
+.wide .title .community button,.wide .partners button{font-size:19rem;padding:0 18rem;min-height:57rem}
+.wide .partners{top:auto;bottom:4rem}
+.wide .panel{width:min(88vw,450px);font-size:max(16px,16rem);padding:max(16px,21rem)}
+.wide .panel button{min-height:44px;font-size:max(15px,15rem)}
+.wide .panel p,.wide .calendar div,.wide .calendar b{font-size:max(14px,15rem)}
+.wide .panel h2{font-size:max(20px,24rem)}
+.wide .panel canvas{max-height:46vh}
+@media(orientation:landscape) and (max-height:500px){
+  .wide .title .community button,.wide .partners button,.wide .title .identity,.wide .title .round{min-height:44px}
+  .wide .title .round{width:44px}
+  .wide .title .community{bottom:179rem}
+  .wide .title nav{bottom:61rem}
+  .wide .title .partners{width:50%;left:50%;bottom:20rem}
+  .wide .notice .pill{min-height:44px;font-size:14px}
+}
+@supports not (aspect-ratio:1){
+  .bottle:before{position:static;display:block;padding-top:150%;content:''}
+  .bottle.hex:before,.bottle.elixir:before,.sample.bottle:before{position:static;display:block;content:''}
+  .bottle span{height:27.33%;font-size:17rem}
+  .lift{--scale:1.35}
+}
+.skipTut,.act-rule,.foe-bag button{min-height:44rem}
+.foe-bag button{width:44rem}
+body:not(.wide) .foe-bag{gap:2rem}
+body:not(.wide) .foe-bag~.tally{top:180rem}
+.panel .grid>div button{width:100%}
+.panel .grid>div button+button{margin-top:4rem}
+.wide .victory{width:1280rem;height:720rem}
+.wide .victory:before{background-size:cover;background-position:center 8%;right:610rem}
+.wide .results{inset:0;display:block}
+.wide .winhead{position:absolute;top:376rem;left:40rem;width:560rem;font-size:26rem}
+.wide .winhead h1{font-size:49rem}
+.wide .victory>.farewell{top:515rem;left:84rem;width:480rem;font-size:21rem}
+.wide .cards{position:absolute;top:36rem;right:70rem;width:510rem;gap:10rem}
+.wide .cards h2{font-size:26rem}
+.wide .cards .card{height:116rem;padding:12rem 32rem}
+.wide .cards .card strong{font-size:28rem;max-width:316rem}
+.wide .cards .card small{font-size:21rem}
+.wide .cards .card>svg:not(.frame){width:86rem;height:86rem}
+.wide .cards .reroll,.wide .summary button{height:83rem;font-size:24rem}
+.wide .cards.summary{top:95rem;gap:23rem;font-size:30rem}
+.wide .victory .community,.wide .victory .loot{width:600rem;right:26rem;bottom:168rem;gap:22rem}
+.wide .victory .community button{height:84rem;width:238rem;font-size:24rem}
+.wide .victory .loot{bottom:37rem}
+.wide .loot .framed{width:385rem;height:94rem;font-size:27rem}
+.wide .loot .round{width:82rem;height:82rem}
+.wide .ending{inset:24rem 70rem 272rem 698rem;gap:8rem}
+.wide .ending .medallions{margin:0}
+.wide .ending .farewell{width:100%}
+.wide .ending .scroll{padding:12rem}
+.wide .ending .scroll p,.wide .ending .farewell,.wide .ending small{font-size:18rem}
+@media(orientation:landscape) and (max-height:500px){
+  .wide .panel .grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .wide .panel{width:min(86vw,680px);padding:11px 14px;gap:5px}
+  .wide .panel .grid>div{display:flex;align-items:center;gap:3px}
+  .wide .panel .grid>div button{font-size:13px;padding:3px;flex:1}
+  .wide .panel .grid>div button+button{margin:0}
+  .wide .panel .grid>div button:first-child{min-width:105px}
+  .wide .panel .row{gap:12px}
+  .wide #overlay[data-view="settings"] .panel{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+  .wide #overlay[data-view="settings"] h2,.wide #overlay[data-view="settings"] [data-do="close"]{grid-column:span 2}
+  .wide .panel .row .mute{flex-basis:44px}
+  .wide .panel .row .meter{min-width:100px}
+  .wide .panel .meter{min-height:17px}
+  .wide .panel .manual{padding:4px}
+  .wide .panel canvas{max-height:35vh}
+  .wide .panel .calendar div{padding:3px;line-height:1.45}
+  .wide .panel .catalog{max-height:32vh}
+  .wide .act-rule,.wide .foe-bag button,.wide .skipTut,.wide .gear{min-height:44px;min-width:44px}
+  .wide .act-rule~.foe-bag{top:258rem;max-width:300rem}
+  .wide .gear{right:14rem;top:14rem}
+  .wide .coach{width:330rem}
+  .wide .game:not([data-step="1"]) .coach{left:944rem}
+  .wide .coach header,.wide .coach header b,.wide .coach p,.wide .skipTut{font-size:19rem}
+  .wide .title .identity,.wide .title .community button,.wide .title nav button{font-size:22rem}
+}
+.wide .victory>.farewell{pointer-events:none}
+.wide .loot .round{min-width:44px;min-height:44px}
+.wide .victory .community button,.wide .cards .reroll{min-height:44px}
+@media(orientation:landscape) and (max-height:500px){
+  .wide .title .level{left:64rem;width:500rem;bottom:368rem;height:44px;font-size:23rem}
+  .wide .title .logo{top:110rem}
+  .wide .title .logo small{display:none}
+  .wide .panel .legend,.wide .panel .cheat,.wide .panel .legend b{font-size:15px}
+  .wide .panel .row{min-height:44px}
+}
+/* Some embedded views expose zero CSS safe-area values even under a cutout. */
+@media(orientation:portrait) and (max-aspect-ratio:1/2){
+  #stage{overflow:visible;top:60px;bottom:35px;top:max(60px,env(safe-area-inset-top));bottom:max(35px,env(safe-area-inset-bottom))}
+  .panel{max-height:calc(100vh - 120px);margin-top:25px}
+  .title:before,.victory:before,.game:before{
+    left:calc(50% - 50vw);right:calc(50% - 50vw);top:-60px;bottom:-35px;
+    mask-image:none;-webkit-mask-image:none
+  }
+  .title .identity,.community button,.partners button,.panel button,.skipTut,.act-rule,.notice .pill,.cards .reroll{min-height:44px}
+  .round,.foe-bag button{min-height:44px;min-width:44px}
+  .title .play{bottom:158rem}
+  .title .level{bottom:230rem}
+  .title .community{bottom:100rem}
+  .title .logo{top:76rem}
+  .title .partners{top:160rem}
+  .foe-bag{max-width:99%;padding:2rem 3rem}
+  .foe-bag button{min-width:min(44px,11.4%);flex-shrink:1}
+  .foe-bag button svg{max-width:100%}
+  .act-rule{top:69rem}
+  .victory .community{bottom:106rem}
+}
+@media(orientation:landscape) and (max-height:500px){
+  #stage{left:47px;right:47px;bottom:22px;left:max(47px,env(safe-area-inset-left));right:max(47px,env(safe-area-inset-right));bottom:max(22px,env(safe-area-inset-bottom))}
+  .wide .title nav{bottom:56rem}
+  .wide .panel{max-height:calc(100vh - 48px);margin-bottom:20px}
+}
+</style>
+</head><body>
+<section id="playLimit" role="alert" hidden>233 乐园<p></p></section>
+<section id="errorCard" role="alert" hidden>酒馆暂时无法开启，请重新加载<p></p></section>
+<!--library--><!--items-->
+<template id="primary"><!--title0--></template>
+<template id="jadeFrame"><!--gameplay0--></template>
+<template id="grapeFrame"><!--gameplay1--></template>
+<template id="plain"><!--victory0--></template>
+<template id="selected"><!--victory1--></template>
+<img hidden id="trophy" src="art/victory.webp" alt="">
+<div id="stage"><main></main></div>
+<canvas id="dust" aria-hidden="true"></canvas>
+<div id="overlay"></div>
+<script src="config.js"></script>
+<script src="game.js"></script>
+</body></html>

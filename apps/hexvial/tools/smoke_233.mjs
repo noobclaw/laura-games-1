@@ -1,0 +1,445 @@
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import {playToResult,nextTurn,launch,serve,readSave,selector,controls,qa,ds,ad,sharp,standalone,fingerprint} from './browser_233.mjs'
+import {intercept} from './mock_233.mjs'
+
+const injected=process.argv.includes('--red')
+const server=await serve(),browser=await launch()
+const report={...fingerprint(),browser:browser.version(),cases:[],passed:false}
+const file=qa+(injected?'red.json':process.env.ONLY?'focused.json':process.argv.includes('--matrix')?'matrix.json':'smoke.json')
+const ua='Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148 paradise/17500'
+const forbidden='input,textarea,[contenteditable],a[href],[data-do="online"],[data-do="rate"],[data-do="invite"],[data-do="match"],[data-do="create"],[data-do="join"]'
+async function check(page){
+  assert.equal(await page.locator(forbidden).count(),0)
+  assert.equal(await page.isVisible('#errorCard'),false)
+  const issues=await page.evaluate(()=>{
+    const issues=[]
+    if(document.documentElement.scrollWidth>innerWidth || document.documentElement.scrollHeight>innerHeight) issues.push('document overflow')
+    const dialog=document.querySelector('.panel')
+    const container=dialog||document.querySelector('main')
+    if(dialog && dialog.querySelector('[data-do="skin0"]') && dialog.scrollHeight>dialog.clientHeight+1) issues.push('clipped theme panel')
+    if(dialog && dialog.querySelector('[data-do="sfx"]') && dialog.scrollHeight>dialog.clientHeight+1) issues.push('clipped settings panel')
+    for(const el of container.querySelectorAll('button,.fit,h1,.logo,.winhead,.card strong,.notice,.coach')){
+      const r=el.getBoundingClientRect()
+      if(!r.width) continue
+      const name=el.dataset.do||el.className
+      if(r.left < -1 || r.right>innerWidth+1 || (!dialog && (r.top< -1 || r.bottom>innerHeight+1))) issues.push(name+' outside')
+      if(el.matches('.fit,.card strong,.logo') && el.scrollWidth>el.clientWidth+2) issues.push(name+' clip '+el.textContent)
+      if(el.matches('button:enabled') && (!dialog || r.bottom<dialog.getBoundingClientRect().bottom) &&
+        !el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))) issues.push(name+' covered')
+    }
+    return issues
+  })
+  assert.deepEqual(issues,[])
+}
+async function rotate(page,width,height){
+  await page.setViewportSize({width,height})
+  await page.waitForFunction(({width,height})=>{
+    const box=document.querySelector('main').getBoundingClientRect()
+    return innerWidth===width && innerHeight===height &&
+      document.body.classList.contains('wide')===(width>height) && box.width<=width+1 && box.height<=height+1
+  },{width,height})
+}
+async function shot(page,name){
+  await check(page)
+  const png=await page.screenshot({path:qa+'qa-'+name+'.png'})
+  const stats=await sharp(png).stats()
+  assert(stats.channels[0].stdev>15)
+}
+async function scenario(name,mode,width,height,touch,fn){
+  if(process.env.ONLY && !process.env.ONLY.split(',').includes(mode)) return
+  const page=await browser.newPage({viewport:{width,height},hasTouch:touch,isMobile:touch,...(width===440?{userAgent:ua}:{})})
+  const current={name,mode,width,height,touch,errors:[],network:[],expectedFailures:[],passed:false}
+  report.cases.push(current)
+  page.setDefaultTimeout(12000)
+  page.on('pageerror',e=>current.errors.push(e.message))
+  page.on('console',m=>{
+    if(m.type()!=='error') return
+    if(mode==='blocked' && [ds,ad].includes(m.location().url) && m.text().includes('ERR_BLOCKED_BY_CLIENT')) current.expectedFailures.push(m.text())
+    else current.errors.push(m.text())
+  })
+  page.on('requestfailed',r=>{
+    if(mode==='blocked' && [ds,ad].includes(r.url())) current.expectedFailures.push(r.url())
+    else current.errors.push(r.url().split('?')[0]+' '+r.failure().errorText)
+  })
+  page.on('response',r=>{
+    if(r.status()>=400) current.errors.push(r.status()+' '+r.url().split('?')[0])
+    if([ds,ad].includes(r.url())) current.network.push([r.url(),r.status()])
+  })
+  try{
+    if(mode==='plain' || mode==='calendar') await standalone(page)
+    else if(mode!=='live') await intercept(page,mode)
+    if(mode==='settlement') await page.clock.setFixedTime(new Date(Date.UTC(2026,11,22,4)))
+    if(mode==='calendar') await page.clock.setFixedTime(new Date(Date.UTC(2026,0,1,15,59)))
+    if(mode==="timeout") await page.clock.install()
+    await page.goto(server.url)
+    await page.waitForFunction(()=>window.ready===true)
+    assert.deepEqual(await page.evaluate(()=>[innerWidth,innerHeight,document.documentElement.lang]),[width,height,'zh-Hans'])
+    assert.equal(await page.locator('.play .fit').textContent(),injected?'故意错误':'开始游戏')
+    assert.equal(await page.locator('.logo').first().textContent().then(s=>s.startsWith('魔药酒馆对决')),true)
+    if(mode==='limited') assert.equal(await page.isVisible('#playLimit'),true)
+    else await check(page)
+    await fn(page,controls(page,touch),current)
+    await check(page)
+    assert.deepEqual(current.errors,[])
+    current.passed=true
+    console.log('PASS',name)
+  }catch(e){
+    current.error=e.message.slice(0,1400)
+    await page.screenshot({path:qa+(injected?'red':'failure-'+name)+'.png'})
+    console.error('FAIL',name,current.error,current.errors)
+  }finally{await page.close()}
+}
+async function viewport(width,height,touch){
+  await scenario(width+'x'+height,'plain',width,height,touch,async(page,{tap,lesson,wait})=>{
+    await shot(page,'home-'+width+'x'+height)
+    await lesson()
+    await nextTurn(page)
+    assert.equal((await readSave(page)).done,true)
+    if(await page.isVisible('.victory')){
+      await tap('claim')
+      await wait('[data-do="force"]:enabled')
+    }
+    await shot(page,'battle-'+width+'x'+height)
+    await tap('settings')
+    await tap('home')
+    await tap('day')
+    assert.equal((await readSave(page)).gold,0)
+    await tap('collect')
+    assert.equal(await page.locator('.claimed').count(),1)
+    assert.equal(await page.locator(selector('collect')).isDisabled(),true)
+    assert.equal((await readSave(page)).gold,5)
+    assert.equal(await page.locator(selector('double')).count(),0)
+    await tap('close')
+    await tap('relics')
+    await tap('skin')
+    await shot(page,'shop-'+width+'x'+height)
+    assert.equal(await page.locator('[data-do^="unlockSkin"]').count(),0)
+    await tap('close')
+    await tap('settings')
+    await tap('sfx')
+    await tap('motion')
+    await check(page)
+    const saved=await readSave(page)
+    assert.equal(saved.sfxOff,true)
+    assert.equal(saved.motion,true)
+    await page.reload()
+    await wait('.play')
+    assert.deepEqual(await readSave(page),saved)
+    assert.equal(await page.locator('.play .fit').textContent(),'继续游戏')
+    assert.equal(await page.locator('.due').count(),0)
+    await tap('day')
+    assert.equal(await page.locator('.claimed').count(),1)
+    assert.equal((await readSave(page)).checks,1)
+    await tap('close')
+    await tap('play')
+    await wait('main.game')
+    assert.equal((await readSave(page)).run.turns,saved.run.turns)
+  })
+}
+const run=(mode,fn)=>scenario(mode,mode,440,956,true,fn)
+try{
+  if(injected) await run('plain',async()=>{})
+  else{
+    if(!process.argv.includes("--matrix")) for(const args of [[390,844,true],[440,956,true],[1280,720,false],[1024,600,false],[844,390,true]]) if(!process.env.WIDTH || args[0]===+process.env.WIDTH) await viewport(...args)
+    if(!process.argv.includes("--matrix")) await run('live',async(page,{tap,wait},current)=>{
+      assert.deepEqual(current.network.sort(),[[ds,200],[ad,200]].sort())
+      assert.equal(await page.evaluate(()=>typeof window['233DS'].init==='function' && typeof window.MetaH5Ad.isAdSupport==='function'),true)
+      await shot(page,'live-cdn-440x956')
+      await tap('play');await tap('skipPact');await wait('.spot')
+      await tap('mixNow');await wait('.tray .spot')
+      assert.equal((await readSave(page)).run.phase,'PLAYER_TURN')
+    })
+    const calls=(page,key)=>page.evaluate(k=>window.calls.filter(v=>v[0]===k),key)
+    const emit=(page,...args)=>page.evaluate(args=>window.MetaH5Ad.emit(...args),args)
+    const restriction=(page,reason)=>page.evaluate(r=>window.host.status(r),reason)
+    await run('blocked',async(page,{tap,wait},current)=>{
+      assert.equal(current.expectedFailures.filter(s=>s.startsWith('https:')).length,2)
+      assert.equal(await page.evaluate(()=>typeof window['233DS']),'undefined')
+      await tap('day');await tap('collect')
+      assert.equal(await page.locator(selector('double')).count(),0)
+      await tap('close');await tap('endless')
+      await wait('[data-do="force"]:enabled');await tap('force')
+      await page.waitForFunction(()=>JSON.parse(localStorage.getItem('hexvial.233.ad.v1')).run.turns===1)
+      assert.equal((await readSave(page)).gold,5)
+    })
+    await run('outside',async(page,{tap,wait})=>{
+      await tap('share');await tap('send')
+      assert.deepEqual(await calls(page,'share'),[['share',true]])
+      assert.equal(await page.locator('.manual').isVisible(),true)
+      assert.deepEqual(await calls(page,'login'),[])
+      await tap('close');await tap('day');await tap('collect')
+      assert.equal(await page.locator(selector('double')).count(),0)
+      await tap('close');await tap('daily');await tap('goDaily')
+      await wait('main.game')
+      assert.equal((await readSave(page)).run.mode,'daily')
+      await tap('settings');await tap('home')
+      assert.deepEqual(await calls(page,'login'),[])
+      await tap('rank')
+      await page.waitForFunction(()=>window.calls.some(x=>x[0]==='rank'))
+      assert.deepEqual(await calls(page,'login'),[['login']])
+      assert.deepEqual(await calls(page,'rank'),[['rank','17']])
+    })
+    await run('inside',async(page,{tap,wait})=>{
+      await wait('.partners [data-do="activity"]')
+      assert.deepEqual(await page.evaluate(()=>window.calls.slice(0,2)),[['listen'],['init',['appKey','cpId','gameId','gamePackageName'],1]])
+      assert.deepEqual(await calls(page,'login'),[['login']])
+      assert.deepEqual(await calls(page,'fetch'),[['fetch']])
+      assert.equal(await page.locator('.identity span').innerText(),'月影炼金师')
+      assert.equal(await page.locator('.identity img').getAttribute('src'),'https://avatar.invalid/test.webp')
+      await shot(page,'inside')
+      await tap('account');await wait('[data-do="sync"]');await tap('close')
+      await tap('creator');await tap('activity')
+      assert.deepEqual(await calls(page,'creator'),[['creator']])
+      assert.deepEqual(await calls(page,'activity'),[['activity']])
+      await tap('day');await tap('collect')
+      assert.equal((await readSave(page)).gold,5)
+      for(const pair of [[-1,1],[0,0],[0,true]]){
+        await page.evaluate(pair=>window.MetaH5Ad.ready(...pair),pair)
+        assert.equal(await page.locator(selector('double')).count(),0)
+      }
+      await page.evaluate(()=>window.MetaH5Ad.ready(0,1))
+      await wait('[data-do="double"]')
+      await tap('double')
+      for(const status of [0,3]){
+        await emit(page,status)
+        await tap('double')
+        assert.equal((await readSave(page)).gold,5)
+        assert.equal(await page.evaluate(()=>window.adsLog.filter(x=>x[0]==='show').length),1)
+      }
+      await emit(page,1)
+      for(const args of [[2],[-1],[4,-1],[4,0,2],[null]]){
+        await tap('double')
+        await emit(page,...args)
+        assert.equal((await readSave(page)).gold,5)
+        assert.equal((await readSave(page)).requestIds.length,0)
+      }
+      await tap('double')
+      assert.equal(await page.evaluate(()=>window.adsLog.filter(x=>x[0]==='show' && x[1]===1).length),7)
+      await emit(page,4);await emit(page,4)
+      const after=await readSave(page)
+      assert.equal(after.gold,10)
+      assert.equal(after.requestIds.length,1)
+      assert.equal(after.day,after.double)
+      await page.reload()
+      await wait('.identity')
+      assert.deepEqual(await readSave(page),after)
+      await page.evaluate(()=>window.MetaH5Ad.ready(0,1))
+      await tap('day')
+      assert.equal(await page.locator(selector('double')).count(),0)
+      await tap('close');await tap('share');await tap('send')
+      assert.deepEqual(await calls(page,'share'),[['share',true]])
+      assert.deepEqual(await readSave(page),after)
+      await tap('close');await tap('relics');await tap('skin')
+      await tap('unlockSkin1')
+      await emit(page,4);await emit(page,4)
+      assert.deepEqual((await readSave(page)).skins,[0,1])
+      assert.equal((await readSave(page)).requestIds.length,2)
+      await tap('close')
+      assert.equal(await page.evaluate(()=>['goBackResult','nativeLogin','updateProductList','payResult','invocation','backToWeb','refreshUI','handlePageStatus'].every(k=>window[k].__jsb_null_fun===true)),true)
+      await page.evaluate(()=>window.host.fault())
+      assert.equal(await page.evaluate(()=>window.__runtimeErr.line),1)
+      assert.match(await page.evaluate(()=>window.__runtimeErr.message),/closeLoadingGame/)
+      assert.equal(await page.isVisible('#errorCard'),false)
+    })
+    await run('limited',async(page,{tap,wait})=>{
+      assert.equal(await page.isVisible('#playLimit'),true)
+      assert.equal((await calls(page,'login')).length,0)
+      await restriction(page,null)
+      await wait('[data-do="activity"]')
+      await tap('endless')
+      await wait('[data-do="force"]:enabled')
+      await tap('force')
+      const pending=await readSave(page)
+      assert.equal(pending.run.phase,'RESOLVING')
+      for(const reason of ['REAL_NAME_REQUIRED','PLAY_TIME_LIMIT','PLAY_TIME_CHECK_PENDING','PLAY_TIME_CHECK_FAILED']){
+        await restriction(page,reason)
+        assert.equal(await page.isVisible('#playLimit'),true)
+        const before=await page.evaluate(()=>[window.calls.length,window.adsLog.length])
+        await page.touchscreen.tap(395,40)
+        await page.keyboard.press('Escape')
+        await page.waitForTimeout(800) // exceed the normal 720ms impact timer
+        assert.deepEqual(await readSave(page),pending)
+        assert.deepEqual(await page.evaluate(()=>[window.calls.length,window.adsLog.length]),before)
+        assert.equal(await page.locator('.panel').count(),0)
+      }
+      await restriction(page,null)
+      await page.waitForFunction(()=>JSON.parse(localStorage.getItem('hexvial.233.ad.v1')).run.turns===1)
+      assert.equal(await page.isVisible('#playLimit'),false)
+    })
+    await run('restored',async(page,{tap,wait})=>{
+      await wait('[data-do="activity"]')
+      await tap('rank')
+      await wait('.panel section p')
+      assert.deepEqual(await page.locator('.panel section p').allInnerTexts(),['1　银月　230 分','—　新客　待结算'])
+      assert.deepEqual(await calls(page,'login'),[])
+      assert.deepEqual(await calls(page,'list'),[['list',1]])
+      await tap('close');await tap('tutorial');await tap('replayTut');await tap('skipTut')
+      await wait('.title')
+      assert.equal((await readSave(page)).done,false)
+    })
+    await run('publisher',async(page,{wait})=>{
+      await page.waitForFunction(()=>window.calls.filter(x=>x[0]==='GRANTED').length===2)
+      assert.deepEqual(await calls(page,'CLAIMING'),[['CLAIMING','one',0]])
+      assert.deepEqual(await calls(page,'recover'),[['recover','two']])
+      assert.deepEqual(await calls(page,'GRANTED'),[['GRANTED','one',7],['GRANTED','two',13]])
+      assert.equal((await readSave(page)).gold,13)
+      await page.reload()
+      await wait('[data-do="activity"]')
+      await page.waitForFunction(()=>window.calls.filter(x=>x[0]==='GRANTED').length===2)
+      assert.deepEqual((await readSave(page)).propsIds,['one','two'])
+      assert.equal((await readSave(page)).gold,13)
+      assert.deepEqual(await calls(page,'CLAIMING'),[])
+    })
+
+    await run('probe',async(page,{tap,wait})=>{
+      await wait('[data-do="activity"]')
+      await restriction(page,'PLAY_TIME_LIMIT')
+      await restriction(page,null)
+      assert.deepEqual(await page.evaluate(()=>window.adsLog),[['support',1],['support',1]])
+      await tap('day');await tap('collect')
+      await page.evaluate(()=>window.MetaH5Ad.ready(0,1))
+      assert.equal(await page.locator(selector('double')).count(),1)
+    })
+    await run('guest',async(page,{tap})=>{
+      assert.deepEqual(await calls(page,'fetch'),[])
+      assert.deepEqual(await calls(page,'login'),[])
+      await tap('account');await tap('sync');await tap('close')
+      assert.deepEqual(await calls(page,'fetch'),[['fetch']])
+      assert.equal(await page.locator('.identity span').innerText(),'星河')
+    })
+    await run('storage',async(page,{tap,wait})=>{
+      await wait('[data-do="activity"]')
+      await tap('day')
+      await page.evaluate(()=>window.host.failWrites(true))
+      await tap('collect')
+      assert.equal((await readSave(page)).gold,0)
+      assert.equal(await page.locator('.claimed').count(),0)
+      await page.evaluate(()=>window.host.failWrites(false))
+      await tap('collect');await tap('double')
+      await page.evaluate(()=>window.host.failWrites(true))
+      await emit(page,4)
+      assert.equal((await readSave(page)).gold,5)
+      assert.deepEqual((await readSave(page)).requestIds,[])
+      await page.evaluate(()=>window.host.failWrites(false))
+      await tap('double')
+      await restriction(page,'PLAY_TIME_LIMIT')
+      await emit(page,4)
+      await restriction(page,null)
+      assert.equal((await readSave(page)).gold,5)
+      await tap('double')
+      await emit(page,4)
+      assert.equal((await readSave(page)).gold,10)
+    })
+    await run('timeout',async(page,{tap,wait})=>{
+      await wait('[data-do="activity"]')
+      await tap('day');await tap('collect')
+      await tap('double')
+      assert.deepEqual(await page.evaluate(()=>window.adsLog.filter(x=>x[0]==="show")),[["show",1]])
+      await page.clock.fastForward(91000)
+      await emit(page,4)
+      assert.equal((await readSave(page)).gold,5)
+      assert.deepEqual((await readSave(page)).requestIds,[])
+      await tap('double');await emit(page,4)
+      assert.equal((await readSave(page)).gold,10)
+    })
+    await run('calendar',async(page,{tap})=>{
+      let gold=0
+      for(let n=0;n<8;n++){
+        if(n) await page.clock.setFixedTime(new Date(Date.UTC(2026,0,n+2,16)))
+        await tap('day')
+        assert.equal(await page.locator('.today').innerText().then(t=>t.split('\n')[0]),'第 '+(1+n%7)+' 天')
+        await tap('collect')
+        gold+=5*(1+n%7)
+        const profile=await readSave(page)
+        assert.equal(profile.checks,n+1)
+        assert.equal(profile.gold,gold)
+        assert.equal(await page.locator('.claimed').count(),n%7+1)
+        assert(await page.locator(selector('collect')).isDisabled())
+        await tap('close')
+      }
+      await tap('relics');await tap('skin');await tap('skin1')
+      assert.equal((await readSave(page)).gold,gold-50)
+      assert.deepEqual((await readSave(page)).skins,[0,1])
+      await page.reload()
+      assert.equal((await readSave(page)).skin,1)
+      assert.equal((await readSave(page)).gold,gold-50)
+    })
+    await run('revival',async(page,{tap})=>{
+      await tap('endless')
+      for(let i=0;i<80;i++){
+        await nextTurn(page)
+        if(await page.isVisible('[data-do="revive"]')) break
+        if(await page.isVisible('[data-do="stake"]')) await tap('stake')
+        else if(await page.isVisible('[data-do="claim"]')) await tap('claim')
+        else await tap('drink')
+      }
+      const prior=await readSave(page)
+      assert.equal(prior.run.phase,'END')
+      assert.equal(prior.run.winner,1)
+      assert.equal(prior.gold,prior.run.gold)
+      await tap('revive')
+      await emit(page,4);await emit(page,4)
+      const now=await readSave(page)
+      assert.equal(now.run.revived,true)
+      assert.equal(now.run.p[0].hp,2)
+      assert.equal(now.gold,0)
+      assert.equal(now.requestIds.length,1)
+      await page.reload()
+      assert.equal((await readSave(page)).run.revived,true)
+    })
+    await run('settlement',async(page,control,current)=>{
+      // The daily challenge has a built-in reproducible deck. Only the device date is controlled.
+      const {tap,wait}=control
+      await tap('daily')
+      await tap('goDaily')
+      assert.equal((await readSave(page)).run.date,'2026-12-22')
+      await playToResult(page,control)
+      assert.equal(await page.isVisible('[data-do="reroll"]'),true)
+      {
+        await rotate(page,844,390)
+        await shot(page,'relic-wide')
+        await rotate(page,440,956)
+        await shot(page,'relic')
+        await tap('reroll');await emit(page,4);await emit(page,4)
+        assert.equal((await readSave(page)).run.rerolled,true)
+        current.reroll=true
+        assert.equal((await readSave(page)).requestIds.length,1)
+        await tap('claim')
+      }
+      // A losing choice on the following act still settles prior wins.
+      for(let i=0;i<120;i++){
+        await nextTurn(page)
+        if(await page.isVisible('[data-do="home"]')) break
+        if(await page.isVisible('[data-do="claim"]')) await tap('claim')
+        else await tap('drink')
+      }
+      const {run:game,gold}=await readSave(page)
+      assert.equal(game.phase,'END')
+      assert(game.wins>=1)
+      current.wins=game.wins
+      assert.equal(gold,game.gold)
+      const scores=await calls(page,'submit')
+      current.scores=scores
+      assert.deepEqual(scores,game.wins?[['submit',game.wins*100+Math.max(0,99-Math.min(99,game.turns)),'17','END',gold]]:[])
+      assert.deepEqual(await calls(page,'login'),[['login']])
+      await shot(page,'end')
+      await rotate(page,844,390)
+      await shot(page,'end-wide')
+      await rotate(page,440,956)
+      await tap('rank')
+      assert.deepEqual(await calls(page,'rank'),[['rank','17']])
+      await tap('share');await tap('send')
+      assert.deepEqual(await calls(page,'share'),[['share',true]])
+      assert.equal((await readSave(page)).gold,gold)
+    })
+  }
+  if(!process.env.ONLY && !process.argv.includes('--matrix') && !injected) assert.equal(report.cases.length,19)
+  report.passed=report.cases.length>0 && report.cases.every(row=>row.passed)
+  assert(report.passed,'Failed scenarios: '+report.cases.filter(r=>!r.passed).map(r=>r.name))
+}finally{
+  fs.writeFileSync(file,JSON.stringify(report,null,2))
+  console.log(report.cases.filter(r=>r.passed).length+'/'+report.cases.length,'passed')
+  await browser.close()
+  server.close()
+}

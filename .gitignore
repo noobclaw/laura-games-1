@@ -39,3 +39,9 @@ build/
 *.apks
 decompiled/
 raw_competitor/
+
+# Local 233 channel tools, configuration and evidence
+.233-agent/
+/apps/hexvial/qa/p233/
+publish.json
+publish.env

@@ -15,3 +15,5 @@ qa/m5-shots/
 __pycache__/
 qa/m6-landscape-shots/
 qa/taptap-shots/
+dist-playgama/
+qa/playgama-shots/

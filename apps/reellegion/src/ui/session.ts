@@ -1,3 +1,4 @@
+import { pg } from '../platform/playgama'
 import {growthEnabled,storeEnabled} from '../core/channel'
 import {
   createState,
@@ -20,7 +21,7 @@ let history: ReturnType<typeof fresh>[] = [],
   locked = false
 export function restore() {
   try {
-    const raw = localStorage.getItem(key) || platformBridge.loadMirroredSave()
+    const raw = __PLAYGAMA__ ? pg!.read(key) : localStorage.getItem(key) || platformBridge.loadMirroredSave()
     if (raw) {
       const record = JSON.parse(raw)
       state = deserializeAndHealSave(raw)
@@ -50,11 +51,14 @@ function persist(next: typeof state, report: typeof summary, stack: typeof histo
   const save = JSON.parse(serializeSave(next))
   Object.assign(save.meta, milestones)
   const raw = JSON.stringify({ ...save, report, history: stack })
-  localStorage.setItem(key, raw)
+  if (__PLAYGAMA__) pg!.write(key, raw)
+  else {
+    localStorage.setItem(key, raw)
+    try {
+      platformBridge.mirrorSave(raw)
+    } catch {}
+  }
   storageError = false
-  try {
-    platformBridge.mirrorSave(raw)
-  } catch {}
 }
 export function dispatch(action: Action): ReturnType<typeof applyAction>['events'] | null {
   const delivery = storeEnabled && (action.type==='GRANT_IAP' || action.type==='RESTORE_ENTITLEMENTS')
@@ -104,10 +108,10 @@ export function dispatch(action: Action): ReturnType<typeof applyAction>['events
   }
   milestones.bestWave = Math.max(milestones.bestWave, nextState.wave)
   const now = Date.now()
-  const prompt = shouldReview(milestones, previous, nextState, now, performance.now() - started)
+  const prompt = !__PLAYGAMA__ && shouldReview(milestones, previous, nextState, now, performance.now() - started)
   try {
     persist(nextState, report, stack)
-    if (prompt && platformBridge.requestSystemReview()) {
+    if (!__PLAYGAMA__ && prompt && platformBridge.requestSystemReview()) {
       milestones.lastReviewPrompt = now
       persist(nextState, report, stack)
     }

@@ -12,7 +12,11 @@
     "verify:m2": "node scripts/verify-m2.mjs",
     "check:i18n": "node scripts/check-i18n.mjs",
     "check:channels": "node scripts/check-channel-purity.mjs",
-    "verify:m3": "node scripts/verify-m3.mjs"
+    "verify:m3": "node scripts/verify-m3.mjs",
+    "build:playgama": "node scripts/build-playgama.mjs",
+    "test:playgama": "vitest run tests/playgama.test.ts",
+    "verify:playgama": "node scripts/verify-playgama.mjs",
+    "media:playgama": "node scripts/gen-playgama-media.mjs"
   },
   "devDependencies": {
     "@types/node": "^22.15.0",

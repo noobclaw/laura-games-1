@@ -1,0 +1,135 @@
+@media (min-aspect-ratio: 1/1) {
+  .pg .arena {
+    --stat-size: clamp(11px, 1.2vw, 17px);
+  }
+  .pg :is(.badge, .enemyStats) span {
+    font-size: max(11px, 0.92em);
+  }
+  .pg .prepare .reserves {
+    min-width: 0;
+  }
+  .pg .prepare .reserves .bench {
+    min-width: 0;
+  }
+  .pg .synergy button {
+    min-width: 0;
+  }
+  .pg .actions button {
+    padding-inline: 1px;
+  }
+  .pg .charge {
+    font-size: max(11px, calc(var(--panel) * 0.047));
+  }
+  .pg header button.extra {
+    font-size: max(11px, 0.78em);
+  }
+}
+@media (min-width: 1440px) and (min-aspect-ratio: 1/1) {
+  .pg .game:not(.combat, .collapsed) {
+    --panel: min(28.5vw, 50vh);
+    grid-template-columns: var(--panel) 1fr;
+  }
+}
+.pg * {
+  -webkit-touch-callout: none;
+}
+.pg.frozen :is(main, dialog) *,
+.pg.frozen :is(main, dialog) *::before,
+.pg.frozen :is(main, dialog) *::after {
+  animation-play-state: paused !important;
+}
+.pg .perks {
+  grid-template-rows: auto;
+  grid-auto-flow: row;
+}
+.pg [role='switch'] {
+  width: 50px;
+  color: #bebdd4;
+}
+.pg [role='switch'][aria-checked='true'] {
+  background: #0f726c;
+  color: #afffe4;
+}
+.pg [role='slider'] {
+  width: 45%;
+  touch-action: none;
+  border: 0;
+  box-shadow: none;
+  background: linear-gradient(to right, #ffba46 var(--volume), #11132f var(--volume)) center/100%
+    7px no-repeat;
+}
+.pg [role='slider']::after {
+  content: '';
+  position: absolute;
+  left: clamp(0px, calc(var(--volume) - 10px), 100% - 20px);
+  top: calc(50% - 10px);
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: #ffe394;
+  box-shadow: 0 2px 0 2px #130b2c;
+}
+.pg .actions .guide:after,
+.pg .arrows .guide:after,
+.pg .slot.guide:after {
+  display: none;
+}
+.pg .badge {
+  bottom: 0;
+  width: 100%;
+  letter-spacing: -0.05em;
+}
+.pg .hint {
+  top: 1%;
+  padding: 0.2em 0.75em;
+}
+.pg .actions button.gold {
+  letter-spacing: -0.025em;
+}
+@media (min-aspect-ratio: 1/1) {
+  .pg .actions button.gold {
+    font-size: calc(var(--panel) * 0.051);
+  }
+}
+@media (max-aspect-ratio: 1/1) {
+  .pg .badge {
+    font-size: clamp(8px, 2.08vmin, 15px);
+  }
+  .pg .hint {
+    font-size: clamp(12px, 3vw, 20px);
+  }
+  .pg .actions button:is(.gold, .mint) {
+    font-size: clamp(13px, 3.75vw, 28px);
+  }
+  .pg .actions span {
+    display: block;
+  }
+  .pg .right,
+  .pg .machine,
+  .pg .progress {
+    min-width: 0;
+  }
+  .pg header:has(.extra) {
+    font-size: clamp(13px, 3.35vw, 24px);
+    gap: 3px;
+    padding-inline: 4px;
+  }
+  .pg header .extra {
+    flex: none;
+    font-size: max(11px, 0.8em);
+    padding-inline: 2px;
+  }
+  .pg header:has(.extra) .progress div {
+    display: none;
+  }
+  .pg header:has(.extra) .progress {
+    font-size: 0.88em;
+  }
+  .pg header:has(.extra) button:not(.extra) {
+    width: 9vw;
+    flex: none;
+  }
+  .pg .rim .owl small {
+    display: none;
+  }
+}

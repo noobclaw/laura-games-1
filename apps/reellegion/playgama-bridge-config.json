@@ -1,0 +1,30 @@
+{
+  "$schema": "https://bridge.playgama.com/v2/stable/schema.json",
+  "sendAnalyticsEvents": true,
+  "advertisement": {
+    "initialInterstitialDelay": 30,
+    "minimumDelayBetweenInterstitial": 60,
+    "interstitial": {
+      "disable": false,
+      "preloadOnStart": "wave_clear",
+      "placementFallback": "wave_clear",
+      "placements": [{ "id": "wave_clear" }, { "id": "run_end" }]
+    },
+    "rewarded": {
+      "disable": false,
+      "preloadOnStart": "supply",
+      "placementFallback": "supply",
+      "placements": [
+        { "id": "supply" },
+        { "id": "bonus_gold" },
+        { "id": "refill" },
+        { "id": "double_shards" },
+        { "id": "revive" }
+      ]
+    }
+  },
+  "device": {
+    "useBuiltInOrientationPopup": false,
+    "supportedOrientations": ["landscape", "portrait"]
+  }
+}

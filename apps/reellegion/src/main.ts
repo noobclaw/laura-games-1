@@ -11,8 +11,10 @@ import {
 } from './core'
 import { sprite, texture, preloadSprites } from './engine/sprites'
 import { Arena } from './engine/battleCanvas'
-import { mix, prefs, sound } from './engine/audio'
-import { t, lang, language } from './i18n'
+import { pg } from './platform/playgama'
+import { bindSettings } from './ui/playgamaSettings'
+import { setPlatformMute, loadAudioPrefs, mix, prefs, sound } from './engine/audio'
+import { t, lang, language, loadPlatformLanguage } from './i18n'
 import {
   state as s,
   dispatch,
@@ -121,7 +123,9 @@ function render() {
     dialog.scrollTop = scroll
   } else if (dialog.open) dialog.close()
   const canvas = document.querySelector<HTMLCanvasElement>('main #poster, dialog[open] #poster')
-  if (canvas) {
+  if (__PLAYGAMA__) {
+    if (canvas) void poster(canvas, true)
+  } else if (canvas) {
     const share = document.querySelector<HTMLButtonElement>(
       'main [data-act="share"],dialog[open] [data-act="share"]',
     )!
@@ -129,6 +133,10 @@ function render() {
     void poster(canvas, ui.hideSeed).then(() => {
       share.disabled = false
     })
+  }
+  if (pg) {
+    pg.gameplay(!ui.home && !isResult() && !['pause','settings'].includes(ui.panel))
+    adsVisible = pg.canReward()
   }
   if (storageError) flash(t('save'))
 }
@@ -207,6 +215,15 @@ function run(a: Action) {
   if (win) {
     ui.lines = (win.lines as { id: number }[]).map((l) => l.id)
     if (!ui.spinning) payout()
+  }
+  if (pg && !s.practice) {
+    if (a.type === 'RESOLVE_BATTLE') {
+      const win = arena.replay?.winner === 'left'
+      pg.level(win ? 'completed' : 'failed', before.wave)
+      if (s.phase === 'cleared') pg.achievement()
+      if (win && !isResult()) void pg.interstitial('wave_clear')
+    }
+    if (a.type === 'START_RUN' || s.wave > before.wave) pg.level('started', s.wave)
   }
   if (a.type === 'START_RUN' || s.phase === 'combat') ui.collapsed = false
   if (s.phase === 'combat') {
@@ -466,23 +483,34 @@ function place(i: number) {
   if (target >= 0) ui.inspect = 'unit:' + target
   render()
 }
-let waiting=false
+let waiting=false, adsVisible=false
+const blocked = () => __PLAYGAMA__ && (background || waiting || pg!.busy)
 function action(cmd: string) {
   const [k, id, dir] = cmd.split(':'),
     i = +id
-  if (ui.spinning || waiting) return
-  if (import.meta.env.VITE_CHANNEL === 'taptap_h5') {
+  if (ui.spinning || waiting || blocked()) return
+  if (pg && isResult() && (k === 'again' || k === 'home')) {
+    waiting = true
+    void pg.interstitial('run_end').finally(() => {
+      waiting = false
+      if (k === 'again') launch()
+      else { ui.home = true; resetSelection(); render() }
+    })
+    return
+  }
+  if (__PLAYGAMA__ || import.meta.env.VITE_CHANNEL === 'taptap_h5') {
     if(k==='benefits'){
       ui.panel=k
       return render()
     }
-    if(['shortcut','confirmGuide','friends','supply','gold','refill','bonus','revive'].includes(k)){
+    if(['supply','gold','refill','bonus','revive'].includes(k) ||
+        (!__PLAYGAMA__ && ['shortcut','confirmGuide','friends'].includes(k))){
       waiting=true
       const balance=s.meta.shards
       void claim(k,!ui.home).then(result=>{
-        if(result==='guide') ui.panel='guide'
-        if(k==='confirmGuide') ui.panel='benefits'
-        if(k==='revive' && result) {resetSelection();arena.load();ui.lines=[]}
+        if(!__PLAYGAMA__ && result==='guide') ui.panel='guide'
+        if(!__PLAYGAMA__ && k==='confirmGuide') ui.panel='benefits'
+        if(k==='revive' && result) {pg?.level('started',s.wave);resetSelection();arena.load();ui.lines=[]}
         render()
         if(!result) flash(t(storageError?'save':'gift.failed'))
         else if(s.meta.shards>balance) flash('◆ +'+(s.meta.shards-balance))
@@ -500,6 +528,23 @@ function action(cmd: string) {
     if(!dispatch({type:'SET_THEME',theme:id as Theme})) return reject()
     return render()
   }
+  if (!__PLAYGAMA__) switch (k) {
+    case 'privacy':
+      return platformBridge.openExternalUrl('https://256btc.com/privacy/?lang=' + lang)
+    case 'feedback':
+      return platformBridge.openExternalUrl('https://256btc.com/support/')
+    case 'rate':
+      return platformBridge.rate()
+    case 'share':
+      void platformBridge
+        .shareCard(
+          document
+            .querySelector<HTMLCanvasElement>('main #poster, dialog[open] #poster')!
+            .toDataURL('image/png'),
+        )
+        .catch(reject)
+      return
+  }
   switch (k) {
     case 'close':
     case 'resume':
@@ -515,6 +560,7 @@ function action(cmd: string) {
     case 'continue':
       ui.home = false
       ui.panel = ''
+      if (s.phase !== 'decree') pg?.level('started',s.wave)
       ui.nudge = s.tutorial === 'nudge'
       if (s.phase === 'combat') {
         ui.react = ''
@@ -541,6 +587,9 @@ function action(cmd: string) {
       break
     }
     case 'pause':
+      if (pg) pg.flush()
+      ui.panel = k
+      break
     case 'tree':
     case 'card':
     case 'codex':
@@ -553,12 +602,6 @@ function action(cmd: string) {
     case 'bp':
       ui.bp = i
       break
-    case 'privacy':
-      return platformBridge.openExternalUrl('https://256btc.com/privacy/?lang=' + lang)
-    case 'feedback':
-      return platformBridge.openExternalUrl('https://256btc.com/support/')
-    case 'rate':
-      return platformBridge.rate()
     case 'claim':
       return run({ type: 'CLAIM_DAILY_CHECKIN', timestamp: Date.now() })
     case 'node':
@@ -659,15 +702,6 @@ function action(cmd: string) {
       return run({ type: 'CHOOSE_DECREE', id })
     case 'endless':
       return run({ type: 'ENTER_ENDLESS' })
-    case 'share':
-      void platformBridge
-        .shareCard(
-          document
-            .querySelector<HTMLCanvasElement>('main #poster, dialog[open] #poster')!
-            .toDataURL('image/png'),
-        )
-        .catch(reject)
-      return
   }
   render()
 }
@@ -703,7 +737,7 @@ let ignore = 0
 const actIndex = (el: HTMLElement) => Number(el.dataset.act!.split(':')[1])
 
 document.addEventListener('pointerdown', (e) => {
-  if (!e.isPrimary || e.button !== 0) return
+  if (blocked() || !e.isPrimary || e.button !== 0) return
   ignore = 0
   const el = e.target as Element
   if (el.closest('button:disabled')) sound('reject')
@@ -732,6 +766,7 @@ function hover(cell?: HTMLElement | null) {
   preview(target)
 }
 document.addEventListener('pointermove', (e) => {
+  if (blocked()) return
   const g = gesture
   if (!g) {
     if (e.pointerType === 'mouse' && !e.buttons && !dialog.open && (ui.bench >= 0 || ui.move >= 0))
@@ -768,6 +803,7 @@ document.addEventListener('pointercancel', (e) => {
 })
 window.addEventListener('blur', cancelGesture)
 document.addEventListener('pointerup', (e) => {
+  if (blocked()) return
   const g = gesture
   if (!g || g.pointer !== e.pointerId) return
   if (dialog.open) return cancelGesture()
@@ -789,16 +825,17 @@ document.addEventListener('pointerup', (e) => {
 })
 document.addEventListener('click', (e) => {
   const el = (e.target as Element).closest<HTMLButtonElement>('button')
-  if (!el || el.disabled || performance.now() < ignore) return
+  if (blocked() || !el || el.disabled || performance.now() < ignore) return
+  if (__PLAYGAMA__ && !el.dataset.act) return
   sound('tap')
-  platformBridge.haptic()
+  if (!__PLAYGAMA__) platformBridge.haptic()
   action(el.dataset.act!)
 })
 dialog.addEventListener('cancel', (e) => {
   e.preventDefault()
-  close()
+  if (!blocked()) close()
 })
-dialog.addEventListener('input', (e) => {
+if (!__PLAYGAMA__) dialog.addEventListener('input', (e) => {
   const el = e.target as HTMLInputElement,
     k = el.dataset.pref
   if (k) {
@@ -829,6 +866,10 @@ dialog.addEventListener('change', (e) => {
   }
 })
 document.addEventListener('keydown', (e) => {
+  if (__PLAYGAMA__) {
+    if (e.key.startsWith('Arrow') && !(e.target instanceof HTMLSelectElement)) e.preventDefault()
+    if (blocked()) return
+  }
   if (dialog.open || e.repeat) return
   if (e.code === 'KeyF') {
     if (document.fullscreenElement) void document.exitFullscreen()
@@ -847,7 +888,7 @@ document.addEventListener('keydown', (e) => {
     root.querySelector<HTMLButtonElement>('[data-act="' + k + '"]')?.click()
   }
 })
-document.addEventListener('change', (e) => {
+if (!__PLAYGAMA__) document.addEventListener('change', (e) => {
   const el = e.target as HTMLInputElement
   if (el.id === 'hideSeed') {
     ui.hideSeed = el.checked
@@ -860,6 +901,7 @@ window.addEventListener('reellegion-phase', (e) => {
 })
 function update(dt: number) {
   if (background) return
+  if (pg && !blocked() && !ui.spinning && adsVisible !== pg.canReward()) render()
   if (document.hidden || ui.panel === 'pause') return
   if (!ui.home && s.phase === 'combat' && dialog.open) return
   if (arena.step(dt, ui.speed)) {
@@ -922,10 +964,11 @@ function loop(now: number) {
     update(dt)
     if (!background && !document.hidden && !isResult() && ui.panel !== 'pause') draw()
   } catch (error) {
+    if (__PLAYGAMA__) throw error
     console.error(error)
   }
 }
-Object.assign(window, {
+if (!__PLAYGAMA__) Object.assign(window, {
   render_game_to_text: () =>
     JSON.stringify({
       mode: ui.home ? 'home' : s.phase,
@@ -957,12 +1000,37 @@ Object.assign(window, {
   },
 })
 async function boot() {
-  await initPlatform()
+  if (__PLAYGAMA__) {
+    document.documentElement.classList.add('pg')
+    const animations = new Set<Animation>()
+    pg!.onMute = setPlatformMute
+    pg!.onPause = paused => {
+      window.dispatchEvent(new CustomEvent('reellegion-phase', {detail: paused ? 'paused' : 'active'}))
+      if (paused) {
+        cancelGesture()
+        for (const animation of [root, dialog].flatMap(el => el.getAnimations({ subtree: true }))) {
+          if (animation.playState === 'running') { animations.add(animation); animation.pause() }
+        }
+      } else {
+        for (const animation of animations) if (animation.playState === 'paused') animation.play()
+        animations.clear()
+        last = performance.now()
+      }
+      root.inert = dialog.inert = paused
+      document.documentElement.classList.toggle('frozen', paused)
+    }
+    pg!.onWriteError = () => flash(t('save'))
+    bindSettings(dialog, pg!.onWriteError)
+    await pg!.init()
+    loadPlatformLanguage()
+    loadAudioPrefs()
+    mix()
+  } else await initPlatform()
   restore()
-  if(import.meta.env.VITE_CHANNEL!=='taptap_h5')
+  if(!__PLAYGAMA__ && import.meta.env.VITE_CHANNEL!=='taptap_h5')
     listenForPurchases(()=>{if(ui.home || !ui.spinning && s.phase!=='combat') render()},flash)
   // Keep the home screen usable on slow storage, but never signal ready with vector art.
-  const preview = setTimeout(render, 250)
+  const preview = __PLAYGAMA__ ? undefined : setTimeout(render, 250)
   try {
     await preloadSprites()
   } finally {
@@ -970,9 +1038,11 @@ async function boot() {
   }
   render()
   requestAnimationFrame(loop)
-  requestAnimationFrame(() => platformBridge.notifyReady())
+  if (__PLAYGAMA__) requestAnimationFrame(() => requestAnimationFrame(() => pg!.ready()))
+  else requestAnimationFrame(() => platformBridge.notifyReady())
 }
 void boot().catch((error) => {
+  if (__PLAYGAMA__) throw error
   console.error(error)
   render()
   requestAnimationFrame(loop)

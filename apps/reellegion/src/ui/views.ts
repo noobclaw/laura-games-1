@@ -39,8 +39,10 @@ import { sprite as art } from '../engine/sprites'
 import { prefs } from '../engine/audio'
 import { t, lang, names } from '../i18n'
 import { treasury } from './treasury'
-import { benefits, guide, placement } from './benefits'
-const h5=import.meta.env.VITE_CHANNEL==='taptap_h5'
+import { benefits, guide, placement, hasAds } from './benefits'
+const tapBuild = import.meta.env.VITE_CHANNEL === 'taptap_h5'
+const h5 = tapBuild || __PLAYGAMA__
+const showGifts = () => !__PLAYGAMA__ || hasAds() || !!s.meta.adCount
 
 import { state as s, summary } from './session'
 export const ui = {
@@ -93,11 +95,11 @@ const tile = (id: string) =>
   `<i class="tile ${id.startsWith('gold_') ? 'gild' : ''}">${art(id)}</i>`
 const mini = () =>
   `<div class="mini">${[...bases.slice(0, 3), 'coin', 'coin', 'coin', ...bases.slice(3, 6)].map(tile).join('')}</div>`
-const entry=()=>h5?b('benefits','🎁 '+t('gift.open'),'feature'):b('treasury','♛ '+t('iap.title'),'feature')
+const entry=()=>!showGifts()?'':h5?b('benefits','🎁 '+t('gift.open'),'feature'):b('treasury','♛ '+t('iap.title'),'feature')
 export function home() {
   return `<div class="home"><div class="corners">${b('help', '?', 'round', false, t('help'))}${entry()}${b('settings', art('gear'), 'round', false, t('settings'))}</div>
  <div class="emblem"><h1>${t('title')}</h1><strong>✦　${t('sub')}　✦</strong></div>
- <div class="hero">${h5 ? '<img src="./assets/taptap-icon-512.png" alt="">' : '<img src="./assets/icon-1024.png" alt="">' + mini()}${owl()}</div>
+ <div class="hero">${tapBuild ? '<img src="./assets/taptap-icon-512.png" alt="">' : '<img src="./assets/icon-1024.png" alt="">' + (__PLAYGAMA__ ? '' : mini())}${owl()}</div>
  <div class="start">${b('play', '▶　' + t('play'), 'gold play')}${active() ? b('continue', t('continue') + ' · ' + t('wave', { n: s.wave }), 'continue') : ''}</div>
  <nav>${['tree', 'codex', 'modes'].map((id, i) => b(id, art(['hammer', 'book', 'clock'][i]) + t(id), i === 0 && canClaim() ? 'dot' : '')).join('')}</nav></div>`
 }
@@ -157,7 +159,7 @@ export const counts = () =>
   factions.map((f) => s.army.filter((u) => attributes(u).factions.includes(f)).length)
 const synIcons = ['shield', 'heart', 'sword', 'shard']
 function hud() {
-  return `<header><strong>${art('heart')}${s.hearts}</strong><div class="progress">${t('wave', { n: s.wave })}${s.wave <= 20 ? ' / 20' : ' ∞'}<div>${seq(20, (i) => `<i class="${s.wave > i ? 'lit' : ''}">${(i + 1) % 5 === 0 ? art('crown') : ''}</i>`)}</div></div><strong class="wallet">${art('coin')}${price(s.gold)}</strong>${h5 && s.phase==='prepare' && !s.practice ? placement('gold')+placement('refill')+b('benefits','🎁','',false,t('gift.hub')):''}${b('speed', ui.speed + '×', '', false, t('speed'))}${b('pause', 'Ⅱ', '', false, t('pause'))}</header>`
+  return `<header><strong>${art('heart')}${s.hearts}</strong><div class="progress">${t('wave', { n: s.wave })}${s.wave <= 20 ? ' / 20' : ' ∞'}<div>${seq(20, (i) => `<i class="${s.wave > i ? 'lit' : ''}">${(i + 1) % 5 === 0 ? art('crown') : ''}</i>`)}</div></div><strong class="wallet">${art('coin')}${price(s.gold)}</strong>${h5 && s.phase==='prepare' && !s.practice ? placement('gold')+placement('refill')+(showGifts()?b('benefits','🎁','',false,t('gift.hub')):''):''}${b('speed', ui.speed + '×', '', false, t('speed'))}${b('pause', 'Ⅱ', '', false, t('pause'))}</header>`
 }
 function power({ atk, hp }: { atk: number; hp: number }) {
   return `<span>⚔${compact(atk)} ♥${compact(hp)}</span>`
@@ -519,13 +521,20 @@ function codex() {
     ][ui.tab]
   return shell(
     'codex',
-    `${b('card', t('share'), 'gold wide')}<div class="tabs">${tabs.map((tab, i) => b('tab:' + i, t(tab), i === ui.tab ? 'on' : '')).join('')}</div><h3>${ids.filter((id) => (ui.tab === 4 ? s.meta.achievements : s.meta.codex).includes(id)).length} / ${ids.length}</h3><div class="list">${ids.map((id) => (ui.tab === 4 ? '<p>' + (s.meta.achievements.includes(id) ? '✓ ' : '◇ ') + t('feat.' + id) + '</p>' : b('inspect:' + id, picture(id) + t((ui.tab ? 'item.' : 'unit.') + id) + (s.meta.codex.includes(id) ? ' ✓' : '')))).join('')}</div>`,
+    `${__PLAYGAMA__ ? '' : b('card', t('share'), 'gold wide')}<div class="tabs">${tabs.map((tab, i) => b('tab:' + i, t(tab), i === ui.tab ? 'on' : '')).join('')}</div><h3>${ids.filter((id) => (ui.tab === 4 ? s.meta.achievements : s.meta.codex).includes(id)).length} / ${ids.length}</h3><div class="list">${ids.map((id) => (ui.tab === 4 ? '<p>' + (s.meta.achievements.includes(id) ? '✓ ' : '◇ ') + t('feat.' + id) + '</p>' : b('inspect:' + id, picture(id) + t((ui.tab ? 'item.' : 'unit.') + id) + (s.meta.codex.includes(id) ? ' ✓' : '')))).join('')}</div>`,
   )
+}
+function preference(id: string, value: boolean | number) {
+  const attr = `data-setting="${id}" aria-label="${t(id)}"`
+  const control = typeof value === 'boolean'
+    ? `<button ${attr} role="switch" aria-checked="${value}">${value ? '✓' : '━'}</button>`
+    : `<button ${attr} role="slider" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(value*100)}" style="--volume:${value*100}%"></button>`
+  return `<label>${t(id)}${control}</label>`
 }
 export function modal() {
   if(h5){
     if(ui.panel==='benefits') return shell('gift.hub',benefits())
-    if(ui.panel==='guide') return shell('gift.shortcut',guide())
+    if(!__PLAYGAMA__ && ui.panel==='guide') return shell('gift.shortcut',guide())
   }else if(ui.panel==='treasury') return shell('iap.title',treasury())
 
   switch (ui.panel) {
@@ -533,23 +542,23 @@ export function modal() {
     case 'pause':
       return shell(
         ui.panel,
-        (h5 ? '' : `<label>${t('lang')}<select id="language">${Object.entries(names)
+        (tapBuild ? '' : `<label>${t('lang')}<select id="language">${Object.entries(names)
           .map(
             ([id, name]) =>
               `<option lang="${id}" value="${id}" ${lang === id ? 'selected' : ''}>${name}</option>`,
           )
           .join('')}</select></label>`) +
-          b('privacy', t('privacy') + ' ↗', 'wide') +
+          (__PLAYGAMA__ ? '' : b('privacy', t('privacy') + ' ↗', 'wide')) +
           Object.entries(prefs)
             .map(
-              ([id, value]) =>
+              ([id, value]) => __PLAYGAMA__ ? preference(id, value) :
                 `<label>${t(id)}<input data-pref="${id}" ${typeof value === 'boolean' ? 'type="checkbox" ' + (value ? 'checked' : '') : 'type="range" min="0" max="1" step=".01" value="' + value + '"'}></label>`,
             )
             .join('') +
-          '<div class="row">' +
+          (__PLAYGAMA__ ? '' : '<div class="row">' +
           b('rate', t('rate') + ' ↗') +
           b('feedback', t('feedback') + ' ↗') +
-          '</div>' +
+          '</div>') +
           (ui.home
             ? ''
             : b('resume', t('resume'), 'mint wide') +
@@ -593,6 +602,7 @@ export function modal() {
           b('play', t('play'), 'gold wide'),
       )
     case 'card':
+      if (__PLAYGAMA__) return ''
       return shell(
         'share',
         '<canvas id="poster"></canvas>' + privacyToggle() + b('share', t('share'), 'gold wide'),
@@ -669,7 +679,7 @@ export function result() {
   return `<div class="result">${b('home', '⌂', 'round', false, t('home'))}<canvas id="poster"></canvas>
  <section class="rewards"><h2>${t(s.phase === 'cleared' ? 'victory' : 'defeat')}</h2>
  <strong>◆ +${summary.shards} ${t('shards')}</strong>
- ${privacyToggle()}
+ ${__PLAYGAMA__ ? '' : privacyToggle()}
  ${h5?placement('revive')+placement('bonus'):''}
- <div class="row">${b('share', t('share'))}${s.phase === 'cleared' ? b('endless', t('endless'), 'mint') : ''}</div>${b('again', t('again'), 'gold wide')}</section></div>`
+ <div class="row">${__PLAYGAMA__ ? '' : b('share', t('share'))}${s.phase === 'cleared' ? b('endless', t('endless'), 'mint') : ''}</div>${b('again', t('again'), 'gold wide')}</section></div>`
 }

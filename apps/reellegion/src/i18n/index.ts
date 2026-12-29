@@ -1,3 +1,4 @@
+import { pg, keys } from '../platform/playgama'
 import en from './en.json'
 import hant from './zh-Hant.json'
 import hans from './zh-Hans.json'
@@ -39,6 +40,7 @@ const valid = (id: string | null): id is Locale =>
   tapBuild ? id === 'zh-Hans' : !!id && Object.prototype.hasOwnProperty.call(names, id)
 const storageKey = tapBuild ? 'rl.lang.h5' : 'rl.lang'
 function initial(): Locale {
+  if (__PLAYGAMA__) return 'en'
   if (tapBuild) return 'zh-Hans'
   try {
     const saved = localStorage.getItem(storageKey)
@@ -52,11 +54,17 @@ function initial(): Locale {
   return valid(base) ? base : 'en'
 }
 export let lang = initial()
+export function loadPlatformLanguage() {
+  const saved = pg?.read(keys.language) ?? null
+  const id = valid(saved) ? saved : pg?.language() ?? 'en'
+  lang = valid(id) ? id : 'en'
+}
 export function language(id: string) {
   if (!valid(id)) return
   document.documentElement.lang = lang = id
   try {
-    localStorage.setItem(storageKey, id)
+    if (__PLAYGAMA__) pg!.write(keys.language, id)
+    else localStorage.setItem(storageKey, id)
   } catch {}
 }
 export function t(key: string, params: Record<string, string | number> = {}) {

@@ -64,3 +64,10 @@ Original prompt: Read and execute task-m2-ui-engine.md strictly.
 - 商店核心页的第三格出售 7G 秘典，七系各一，重复购买同系可叠加，作用于本局所有该系英雄和转职分支。炼金每阶有 25% 击杀赏金机会。眩晕、冰缓、中毒、吸血及三类战术波共用确定性回放，四幕分色。常驻快速融合按钮、锁定和批量撤销保留。
 - 种子 1–500 的单核、多核、随机通关数分别为 330、367、9。结局阵容中，单核平均 2 名英雄达到 6 级，多核平均 6 名。详细方法和数值见 qa/SIMULATION.md。固定种子 42、单体木桩前 30 秒，8 级盾兵生命 729、护盾 379、攻击 31、DPS 30.40，射手生命 232、护盾 0、攻击 85、DPS 145.50。
 - 进阶 0–10 共 1441 个战役敌方单位，最高生命 51750、最高攻击 41115。八人全装备、满铭刻、七种秘典各 999 阶的 JSON 快照为 1881 字节。Vitest 10 个文件 116 项，十种语言各 414 键，iOS 工具 9 项。浏览器模拟不覆盖真机触控、母语审校或真人平衡试玩。
+
+## G16 ReelLegion · Playgama H5 · 2026-12-29
+
+- 渠道沿用原有 Canvas、战斗规则与符阵布局。Bridge 负责进度、偏好、单独的手动语言选择、暂停和音量。五种视频奖励沿用已有收据与限次，商店刷新仍用金币。波次号作为 level，每五波为一个 world。
+- 先运行 npm run build 和 npm run check:channels，再运行 npm run build:playgama。默认 Vite 构建会清空 dist。构建内置纯 JS 校验，可用 PLAYGAMA_SCHEMA_PATH 传入官方 v2 schema 做交叉检查。npm run test:playgama 可独立运行。
+- 设置 CHROME、PLAYGAMA_BRIDGE_JS 后运行 node scripts/verify-playgama.mjs --require-real-sdk，再运行 node scripts/gen-playgama-media.mjs。两者均解压 dist/reellegion-playgama.zip 并复核摘要。报告在 dist/playgama-build-report.json、qa/playgama-verify-report.json、dist/playgama-media/media-report.json。
+- 本地 Chromium 四视口使用鼠标、键盘与模拟触控。首波正常开局，末波通过 Bridge 测试存档进入，胜利阵容取自现有 wide 策略种子 2。广告状态由测试宿主驱动。另以官方 Bridge 2.5.3 脚本完成独立启动和召唤，SDK 在本地主机自动选择 mock 平台。未测线上广告填充、资格指标或实体手机，未上传或提交。

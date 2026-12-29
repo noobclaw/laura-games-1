@@ -1,3 +1,4 @@
+import { pg, keys } from '../platform/playgama'
 export const prefs = {
   mute: false,
   bgm: 0.52,
@@ -5,9 +6,24 @@ export const prefs = {
   reducedMotion: matchMedia('(prefers-reduced-motion: reduce)').matches,
   reducedFlash: matchMedia('(prefers-reduced-motion: reduce)').matches,
 }
-try {
-  Object.assign(prefs, JSON.parse(localStorage.getItem('rl.preferences') || '{}'))
-} catch {}
+export function loadAudioPrefs() {
+  try {
+    const raw = __PLAYGAMA__ ? pg!.read(keys.prefs) : localStorage.getItem('rl.preferences')
+    const saved = JSON.parse(raw || '{}')
+    for (const [k, v] of Object.entries(prefs)) {
+      const n = saved[k]
+      if (typeof v === typeof n && (typeof v === 'boolean' || (n >= 0 && n <= 1)))
+        Object.assign(prefs, { [k]: n })
+    }
+  } catch {}
+}
+if (!__PLAYGAMA__) loadAudioPrefs()
+let platformMuted = false
+export function setPlatformMute(value: boolean) {
+  platformMuted = value
+  mix()
+}
+const silent = () => platformMuted || prefs.mute
 let context: AudioContext,
   music: GainNode,
   fx: GainNode,
@@ -16,8 +32,8 @@ let context: AudioContext,
   voices = 0
 export function mix() {
   if (!context) return
-  music.gain.value = prefs.mute ? 0 : prefs.bgm ** 2
-  fx.gain.value = prefs.mute ? 0 : prefs.sfx ** 2
+  music.gain.value = silent() ? 0 : prefs.bgm ** 2
+  fx.gain.value = silent() ? 0 : prefs.sfx ** 2
 }
 function note(
   bus: GainNode,
@@ -28,7 +44,7 @@ function note(
   vol: number,
   delay = 0,
 ) {
-  if (!context || voices >= 32 || document.hidden || prefs.mute) return
+  if (!context || voices >= 32 || document.hidden || silent()) return
   const t = context.currentTime + delay,
     o = context.createOscillator(),
     g = context.createGain()
@@ -172,7 +188,7 @@ const presets = {
   lose: [260, 120, 0.8],
 }
 export function sound(key: keyof typeof presets, column = 0) {
-  if (!context || prefs.mute) return
+  if (!context || silent()) return
   if (playBuffer(key, column)) return
   if (key === 'tick') {
     const root = [330, 415, 494][column] ?? 330

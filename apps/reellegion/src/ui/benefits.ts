@@ -1,16 +1,18 @@
+import { pg } from '../platform/playgama'
 import { videoKey, videoCount, dailyLimit, type Slot } from '../core/growth'
 import { tapRuntime } from '../platform/bridge'
 import { t } from '../i18n'
 import { button as b } from './button'
 import { dispatch, state as s, summary } from './session'
 
+export const hasAds = () => __PLAYGAMA__ ? pg!.canReward() : !!tapRuntime()?.ads.available
 const today=()=>Math.floor(Date.now()/86400000)
 function shareKey(){
   const prefix='growth/share/'+today()+'/'
   return [prefix+'1',prefix+'2'].find(k=>!s.meta.receipts[k])
 }
 export function placement(slot:Slot){
-  if(!tapRuntime()?.ads.available || !videoKey(s,slot,today()) || slot==='bonus' && !summary.shards) return ''
+  if(!hasAds() || !videoKey(s,slot,today()) || slot==='bonus' && !summary.shards) return ''
   const label=slot==='gold'?'+12G':slot==='refill'?'+2 ↕':t(slot==='bonus'?'video':'gift.revive')
   return b(slot,'🎬 '+label,'gold extra')
 }
@@ -26,10 +28,10 @@ export function benefits(){
     return entry('theme:'+theme,title,'◆ +'+[40,80,150][i]+(equip?' · '+t('equip'):''),!equip)
   }).join('')
   return '<div class="offers perks">'+
-    entry('shortcut','📱 '+t('gift.shortcut'),(m.shortcutBonus?'✓ ':'')+t('gift.first'),!!m.shortcutBonus)+
-    entry('friends','📤 '+t('gift.friends'),t('gift.extra'),!shareKey())+
-    entry('supply','🎬 '+t('gift.supply'),'+30 '+t('shards')+' · '+videoCount(m.receipts,today())+'/'+dailyLimit,
-      !tapRuntime()?.ads.available||!videoKey(s,'supply',today()))+
+    (__PLAYGAMA__ ? '' : entry('shortcut','📱 '+t('gift.shortcut'),(m.shortcutBonus?'✓ ':'')+t('gift.first'),!!m.shortcutBonus)+
+    entry('friends','📤 '+t('gift.friends'),t('gift.extra'),!shareKey()))+
+    (__PLAYGAMA__ && !hasAds() ? '' : entry('supply','🎬 '+t('gift.supply'),'+30 '+t('shards')+' · '+videoCount(m.receipts,today())+'/'+dailyLimit,
+      !hasAds()||!videoKey(s,'supply',today())))+
     levels+'</div><div class="row bottom">◆ '+m.shards+'　🏆 '+t('gift.total')+' · '+count+
     b('theme:classic',t('classic'),'',m.activeTheme==='classic')+'</div>'
 }
@@ -37,6 +39,15 @@ export function guide(){
   return '<div class="steps">📱 ⋯　→　⊞　→　🏠</div><p>'+t('gift.guide')+'</p>'+b('confirmGuide',t('gift.collect'),'gold wide')
 }
 export async function claim(cmd:string,inRun:boolean){
+  if (__PLAYGAMA__) {
+    if (!['supply','gold','refill','bonus','revive'].includes(cmd)) return false
+    const before = s, slot = cmd as Slot, day = today()
+    const key = videoKey(s, slot, day)
+    if (!key || !(await pg!.reward(slot)) || before !== s) return false
+    const receipt = 'video/' + day + '/' + key
+    return !!dispatch(slot === 'revive' ? {type:'REVIVE_RUN',receipt} :
+      {type:'GRANT_VIDEO',slot,receipt,amount:summary.shards})
+  }
   const host=tapRuntime()
   if(!host) return false
   const before=s

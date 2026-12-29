@@ -1,11 +1,11 @@
-"""Build Sunforge transparent textures. Optional argument: directory of original JPGs."""
+"""Build Sunforge transparent textures. Pass a JPG directory or set REELLEGION_SPRITE_SOURCE."""
+from os import environ
 from pathlib import Path
 import sys
 
 from PIL import Image, ImageChops, ImageDraw, ImageFilter
 
 ROOT = Path(__file__).resolve().parents[1]
-DEFAULT = Path.home() / ".gemini/antigravity/brain/b86cd1df-6673-47e0-a05f-ba99c1eb4a8d"
 UNITS = "aegis_pawn bolt_marksman lance_rider ember_weaver clockwork_blade alch_tinker".split()
 SHEETS = {
     "evo_6a_1797760426009": ["ally_" + u for u in
@@ -89,4 +89,7 @@ def main(source):
 
 
 if __name__ == "__main__":
-    main(Path(sys.argv[1]) if len(sys.argv) > 1 else DEFAULT)
+    source = sys.argv[1] if len(sys.argv) > 1 else environ.get("REELLEGION_SPRITE_SOURCE")
+    if not source:
+        sys.exit("Supply the source JPG directory or set REELLEGION_SPRITE_SOURCE")
+    main(Path(source))

@@ -24,6 +24,11 @@ def check_libs(archive):
             if not entry.filename.endswith(".so"):
                 continue
             lib.write_bytes(package.read(entry))
+            with lib.open("rb") as stream:
+                ident = stream.read(5)
+            require(ident in (b"\x7fELF\x01", b"\x7fELF\x02"), f"Invalid ELF: {entry.filename}")
+            if ident[-1] != 2:
+                continue
             headers = run("readelf", "-lW", lib)
             loads = [row.split() for row in headers.splitlines() if row.strip().startswith("LOAD ")]
             require(loads, f"No LOAD segments in {entry.filename}")
@@ -33,7 +38,7 @@ def check_libs(archive):
                 require(align >= 16384 and align & (align - 1) == 0 and (vaddr - offset) % 16384 == 0,
                         f"{entry.filename} is not 16 KB aligned: {row}")
             count += 1
-    print(f"{archive.name}: verified 16 KB alignment for {count} native libraries")
+    print(f"{archive.name}: verified 16 KB alignment for {count} 64-bit native libraries")
 
 
 def verify():
@@ -53,7 +58,13 @@ def verify():
     print(permissions)
     require("android.permission.INTERNET" not in permissions, "INTERNET permission forbidden")
     billing = "name='com.android.vending.BILLING'" in permissions
-    require(not billing and "versionName='1.1.0'" in header, "Expected HexVial 1.1.0 buyout")
+    require(billing, "Missing Google Play BILLING permission")
+    require("versionName='1.2.0'" in header, "Expected HexVial 1.2.0")
+    for archive, prefix in ((apk, ""), (aab, "base/")):
+        with ZipFile(archive) as package_zip:
+            js = package_zip.read(prefix + "assets/hexvial/game.js")
+            require(b"const IOS_FREE_TRIAL=true" in js and b"window.HexVialAndroid.store(action)" in js,
+                    f"{archive.name} is missing the Android trial bridge")
 
     certs = run(tools / "apksigner", "verify", "--print-certs", apk)
     dns = re.findall(r"^Signer #\d+ certificate DN: (.+)$", certs, re.M)

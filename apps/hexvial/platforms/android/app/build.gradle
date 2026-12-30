@@ -7,6 +7,10 @@ if (signingFile.isFile()) {
     signingFile.withInputStream { signing.load(it) }
 }
 
+def signingReady = ['storeFile', 'storePassword', 'keyAlias', 'keyPassword'].every {
+    signing.getProperty(it)?.trim()
+}
+
 android {
     namespace 'com.laura.hexvial'
     compileSdk 36
@@ -15,11 +19,11 @@ android {
         minSdk 26
         targetSdk 36
         versionCode providers.gradleProperty('versionCode').orElse('1').get().toInteger()
-        versionName '1.1.0'
+        versionName '1.2.0'
     }
     signingConfigs {
         release {
-            if (!signing.isEmpty()) {
+            if (signingReady) {
                 storeFile rootProject.file(signing.getProperty('storeFile'))
                 storeType 'PKCS12'
                 storePassword signing.getProperty('storePassword')
@@ -31,12 +35,17 @@ android {
     buildTypes {
         release { signingConfig signingConfigs.release }
     }
+    testOptions.unitTests.returnDefaultValues = true
     sourceSets.main.assets.srcDirs = ['../../../dist/android']
     sourceSets.main.res.srcDirs += ["$buildDir/icon"]
 }
 tasks.matching { it.name == 'preReleaseBuild' }.configureEach {
     doFirst {
-        if (signing.isEmpty()) throw new GradleException('CoinNaut release requires PKCS12 signing via key.properties')
+        if (!signingReady) throw new GradleException('CoinNaut release requires PKCS12 signing via key.properties')
+        def script = file('../../../dist/android/hexvial/game.js')
+        if (!script.isFile() || !script.getText('UTF-8').contains('const IOS_FREE_TRIAL=true')) {
+            throw new GradleException('Run tools/build_platform.py --target android --trial first')
+        }
     }
 }
 tasks.register('prepareIcon', Copy) {
@@ -47,9 +56,13 @@ tasks.register('prepareIcon', Copy) {
 preBuild.dependsOn prepareIcon
 preBuild.doFirst {
     if (!file('../../../dist/android/hexvial/index.html').isFile()) {
-        throw new GradleException('Run tools/build_platform.py --target android first')
+        throw new GradleException('Run tools/build_platform.py --target android --trial first')
     }
 }
 dependencies {
     implementation 'androidx.core:core:1.15.0'
+    implementation 'com.android.billingclient:billing:8.0.0'
+    testImplementation 'junit:junit:4.13.2'
+    testImplementation 'org.mockito:mockito-core:5.14.2'
+    testImplementation 'org.json:json:20240303'
 }

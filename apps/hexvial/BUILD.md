@@ -8,7 +8,7 @@ python tools/check_l10n.py
 python tools/build_platform.py --target web
 python tools/build_platform.py --target ios
 python tools/ios_testflight.py verify
-python tools/build_platform.py --target android
+python tools/build_platform.py --target android --trial
 python tools/build_platform.py --target steam
 python tools/build_platform.py --target taptap_cn
 python tests/run_e2e_browser.py
@@ -26,7 +26,7 @@ Open `dist/web/hexvial/index.html` for local play. The source modules live in `s
 | Demo | `python tools/build_platform.py --target steam --demo` | This replaces the current Steam content with an Act 1 build. Package that depot separately and rebuild without the flag for the full release. |
 | TapTap | `dist/taptap_cn/hexvial-taptap-h5-v1.0.0.zip` | Upload the ZIP as built. Validate video callbacks and room operations in the publisher client. |
 
-Google Play uses `com.coinnaut.hexvial` (version 1.1.0, USD 3.99 upfront). iOS uses `com.laura.hexvial`. Configure the overseas iOS buyout at USD 3.99 and Steam at USD 5.99 in their publisher consoles. The iOS rating action resolves the listing using the bundle identifier. Android uses its package name. Steam and TapTap use search pages until provided a published destination via `--rate-url https://...`.
+Google Play uses `com.coinnaut.hexvial` (version 1.2.0). Act 1 is free. Configure `com.coinnaut.hexvial.full_unlock` in Play Console as a non-consumable one-time product with a USD 3.99 buy option. The app displays the localized price from Play. Use a license tester on a Play test track to check purchase, pending approval, cancellation, offline restart and restore after reinstall. Android release builds require `--trial`. iOS uses `com.laura.hexvial` with its own USD 3.99 unlock. Steam is USD 5.99. The iOS rating action resolves the listing using the bundle identifier. Android uses its package name. Steam and TapTap use search pages until provided a published destination via `--rate-url https://...`.
 
 ## Verification boundaries
 

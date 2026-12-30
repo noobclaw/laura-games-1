@@ -8,7 +8,7 @@ iap_buy|Unlock Forever|一次永久解锁|一次永久解鎖|永久に解放|영
 iap_restore|Restore Purchases|恢复购买|回復購買項目|購入を復元|구매 복원|Käufe wiederherstellen|Restaurer les achats|Restaurar compras|Restaurar compras|Ripristina acquisti
 iap_replay|Replay Act 1|重玩第1幕|重玩第1幕|第1幕をやり直す|1막 다시 하기|Akt 1 erneut spielen|Rejouer l’acte 1|Repetir el acto 1|Jogar o ato 1 de novo|Rigioca l’atto 1
 iap_owned|Full Game Unlocked|已解锁完整版|已解鎖完整版|完全版解放済み|전체 게임 잠금 해제됨|Vollversion freigeschaltet|Jeu complet débloqué|Juego completo desbloqueado|Jogo completo desbloqueado|Gioco completo sbloccato
-iap_busy|Connecting to App Store…|正在连接商店…|正在連線至商店…|ストアに接続中…|스토어에 연결 중…|Verbindung zum App Store…|Connexion à l’App Store…|Conectando al App Store…|Conectando à App Store…|Connessione all’App Store…
+iap_busy|Connecting to the store…|正在连接商店…|正在連線至商店…|ストアに接続中…|스토어에 연결 중…|Verbindung zum Store…|Connexion à la boutique…|Conectando con la tienda…|Conectando à loja…|Connessione allo store…
 iap_ok|Full Game Unlocked!|完整版已解锁！|完整版已解鎖！|完全版を解放しました！|전체 게임이 열렸습니다!|Vollversion freigeschaltet!|Jeu complet débloqué !|¡Juego completo desbloqueado!|Jogo completo desbloqueado!|Gioco completo sbloccato!
 iap_none|No previous purchase found|未找到可恢复的购买记录|找不到可回復的購買紀錄|購入履歴がありません|이전 구매 내역이 없습니다|Kein früherer Kauf gefunden|Aucun achat trouvé|No se encontraron compras|Nenhuma compra encontrada|Nessun acquisto trovato
 iap_pending|Purchase pending approval|购买待审批|購買等待核准|購入の承認待ちです|구매 승인 대기 중|Kauf wartet auf Freigabe|Achat en attente d’autorisation|Compra pendiente de aprobación|Compra aguardando aprovação|Acquisto in attesa di approvazione

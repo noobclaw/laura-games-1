@@ -40,7 +40,11 @@ def hygiene(base,cn,trial,qa):
     body='\n'.join(p.read_text('utf8') for p in files)
     forbidden=['fonts.googleapis','\u8d4c','<textarea','<input','prompt(','adUnitId','StoreKit',
                'Product.purchase','com.laura.hexvial.full_unlock']
-    if not trial: forbidden+=['Restore Purchases','__hexvialStore','iap_','buyFull','restoreFull']
+    store=['Restore Purchases','__hexvialStore','iap_','buyFull','restoreFull']
+    if trial:
+        for text in store:
+            if text not in body: raise ValueError('Missing trial control '+repr(text))
+    else: forbidden+=store
     if not qa: forbidden+=['render_game_to_text']
     forbidden+=['$','¥','App Store'] if cn else ['createRewardedVideoAd','getOnlineBattleManager','inAppPurchase']
     for text in forbidden:
@@ -68,7 +72,7 @@ def build(args):
         'web':'https://store.steampowered.com/search/?term=HexVial',
         'android':'https://play.google.com/store/apps/details?id=com.coinnaut.hexvial'
     }.get(args.target,'')
-    trial=args.target=='ios' or args.ios_trial
+    trial=args.target=='ios' or args.ios_trial or args.trial
     if trial:
         preload=''.join('<link rel="preload" as="image" href="art/'+name+'.png">'
                         for name in ('title','brass'))
@@ -135,9 +139,11 @@ if __name__=='__main__':
     parser.add_argument('--target',choices=['ios','steam','android','web','taptap_cn'],required=True)
     parser.add_argument('--demo',action='store_true')
     parser.add_argument('--qa',action='store_true',help='Include the read-only playtest snapshot')
+    parser.add_argument('--trial',action='store_true',help='Enable the Act 1 trial on Android (default on iOS)')
     parser.add_argument('--ios-trial',action='store_true',help='Preview iOS trial in the web build')
     parser.add_argument('--rate-url',default='')
     args=parser.parse_args()
+    if args.trial and args.target not in ('android','ios'):parser.error('--trial requires android or ios')
     if args.ios_trial and args.target not in ('web','ios'):parser.error('Trial is iOS or web preview only')
     if args.demo and args.target!='steam':parser.error('Demo is Steam only')
     if args.rate_url and not args.rate_url.startswith('https://'):parser.error('Expected HTTPS URL')

@@ -12,6 +12,7 @@ import java.io.*;
 
 public final class MainActivity extends Activity {
     private WebView board;
+    private PlayBillingManager billing;
     private static final String HOME = "file:///android_asset/hexvial/index.html";
     @Override public void onCreate(Bundle saved) {
         super.onCreate(saved);
@@ -30,8 +31,12 @@ public final class MainActivity extends Activity {
         prefs.setAllowContentAccess(false);
         prefs.setAllowFileAccess(false);
         prefs.setBlockNetworkLoads(true);
+        billing = new PlayBillingManager(this, board);
         board.addJavascriptInterface(new Cards(), "HexVialAndroid");
         board.setWebViewClient(new WebViewClient() {
+            @Override public void onPageFinished(WebView v, String url) {
+                if (HOME.equals(url)) billing.publish();
+            }
             @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
                 if (HOME.equals(r.getUrl().toString())) return false;
                 if ("https".equals(r.getUrl().getScheme())) {
@@ -42,9 +47,20 @@ public final class MainActivity extends Activity {
             }
         });
         setContentView(board);
+        if (android.os.Build.VERSION.SDK_INT >= 33) {
+            getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
+                android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, this::handleBack);
+        }
         board.loadUrl(HOME);
+        billing.start();
     }
     public final class Cards {
+        @JavascriptInterface public void store(String action) {
+            runOnUiThread(() -> {
+                if ("purchase".equals(action)) billing.purchase();
+                else if ("restore".equals(action)) billing.restore();
+            });
+        }
         @JavascriptInterface public void share(String data) {
             if (data.length() > 12000000) return;
             File dir = new File(getCacheDir(), "cards");
@@ -59,7 +75,24 @@ public final class MainActivity extends Activity {
             runOnUiThread(() -> startActivity(Intent.createChooser(send, "HexVial")));
         }
     }
+    @Override public void onBackPressed() { handleBack(); }
+
+    private void handleBack() {
+        board.evaluateJavascript("window.__hexvialBack && window.__hexvialBack()", handled -> {
+            if (!"true".equals(handled) && !isDestroyed()) finishAfterTransition();
+        });
+    }
+
     @Override protected void onPause() { board.onPause(); super.onPause(); }
-    @Override protected void onResume() { super.onResume(); board.onResume(); }
-    @Override protected void onDestroy() { board.destroy(); super.onDestroy(); }
+    @Override protected void onResume() {
+        super.onResume();
+        board.onResume();
+        billing.refresh();
+    }
+    @Override protected void onDestroy() {
+        billing.endConnection();
+        board.removeJavascriptInterface("HexVialAndroid");
+        board.destroy();
+        super.onDestroy();
+    }
 }

@@ -34,17 +34,18 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - name: Test and build offline buyout
+      - name: Test and build Act 1 trial
         working-directory: apps/hexvial
         run: |
           set -euo pipefail
           python -m pip install Pillow
-          node tests/kernel.test.mjs
-          node tests/entitlement.test.mjs
+          node --test tests/*.test.mjs
           python tools/check_l10n.py
-          python tools/build_platform.py --target android
+          python3 tools/build_platform.py --target android --trial
           node --check dist/android/hexvial/game.js
           grep -Fq "const BUILD_MODE='buyout'" dist/android/hexvial/game.js
+          grep -Fq 'const IOS_FREE_TRIAL=true' dist/android/hexvial/game.js
+          grep -Fq 'window.HexVialAndroid.store(action)' dist/android/hexvial/game.js
           grep -Fq 'details?id=com.coinnaut.hexvial' dist/android/hexvial/game.js
       - name: Install Android SDK 36
         run: |
@@ -52,12 +53,12 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.11.1'
-      - name: Build APK and bundle
-        run: gradle -p "$APP_DIR" assembleRelease bundleRelease -PversionCode=${{ github.run_number }} --stacktrace
+      - name: Run billing unit tests and build APK and bundle
+        run: gradle -p "$APP_DIR" testReleaseUnitTest assembleRelease bundleRelease -PversionCode=${{ github.run_number }} --stacktrace
       - name: Remove temporary signing material
         if: always()
         run: rm -rf "$RUNNER_TEMP/coinnaut-signing"
-      - name: Verify offline package, SDK, signatures and ELF alignment
+      - name: Verify Play Billing permissions, SDK, signatures and ELF alignment
         run: python3 .github/scripts/verify-coinnaut.py
       - uses: actions/upload-artifact@v4
         with:

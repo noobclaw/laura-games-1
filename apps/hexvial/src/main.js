@@ -737,6 +737,11 @@ function click(k) {
   }
   save();render();popup(modal)
 }
+if(window.HexVialAndroid) window.__hexvialBack=()=>{
+  if(!modal) return false
+  click('close')
+  return true
+}
 document.addEventListener('click',e=>{
   const btn=e.target.closest('[data-do]')
   if(!btn && run && !run.tutorial && !modal && run.phase==='REVEAL_RACK') {audio.unlock();return click('skip')}
@@ -815,11 +820,16 @@ function tick(now) {
   else if(online()&&phase===phases[1-seat]&&inbox.length) dispatch(inbox.shift(),true)
 }
 // Trial UI
-function requestStore(type) {
+function requestStore(action) {
   if(!IOS_FREE_TRIAL || storeState.busy) return
   window.__hexvialStore({busy:true,event:''})
-  try { native.postMessage({type}) }
-  catch(_) { window.__hexvialStore({busy:false,event:'error'}) }
+  try {
+    const handlers=window.webkit && window.webkit.messageHandlers
+    if(handlers && handlers.hexvialStore) handlers.hexvialStore.postMessage(action)
+    else if(native) native.postMessage({type:action})
+    else if(window.HexVialAndroid && window.HexVialAndroid.store) window.HexVialAndroid.store(action)
+    else window.__hexvialStore({busy:false,event:'error'})
+  } catch(_) { window.__hexvialStore({busy:false,event:'error'}) }
 }
 if(IOS_FREE_TRIAL) {
   window.__hexvialStore=patch=>{

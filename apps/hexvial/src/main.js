@@ -67,6 +67,7 @@ async function boot() {
     setTimeout(()=>{if(!readySent) signalReady()},1200)
   }
 }
+let lastRoundAdKey=''
 let run=null,modal='',selected=-1,picked=0,notice='',effect=null,plan=null,remaining=0,toast=0
 let stopFrames=0,finishing=false,speech='',tense=false
 let wide=false,busy=false,seat=0,room=null,code='',pendingMode='',inbox=[],lastClick=-Infinity
@@ -459,6 +460,7 @@ function schedule(hold=0) {
 function message(text,ms=1200) {notice=text;toast=ms}
 function enter(game) {
   run=game
+  if(platform.playgama) lastRoundAdKey=run.lastRoundAdKey||''
   if(platform.playgama && !run.practice && !['END','RELIC_PICK','STAKE'].includes(run.phase))
     platform.levelStarted(run.mode,run.act)
   stopFrames=0
@@ -488,6 +490,7 @@ function launch(mode,confirmed=false) {
   enter(game)
 }
 function leave() {
+  if(platform.playgama) lastRoundAdKey=''
   if(room) room.stop()
   room=null
   inbox=[]
@@ -539,6 +542,11 @@ function dispatch(a,remote=false) {
   if(prev===next.state) return
   if(online() && a.side===seat && !remote && !room.action(a)) return
   run=next.state
+  if(platform.playgama) {
+    // STAKE can lead straight to the next rack. Its break covers that shuffle too.
+    if(a.type==='STAKE' && run.phase==='REVEAL_RACK') run.lastRoundAdKey=lastRoundAdKey=roundAdKey()
+    if(a.type==='SHUFFLE') delete run.lastRoundAdKey
+  }
   selected=-1
   notice=''
   speech=''
@@ -632,19 +640,43 @@ function openRoom(kind) {
   })
   room.open(kind,code)
 }
-async function nextAct() {
-  if(platform.playgama) {
-    busy=true
-    try {await platform.interstitial('act_transition')} finally {busy=false}
+async function showBreakInterstitial(placement) {
+  if(!platform.playgama || busy) return
+  busy=true
+  try {await platform.interstitial(placement)} finally {busy=false}
+}
+function roundAdKey() {
+  return run.seed+':'+run.act+':'+run.round
+}
+async function shuffleRack() {
+  if(platform.playgama && !run.tutorial && !run.practice && !online() && run.round>1) {
+    const key=roundAdKey()
+    if(lastRoundAdKey!==key) {
+      // A reload while the ad is open resumes this reveal without another request.
+      run.lastRoundAdKey=lastRoundAdKey=key
+      save()
+      await showBreakInterstitial('round_transition')
+      if(!run || run.phase!=='REVEAL_RACK' || roundAdKey()!==key) return
+    }
   }
+  dispatch({type:'SHUFFLE'})
+}
+async function stake() {
+  if(platform.playgama) await showBreakInterstitial('round_transition')
+  dispatch({type:'STAKE'})
+}
+async function replaceRun() {
+  if(platform.playgama) await showBreakInterstitial('run_end')
+  launch(pendingMode,true)
+}
+async function nextAct() {
+  if(platform.playgama) await showBreakInterstitial('act_transition')
   dispatch({type:'PICK',id:run.offers[picked]})
 }
 async function goHome() {
+  if(platform.playgama && run && !online() && !run.practice && !run.tutorial &&
+      (run.phase==='END' || run.turns>0)) await showBreakInterstitial('run_end')
   if(run && run.phase==='END'&&!online()&&!run.practice) {
-    if(platform.playgama) {
-      busy=true
-      try {await platform.interstitial('run_end')} finally {busy=false}
-    }
     profile.run=null
     run=null
     save()
@@ -717,11 +749,11 @@ function click(k) {
     case 'skipTut':return run.practice?leave():dispatch({type:'SKIP_TUTORIAL'})
     case 'mixNow':return dispatch({type:'SHUFFLE'})
     case 'play':return profile.run?enter(profile.run):launch('story')
-    case 'replaceRun':return launch(pendingMode,true)
+    case 'replaceRun':return replaceRun()
     case 'endless':if(!STEAM_DEMO)launch('endless');return
     case 'goDaily':return launch('daily')
     case 'level':profile.level=(profile.level+1)%(profile.unlocked+1);break
-    case 'skip':if(run.phase==='REVEAL_RACK')dispatch({type:'SHUFFLE'});return
+    case 'skip':if(run.phase==='REVEAL_RACK')return shuffleRack();return
     case 'use':return dispatch({type:'USE',slot:selected,side:seat})
     case 'drink':case 'force':return dispatch({type:k.toUpperCase(),side:seat})
     case 'actRule':
@@ -737,7 +769,8 @@ function click(k) {
       if(face) face.classList.add('shake')
       return
     case 'claim':return nextAct()
-    case 'cash':case 'stake':return dispatch({type:k.toUpperCase()})
+    case 'cash':return dispatch({type:'CASH'})
+    case 'stake':return stake()
     case 'home':return goHome()
     case 'collect':profile=checkIn(profile,date());break
     case 'double':
@@ -841,7 +874,7 @@ function tick(now) {
   if(effect)return
   if(remaining>0)return
   const phase=run.phase
-  if(phase==='REVEAL_RACK' && run.tutorial!==1) dispatch({type:'SHUFFLE'})
+  if(phase==='REVEAL_RACK' && run.tutorial!==1) shuffleRack()
   else if(phase==='SHUFFLING')dispatch({type:'DEAL'})
   else if(phase==='RESOLVING')dispatch({type:'IMPACT'})
   else if(plan)dispatch(plan)

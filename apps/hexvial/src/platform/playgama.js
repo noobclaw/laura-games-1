@@ -45,7 +45,7 @@ export function createPlaygamaPlatform(getBridge = () => window.bridge) {
     try {
       sdk = getBridge()
       try { sdk.engine = 'javascript' } catch (_) {}
-      try { sdk.gameVersion = '1.1.0' } catch (_) {}
+      try { sdk.gameVersion = '1.1.1' } catch (_) {}
       await sdk.initialize()
       safely(() => sdk.setGameLoadingProgress?.(50))
       platformAudioEnabled = sdk.platform?.isAudioEnabled !== false

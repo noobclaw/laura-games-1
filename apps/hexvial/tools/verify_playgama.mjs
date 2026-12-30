@@ -3,9 +3,11 @@ import {spawnSync} from 'node:child_process'
 import {mkdirSync,rmSync,statSync} from 'node:fs'
 import {fileURLToPath} from 'node:url'
 import {json,zip,sdkUrl} from './playgama_common.mjs'
-import {openGame,withGame,shots,sha256,sdkPath} from './playgama_browser.mjs'
+import {openGame,withGame,sha256,sdkPath} from './playgama_browser.mjs'
 
-const report='qa/playgama-verify-report.json'
+const qaDir=process.env.PLAYGAMA_QA_DIR || 'qa'
+const shots=qaDir+'/playgama-shots'
+const report=qaDir+'/playgama-verify-report.json'
 const negative=process.argv.includes('--negative-control')
 if(process.argv.includes('--require-real-sdk') && !sdkPath)
   throw Error('--require-real-sdk requires PLAYGAMA_BRIDGE_JS')
@@ -62,7 +64,7 @@ async function check(g,scene,shot) {
 async function verifyBoot(g,language) {
   const log=await g.log()
   assert.deepEqual(log.filter(([k])=>['initialize','progress','get','game_ready'].includes(k)),[
-    ['initialize','javascript','1.1.0'],['progress',50],['get',['hexvial.v1','hexvial.v1.language'],false],
+    ['initialize','javascript','1.1.1'],['progress',50],['get',['hexvial.v1','hexvial.v1.language'],false],
     ['progress',100],['game_ready']])
   assert.equal(await g.page.getAttribute('html','lang'),language,'unexpected boot locale')
   return log
@@ -71,6 +73,37 @@ async function mute(g,muted,paused) {
   await g.page.waitForFunction(([m,p])=>document.body.classList.contains('pg-paused')===p &&
     qa.audio?.state===(m?'suspended':'running') && qa.buses.length===2 &&
     qa.buses.every(bus=>m?bus.gain.value===0:bus.gain.value>0),[muted,paused])
+}
+async function interstitials(g) {
+  return (await g.log()).filter(([k])=>k==='showInterstitial').map(([,id])=>id)
+}
+async function openBreak(g,action,placement,scene) {
+  const {page,click,emit,profile}=g
+  const prior=await interstitials(g)
+  const before=profile().run
+  const phase=await page.getAttribute('main','data-phase')
+  if(action) {
+    await click(action)
+    // A broken skip must not pass just because the reveal timer eventually fires.
+    assert.deepEqual(await interstitials(g),[...prior,placement])
+  } else {
+    await page.waitForFunction(n=>qa.log.filter(([k])=>k==='showInterstitial').length>n,prior.length)
+  }
+  if(action==='skip' || !action) {
+    // A second tap while loading and an expired countdown must both stay locked.
+    await click('skip')
+    if(!action) await page.waitForTimeout(250)
+  }
+  assert.deepEqual(await interstitials(g),[...prior,placement])
+  await emit('interstitial','opened');await mute(g,true,true)
+  assert.equal(await page.getAttribute('main','data-phase'),phase)
+  const current=profile().run
+  for(const key of ['mode','act','round','phase','turns','seed']) assert.equal(current[key],before[key],key)
+  await check(g,scene+' opened')
+}
+async function closeBreak(g) {
+  await g.emit('interstitial','closed')
+  await mute(g,false,false)
 }
 async function finish(g,name,extra={}) {
   const log=g.real?undefined:await g.log()
@@ -88,8 +121,11 @@ async function realSdk(env) {
   const g=await openGame(env,1280,720,{real:true})
   const {page,click,wait}=g
   const sdk=await page.evaluate(()=>({version:bridge.version,initialized:bridge.isInitialized,
+    interstitialSupported:bridge.advertisement.isInterstitialSupported,
+    minimumDelayBetweenInterstitial:bridge.advertisement.minimumDelayBetweenInterstitial,
     platform:bridge.platform.id,overlay:window.overlayEvents,hasTestHost:!!window.qa}))
   assert.equal(sdk.version,'2.5.3')
+  assert.equal(sdk.minimumDelayBetweenInterstitial,60)
   assert(sdk.initialized && !sdk.hasTestHost)
   assert.deepEqual(sdk.overlay,['shown','removed'])
   assert.deepEqual(g.config,[200])
@@ -99,6 +135,14 @@ async function realSdk(env) {
   await click('skipPact');await wait('[data-do=mixNow]');await check(g,'lesson 1')
   await click('mixNow');await wait('[data-step="2"]')
   await check(g,'lesson 2','10-real-sdk-duel-1280x720')
+  await click('item0');await click('use');await wait('[data-step="3"] .bottle.elixir.next')
+  await click('drink');await wait('[data-step="4"]')
+  await click('skipTut');await click('settings');await click('home')
+  await wait('main.title')
+  assert.equal((await g.button('play').innerText()).trim(),'RESUME')
+  await check(g,'mid-run home')
+  await click('play');await wait('[data-do=drink]:enabled')
+  await check(g,'resumed duel')
   await finish(g,'real SDK',{sdk,config:g.config,sdkSHA256:sha256(sdkPath)})
 }
 async function languages(env) {
@@ -225,7 +269,28 @@ async function story(env,width,height,touch,rewarded=true) {
   await check(g,'player turn')
   await click('drink');await wait('main[data-phase=REVEAL_RACK]:not(:has(.stamp))')
   await check(g,'duel',shot(({1280:'02-duel',1024:'05-duel',390:'07-duel',844:'08-duel'})[width]))
-  await click('skip');await wait('[data-do=force]:enabled')
+  assert.equal(profile().run.round,2)
+  assert.deepEqual(await interstitials(g),[],'no break on rack 1 or during the tutorial')
+  const auto=width===1024
+  await openBreak(g,auto?null:'skip','round_transition',auto?'rack 2 timer':'rack 2 skip')
+  const rackLog=await g.log()
+  if(rewarded) {
+    await closeBreak(g)
+  } else {
+    // Reload before the close callback, while the saved phase is still REVEAL_RACK.
+    const reveal=profile().run
+    await g.boot(true);await verifyBoot(g,'en')
+    await emit('audio',true)
+    await click('play');await wait('main[data-phase=REVEAL_RACK]')
+    assert.deepEqual(profile().run,reveal)
+    await check(g,'same reveal after reload')
+    await click('skip')
+    assert.equal(await page.getAttribute('main','data-phase'),'SHUFFLING')
+  }
+  await wait('main[data-phase=SHUFFLING]')
+  await mute(g,false,false)
+  assert.deepEqual(await interstitials(g),rewarded?['round_transition']:[])
+  await wait('[data-do=force]:enabled')
   await check(g,'second rack');await click('force');await wait('main.victory')
   assert.equal(profile().run.phase,'RELIC_PICK')
   if(desktop)await page.waitForTimeout(900)
@@ -237,20 +302,18 @@ async function story(env,width,height,touch,rewarded=true) {
     await emit('rewarded','failed')
     assert(!profile().run.rerolled)
   }
-  await click('claim')
-  assert.deepEqual((await g.log()).at(-1),['showInterstitial','act_transition'])
-  await emit('interstitial','opened');await mute(g,true,true)
-  assert.equal(profile().run.act,1)
-  await check(g,'interstitial opened')
-  await emit('interstitial','closed');await mute(g,false,false)
+  await openBreak(g,'claim','act_transition','claim')
+  await closeBreak(g)
   await wait('main.game[data-act="2"]')
   assert.equal(profile().run.act,2)
   await check(g,'act 2')
   const events=(await g.log()).filter(([k])=>/^(game_|gameplay_|level_|showInterstitial)/.test(k))
   assert.deepEqual(events,[['game_ready'],['level_started',{world:'story',level:'1'}],['gameplay_started'],
+    ...(rewarded?[['showInterstitial','round_transition'],['gameplay_stopped'],['gameplay_started']]:[]),
     ['level_completed',{world:'story',level:'1'}],['gameplay_stopped'],['showInterstitial','act_transition'],
     ['level_started',{world:'story',level:'2'}],['gameplay_started']])
   await click('skip');await wait('[data-do=drink]:enabled')
+  assert.deepEqual(await interstitials(g),rewarded?['round_transition','act_transition']:['act_transition'])
   await check(g,'act 2 turn')
   await click('actRule');await check(g,'act rule')
   const before=profile().run
@@ -271,23 +334,56 @@ async function story(env,width,height,touch,rewarded=true) {
   await wait('[data-do=drink]:enabled')
   assert.equal(profile().run.turns,before.turns+1)
   await check(g,'one turn')
+  await emit('audio',true);await mute(g,false,false)
+  const saved=profile().run
   await click('settings');await check(g,'in-game settings')
-  await click('home');await click('daily');await click('goDaily');await check(g,'replace run')
-  await finish(g,rewarded?'story':'unsupported story',{boot,events,beforeReload,turns:[before.turns,profile().run.turns]})
+  assert.deepEqual(await interstitials(g),[])
+  await openBreak(g,'home','run_end','mid-run home')
+  await closeBreak(g);await wait('main.title')
+  assert.equal((await button('play').innerText()).trim(),'RESUME')
+  assert.deepEqual(profile().run,saved)
+  await check(g,'mid-run resume available')
+  await click('play');await wait('main.game[data-act="2"]')
+  assert.deepEqual(profile().run,saved)
+  await click('settings')
+  await click('home')
+  assert.deepEqual(await interstitials(g),['run_end','run_end'])
+  await emit('interstitial','loading');await emit('interstitial','failed')
+  await page.locator('main.title').waitFor({timeout:1500})
+  await mute(g,false,false)
+  assert.deepEqual(profile().run,saved)
+  await check(g,'throttled home')
+  await click('daily');await click('goDaily');await check(g,'replace run')
+  await openBreak(g,'replaceRun','run_end','confirm replacement')
+  assert.deepEqual(profile().run,saved)
+  await closeBreak(g);await wait('main[data-phase=REVEAL_RACK]')
+  assert.equal(profile().run.mode,'daily')
+  assert.equal(profile().run.turns,0)
+  await check(g,'new daily run')
+  await click('settings');await click('home');await wait('main.title')
+  assert.deepEqual(await interstitials(g),['run_end','run_end','run_end'],'no break before first turn')
+  await finish(g,rewarded?'story':'unsupported story',{boot,rackLog,events,beforeReload,turns:[before.turns,saved.turns]})
 }
 
 async function endless(env,rewarded) {
   const g=await openGame(env,844,390,{touch:true,seed:11313,rewarded})
   const {click,wait,emit,button,profile}=g
   await click('endless');await check(g,'endless')
+  assert.equal(profile().run.round,1)
   await click('skip')
   for(let i=0;i<3;i++) {
     await wait('[data-do=drink]:enabled')
     await check(g,'endless turn '+i)
     await click('drink')
   }
-  await wait('[data-do=stake]');await check(g,'stake');await click('stake')
+  await wait('[data-do=stake]');await check(g,'stake')
+  assert.deepEqual(await interstitials(g),[])
+  await openBreak(g,'stake','round_transition','stake')
+  await closeBreak(g);await wait('main[data-phase=REVEAL_RACK]')
+  assert.equal(profile().run.round,2)
   await click('skip');await wait('main.victory');await check(g,'loss')
+  assert.deepEqual(await interstitials(g),['round_transition'],'one break for stake and its rack')
+  assert.equal(profile().run.phase,'END')
   assert.equal(await button('revive').count(),Number(rewarded))
   assert((await g.log()).some(([k])=>k==='level_failed'))
   if(rewarded) {
@@ -295,10 +391,8 @@ async function endless(env,rewarded) {
     assert.deepEqual((await g.log()).at(-1),['showRewarded','revive'])
     await emit('rewarded','closed')
   }
-  await click('home')
-  assert.deepEqual((await g.log()).at(-1),['showInterstitial','run_end'])
-  await emit('interstitial','opened');await mute(g,true,true)
-  await emit('interstitial','closed');await mute(g,false,false)
+  await openBreak(g,'home','run_end','endless end home')
+  await closeBreak(g)
   await wait('main.title');assert.equal(profile().run,null)
   await finish(g,rewarded?'endless':'unsupported endless')
 }

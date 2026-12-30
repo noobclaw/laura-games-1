@@ -15,8 +15,9 @@ const adUnit = (...ids) => ({
 const config = {
   $schema:schemaUrl, sendAnalyticsEvents:true,
   advertisement:{
+    initialInterstitialDelay:30,
     minimumDelayBetweenInterstitial:60,
-    interstitial:adUnit('act_transition','run_end'),
+    interstitial:adUnit('round_transition','act_transition','run_end'),
     rewarded:adUnit('reroll','revive','double_checkin','unlock_skin')
   },
   device:{useBuiltInOrientationPopup:false,supportedOrientations:['landscape','portrait']}

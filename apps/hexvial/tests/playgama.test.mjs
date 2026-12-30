@@ -34,8 +34,9 @@ test('generated config passes offline Bridge v2 checks and exact placement contr
   validateConfig(cfg)
   assert.equal(cfg.sendAnalyticsEvents,true)
   assert.deepEqual(cfg.device,{useBuiltInOrientationPopup:false,supportedOrientations:['landscape','portrait']})
+  assert.equal(cfg.advertisement.initialInterstitialDelay,30)
   assert.equal(cfg.advertisement.minimumDelayBetweenInterstitial,60)
-  for (const [key,ids] of Object.entries({interstitial:['act_transition','run_end'],
+  for (const [key,ids] of Object.entries({interstitial:['round_transition','act_transition','run_end'],
     rewarded:['reroll','revive','double_checkin','unlock_skin']})) {
     const unit = cfg.advertisement[key]
     assert.deepEqual(unit,{disable:false,preloadOnStart:ids[0],placementFallback:ids[0],placements:ids.map(id=>({id}))})
@@ -56,6 +57,7 @@ test('Bridge v2 rejects invalid types, unknown properties and unsupported orient
     {sendAnalyticsEvents:1},{remoteConfigTimeout:'60'},{forciblySetPlatformId:'unknown'},
     {platforms:{discord:{}}},{tasks:{}},{game:{adaptToSafeArea:1}},
     {advertisement:{...cfg.advertisement,extra:false}},
+    {advertisement:{...cfg.advertisement,initialInterstitialDelay:'30'}},
     {advertisement:{...cfg.advertisement,minimumDelayBetweenInterstitial:'60'}},
     {device:null},{device:[]},{device:{extra:true}},{device:{useBuiltInOrientationPopup:0}},
     {device:{supportedOrientations:'portrait'}},{device:{supportedOrientations:['landscape','auto']}}
@@ -109,7 +111,7 @@ test('init and ready once, gameplay transitions, level payloads and achievements
   const {api,sdk,calls,messages,events,emit}=fixture()
   await Promise.all([api.init(),api.init()])
   assert.equal(sdk.engine,'javascript')
-  assert.equal(sdk.gameVersion,'1.1.0')
+  assert.equal(sdk.gameVersion,'1.1.1')
   assert.equal(events.size,4)
   api.setGameplay(true)
   assert.deepEqual(messages,[])
@@ -169,6 +171,26 @@ test('interstitial ready/support/re-entry gates, open/close/fail and stale signa
   sdk.advertisement.isInterstitialSupported=false
   assert.equal(await api.interstitial(),false)
   assert.deepEqual(calls,['init',50,100,'act_transition','run_end'])
+})
+test('a throttled round break releases the request without pausing gameplay',async()=>{
+  const {api,sdk,emit,calls,audio,pause}=fixture()
+  await api.init();api.ready()
+  sdk.advertisement.showInterstitial=id=>{
+    calls.push(id)
+    emit('interstitial','loading')
+    emit('interstitial','failed')
+  }
+  assert.equal(await api.interstitial('round_transition'),false)
+  assert.deepEqual(pause,[false])
+  assert.deepEqual(audio,[false])
+  sdk.advertisement.showInterstitial=id=>calls.push(id)
+  const next=api.interstitial('act_transition')
+  emit('interstitial','opened')
+  emit('interstitial','closed')
+  assert.equal(await next,true)
+  assert.deepEqual(calls.slice(-2),['round_transition','act_transition'])
+  assert.deepEqual(pause,[false,true,false])
+  assert.deepEqual(audio,pause)
 })
 test('reward follows rewarded then closed only, never failure or early close',async()=>{
   const {api,sdk,emit}=fixture()

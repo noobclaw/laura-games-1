@@ -1,18 +1,43 @@
 plugins {
     id 'com.android.application' version '8.9.2'
 }
+def signing = new Properties()
+def signingFile = rootProject.file(System.getenv('COINNAUT_KEY_PROPERTIES') ?: 'key.properties')
+if (signingFile.isFile()) {
+    signingFile.withInputStream { signing.load(it) }
+}
+
 android {
     namespace 'com.laura.hexvial'
-    compileSdk 35
+    compileSdk 36
     defaultConfig {
-        applicationId 'com.laura.hexvial'
+        applicationId 'com.coinnaut.hexvial'
         minSdk 26
-        targetSdk 35
-        versionCode 1
-        versionName '1.0.0'
+        targetSdk 36
+        versionCode providers.gradleProperty('versionCode').orElse('1').get().toInteger()
+        versionName '1.1.0'
+    }
+    signingConfigs {
+        release {
+            if (!signing.isEmpty()) {
+                storeFile rootProject.file(signing.getProperty('storeFile'))
+                storeType 'PKCS12'
+                storePassword signing.getProperty('storePassword')
+                keyAlias signing.getProperty('keyAlias')
+                keyPassword signing.getProperty('keyPassword')
+            }
+        }
+    }
+    buildTypes {
+        release { signingConfig signingConfigs.release }
     }
     sourceSets.main.assets.srcDirs = ['../../../dist/android']
     sourceSets.main.res.srcDirs += ["$buildDir/icon"]
+}
+tasks.matching { it.name == 'preReleaseBuild' }.configureEach {
+    doFirst {
+        if (signing.isEmpty()) throw new GradleException('CoinNaut release requires PKCS12 signing via key.properties')
+    }
 }
 tasks.register('prepareIcon', Copy) {
     from '../../../assets/hd/icon-1024.png'

@@ -53,7 +53,7 @@ public final class MainActivity extends Activity {
             try (FileOutputStream out = new FileOutputStream(file)) {
                 out.write(Base64.decode(data, Base64.DEFAULT));
             } catch (IOException | IllegalArgumentException e) { return; }
-            Uri card = FileProvider.getUriForFile(MainActivity.this, getPackageName()+".cards", file);
+            Uri card = FileProvider.getUriForFile(MainActivity.this, getPackageName() + ".fileprovider", file);
             Intent send = new Intent(Intent.ACTION_SEND).setType("image/png")
                 .putExtra(Intent.EXTRA_STREAM, card).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
             runOnUiThread(() -> startActivity(Intent.createChooser(send, "HexVial")));

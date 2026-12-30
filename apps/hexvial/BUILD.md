@@ -21,12 +21,12 @@ Open `dist/web/hexvial/index.html` for local play. The source modules live in `s
 | Target | Local result | Release step |
 | --- | --- | --- |
 | iPhone | `dist/ios/www` and `platforms/ios` | Generate the project with XcodeGen in that platform directory or use the manual TestFlight workflow. The iPhone gate runs before archive and upload. |
-| Android | `dist/android/hexvial` | From `platforms/android`, run `gradle :app:bundleRelease` with JDK 17, Gradle 8.11.1 and SDK 35. Apply the publisher's signing configuration for distribution. |
+| Android | `dist/android/hexvial` | From `platforms/android`, run `gradle :app:bundleRelease` with JDK 17, Gradle 8.11.1 and SDK 36. Supply a local PKCS12 via ignored `platforms/android/key.properties` with `storeFile`, `storePassword`, `keyAlias` and `keyPassword`. CI uses a temporary properties file and sets `-PversionCode`. |
 | Desktop | `dist/steam` | Launch with Edge on Windows or the shell launcher on Linux. The optional macOS workflow builds a universal WebKit app and signs it using Developer ID. |
 | Demo | `python tools/build_platform.py --target steam --demo` | This replaces the current Steam content with an Act 1 build. Package that depot separately and rebuild without the flag for the full release. |
 | TapTap | `dist/taptap_cn/hexvial-taptap-h5-v1.0.0.zip` | Upload the ZIP as built. Validate video callbacks and room operations in the publisher client. |
 
-The release identifiers use `com.laura.hexvial`. Configure the overseas iOS buyout at USD 3.99 and Steam at USD 5.99 in their publisher consoles. The iOS rating action resolves the listing using the bundle identifier. Android uses its package name. Steam and TapTap use search pages until provided a published destination via `--rate-url https://...`.
+Google Play uses `com.coinnaut.hexvial` (version 1.1.0, USD 3.99 upfront). iOS uses `com.laura.hexvial`. Configure the overseas iOS buyout at USD 3.99 and Steam at USD 5.99 in their publisher consoles. The iOS rating action resolves the listing using the bundle identifier. Android uses its package name. Steam and TapTap use search pages until provided a published destination via `--rate-url https://...`.
 
 ## Verification boundaries
 

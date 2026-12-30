@@ -1,0 +1,66 @@
+name: HexVial Android GP
+on:
+  push:
+    branches: ['gp-coinnaut/hexvial']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    env:
+      APP_DIR: apps/hexvial/platforms/android
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Prepare CoinNaut release signing
+        env:
+          COINNAUT_ANDROID_KEYSTORE_BASE64: ${{ secrets.COINNAUT_ANDROID_KEYSTORE_BASE64 }}
+          COINNAUT_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.COINNAUT_ANDROID_KEYSTORE_PASSWORD }}
+          COINNAUT_ANDROID_KEY_ALIAS: ${{ secrets.COINNAUT_ANDROID_KEY_ALIAS }}
+          COINNAUT_ANDROID_KEY_PASSWORD: ${{ secrets.COINNAUT_ANDROID_KEY_PASSWORD }}
+        run: bash .github/scripts/coinnaut-signing.sh
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Test and build offline buyout
+        working-directory: apps/hexvial
+        run: |
+          set -euo pipefail
+          python -m pip install Pillow
+          node tests/kernel.test.mjs
+          node tests/entitlement.test.mjs
+          python tools/check_l10n.py
+          python tools/build_platform.py --target android
+          node --check dist/android/hexvial/game.js
+          grep -Fq "const BUILD_MODE='buyout'" dist/android/hexvial/game.js
+          grep -Fq 'details?id=com.coinnaut.hexvial' dist/android/hexvial/game.js
+      - name: Install Android SDK 36
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0" "build-tools;35.0.0"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+      - name: Build APK and bundle
+        run: gradle -p "$APP_DIR" assembleRelease bundleRelease -PversionCode=${{ github.run_number }} --stacktrace
+      - name: Remove temporary signing material
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/coinnaut-signing"
+      - name: Verify offline package, SDK, signatures and ELF alignment
+        run: python3 .github/scripts/verify-coinnaut.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hexvial-coinnaut-aab
+          path: apps/hexvial/platforms/android/app/build/outputs/bundle/release/app-release.aab
+          if-no-files-found: error

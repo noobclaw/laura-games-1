@@ -66,7 +66,7 @@ def build(args):
     rate=args.rate_url or {
         'steam':'https://store.steampowered.com/search/?term=HexVial',
         'web':'https://store.steampowered.com/search/?term=HexVial',
-        'android':'https://play.google.com/store/apps/details?id=com.laura.hexvial'
+        'android':'https://play.google.com/store/apps/details?id=com.coinnaut.hexvial'
     }.get(args.target,'')
     trial=args.target=='ios' or args.ios_trial
     if trial:

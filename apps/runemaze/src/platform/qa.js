@@ -1,5 +1,5 @@
 window.render_game_to_text=()=>JSON.stringify({
- ...view.measure(),hover,difficulty,sparks:profile.sparks,talents:profile.talents,keystones:s?.keystonesLeft,
+ ...view.measure(),deck,spell,selected,reactions:s?.reactions||0,totalKills:s?.totalKills||0,spawned:s?.spawned,count:s?.count,branch:s?.towers[0]?.branch,meteor:s?.cooldowns.meteor,surge:s?.cooldowns.surge,wisp:s?.units.some(u=>u.id==='wisp'),hover,difficulty,sparks:profile.sparks,talents:profile.talents,keystones:s?.keystonesLeft,
  charging:s?.units.some(u=>u.shieldUntil>s.clock),boss:s?.units.some(u=>u.boss),damage:s?.towers[0]?.damage,checkpoint:!!checkpoint,
  phase:s?.phase||'title',modal,guide,practice,lang:profile.lang,completed:profile.tutorial,
  stage:s?.stage||0,wave:s?.wave||0,hp:s?.hp||0,gold:s?.gold||0,

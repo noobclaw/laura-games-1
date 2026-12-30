@@ -22,6 +22,14 @@ for target in TARGETS:
     assert len(list((root/'render3d').glob('*3d.js')))==7
     assert ('PokiSDK' in body)==(target=='poki')
     assert 'https://' not in body and 'adUnitId' not in body
+    runtime=body+'\n'.join(m.read_text('utf8') for m in (root/'render3d').glob('*.js'))
+    assert 'http://' not in runtime and 'https://' not in runtime
+    for term in ['createDynamicsCompressor','createStereoPanner','createDelay','function earlyWave','function cast','function orbit']:
+        assert term in runtime,(target,term)
+    assert ("type:'haptic'" in body)==(target=='ios')
+    if target=='poki':
+        import re
+        assert not re.search('[\u3400-\u9fff]',runtime)
     if target=='taptap_cn':
         assert body.count('createRewardedVideoAd')==1
         assert body.index('platformInit=()=>{')<body.index('createRewardedVideoAd')

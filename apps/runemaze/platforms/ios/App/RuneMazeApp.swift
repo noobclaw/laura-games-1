@@ -98,10 +98,28 @@ final class Host: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMessageH
             decisionHandler(.cancel)
         }
     }
+    private let impacts: [String: UIImpactFeedbackGenerator] = {
+        let generators = ["light": UIImpactFeedbackGenerator(style: .light),
+                          "medium": UIImpactFeedbackGenerator(style: .medium),
+                          "heavy": UIImpactFeedbackGenerator(style: .heavy)]
+        for generator in generators.values { generator.prepare() }
+        return generators
+    }()
+    private var lastImpact: TimeInterval = -1
+    private func impact(_ style: String?) {
+        let now = ProcessInfo.processInfo.systemUptime
+        guard now - lastImpact >= 0.055, let generator = impacts[style ?? "light"] else { return }
+        lastImpact = now
+        generator.impactOccurred()
+        generator.prepare()
+    }
+
     func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
         guard message.frameInfo.isMainFrame, message.frameInfo.securityOrigin.host == "127.0.0.1",
               let data = message.body as? [String: String], let kind = data["type"] else { return }
         switch kind {
+        case "haptic":
+            impact(data["style"])
         case "storeInit": store.start()
         case "purchase": Task { await store.purchase() }
         case "restore": Task { await store.restore() }

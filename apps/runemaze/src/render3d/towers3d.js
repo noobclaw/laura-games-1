@@ -1,4 +1,5 @@
 import { T, PI, group, cyl, box, rod, gem, rock, ring, glow, batch, canvas } from './textures3d.js';
+import { enemy, shades } from './enemies3d.js'
 export const tints = {
   spark: 0xffca44,
   solar: 0xff5411,
@@ -18,7 +19,7 @@ const iron = 0x242238,
   brass = 0xcc7233,
   blue = 0x276075,
   steel = 0x8397ad;
-export function tower(root, type, level = 2) {
+export function tower(root, type, level = 2, branch) {
   const p = group(root),
     big = ['railgun', 'caldera', 'tempest', 'cauldron'].includes(type);
   const c = tints[type],
@@ -33,7 +34,7 @@ export function tower(root, type, level = 2) {
       build(m, i);
     }
   };
-  p.scale.setScalar(big ? 1.55 : 1.08);
+  p.scale.setScalar(type==='railgun'?1.26:big ? 1.55 : 1.08);
   cyl(p, 'brick', 0x938676, 0, 0.13, 0, 0.502, 0.26, 0.82);
   metal(p, iron, 0.257, 0.468, 0.19);
   metal(p, gold, 0.37, 0.51, 0.08, 0.9);
@@ -74,7 +75,7 @@ export function tower(root, type, level = 2) {
   } else if (type === 'railgun') {
     const gun = group(head, 0, 0.38, 0);
     gun.rotation.x = -0.074;
-    box(gun, 'brass', iron, 0, 0, -0.31, 0.86, 0.57, 0.67);
+    box(gun, 'brass', iron, 0, 0, -0.24, 0.86, 0.57, 0.56);
     for (const s of [-1, 1]) {
       const x = s * 0.244;
       box(gun, 'brass', blue, x, 0.02, 0.42, 0.289, 0.365, 1.62);
@@ -86,7 +87,7 @@ export function tower(root, type, level = 2) {
         box(gun, 'brass', iron, x, 0, z - 0.069, 0.32, 0.437, 0.063);
       }
       cyl(gun, 'brass', gold, 0.444 * s, 0, -0.22, 0.246, 0.174).rotation.z = PI / 2;
-      gem(gun, 'brass', gold, 0.354 * s, 0.24, -0.49, 0.25, 0.48, 0.61).rotation.x = -0.67;
+      gem(gun, 'brass', gold, 0.354 * s, 0.24, -0.36, 0.25, 0.43, 0.44).rotation.x = -0.67;
     }
     rod(gun, 'lit', 0xffdcff, [0, 0.12, -0.24], [0, 0.12, 1.36], 0.059);
     jewel(gun, c, 0, 0.32, -0.38, 0.405, 0.507, 0.425);
@@ -166,13 +167,39 @@ export function tower(root, type, level = 2) {
         jewel(m, c, 0.42, 0.52, 0, 0.119, 0.3, 0.116);
       });
     if (!ice) {
-      orbit(0.506, 0.837, 1.03);
-      orbit(0.421, 0.875, -0.53, sun ? gold : brass);
+      if(branch){
+        metal(head,gold,.587,.366,.062)
+        radial(head,4,m=>jewel(m,c,.305,.691,0,.088,.26,.126))
+      }else{
+        orbit(0.476, 0.837, 1.03);
+        orbit(0.401, 0.875, -0.53, sun ? gold : brass);
+        if(type==='prism')orbit(.448,.849,.08)
+      }
     }
-    if (type === 'prism') orbit(0.616, 0.849, 0.08);
     if (sun) cyl(head, 'brass', gold, 0, 0.81, 0, 0.249, 1.171, 0.22, 4);
     core(0.936, ice ? 0.508 : 0.42, ice || big ? 1.21 : 0.684);
     muzzle.position.set(0, 1.024, 0.04);
+  }
+  if(branch==='A'){
+    metal(turn,gold,.21,.455,.13)
+    radial(turn,8,(m,i)=>{
+      box(m,'brass',i%2?gold:brass,0,.318,.393,.169,.2,.121)
+      jewel(m,c,0,.33,.459,.081,.124,.056)
+    })
+    gem(turn,'brass',gold,0,.29,.443,.31,.42,.15)
+    jewel(turn,c,0,.3,.505,.18,.26,.072)
+  }
+  if(branch==='B'){
+    metal(turn,iron,.215,.432,.17)
+    cyl(turn,'lit',c,0,.22,0,.443,.052)
+    for(const side of [-1,1]){
+      const fin=group(turn,side*.368,.21,-.14)
+      fin.rotation.x=-.19
+      box(fin,'brass',blue,0,.25,0,.17,.61,.217)
+      box(fin,'brass',gold,0,.47,0,.19,.075,.239)
+      jewel(fin,c,0,.672,0,.192,.42,.196)
+      jewel(fin,c,0,.25,.114,.077,.31,.057)
+    }
   }
   const rest = float.map((m) => m.position.y);
   return {
@@ -192,9 +219,10 @@ export function tower(root, type, level = 2) {
 }
 // One offscreen multisampled atlas, read back once for all card portraits.
 export function thumbnails(renderer) {
-  const size = 184,
+  const ids=[...Object.keys(tints),...Object.keys(shades)]
+  const size = 128,
     cols = 4,
-    rows = 3,
+    rows = Math.ceil(ids.length/cols),
     w = cols * size,
     h = rows * size,
     atlas = canvas(w, h);
@@ -210,16 +238,20 @@ export function thumbnails(renderer) {
   renderer.setRenderTarget(target);
   renderer.setClearAlpha(0);
   const result = {};
-  Object.keys(tints).forEach((id, i) => {
+  ids.forEach((id, i) => {
     const root = new T.Group(),
-      model = tower(root, id, 3);
-    model.update(0.35, -0.77);
+      model = tints[id]?tower(root,id,3):enemy(root,id);
+    if(tints[id])model.update(.35,-.77)
+    else model.update(.35,0,0,-.42)
     const k = model.p.scale.x,
-      y = 0.93 * k;
+      y = (tints[id]?.93:id==='wisp'?1.6:id==='banner'?1:id==='swarm'?.385:.73)*k;
     cam.position.set(0, y + 3, 7);
     cam.lookAt(0, y, 0);
-    cam.zoom = 1 / ((id === 'railgun' ? 1.175 : 1.035) * k);
+    cam.zoom = 1 / ((id === 'railgun'||id==='banner' ? 1.175 : tints[id]?1.035:id==='swarm'?.685:.92) * k);
     cam.updateProjectionMatrix();
+    if(id==='swarm')root.traverse(m=>{
+      if(m.isMesh&&m.material.name)m.userData.tint.multiplyScalar(1.95)
+    })
     const b = batch(scene, root);
     b.sync(cam);
     target.viewport.set((i % cols) * size, Math.floor(i / cols) * size, size, size);
@@ -234,8 +266,10 @@ export function thumbnails(renderer) {
   renderer.setRenderTarget(null);
   target.dispose();
   atlas.putImageData(new ImageData(new Uint8ClampedArray(pixels.buffer), w, h), 0, 0);
-  Object.keys(tints).forEach((id, i) => {
-    const ctx = canvas(size);
+  const ctx = canvas(size)
+  ids.forEach((id, i) => {
+    ctx.resetTransform()
+    ctx.clearRect(0,0,size,size)
     ctx.translate(0, size);
     ctx.scale(1, -1);
     ctx.drawImage(atlas.canvas, (i % cols) * size, Math.floor(i / cols) * size, size, size, 0, 0, size, size);

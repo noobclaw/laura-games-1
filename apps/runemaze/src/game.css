@@ -627,7 +627,7 @@ button:disabled{filter:saturate(.45);opacity:.74;cursor:default}
 
 html,body{height:100%}
 
-button{touch-action:manipulation}#deck button{touch-action:none}
+button{touch-action:manipulation}#deck button,#meteor,#surge{touch-action:none}
 
 .hero:before{left:6px}.hero:after{left:calc(100% - 6px)}
 #tray #start{padding:0 9px}
@@ -639,3 +639,98 @@ button{touch-action:manipulation}#deck button{touch-action:none}
 #deck .card:before,#deck .card:after{top:17px}
 #tray #deck .card strong{font-family:system-ui;font-weight:700}
 #panel .primary{background:linear-gradient(#20ad78,#08644a) padding-box,var(--metal) border-box}
+
+#controls>#seal{position:absolute;top:calc(var(--top) + 9px);left:50%;transform:translateX(-50%);min-height:30px;padding:4px 14px;color:var(--gold);font-size:12px}
+#camera{font-size:21px;color:#8cf4ff}
+header{gap:6px}
+header .circle{flex:none}
+header .stage{min-width:0;letter-spacing:0;overflow-wrap:anywhere}
+header .stat{padding-inline:4px}
+header .stage small{letter-spacing:0}
+#world:has(#skip) #camera{visibility:hidden}
+#tally{align-self:center;white-space:nowrap;
+ background:#101e31da;font:600 11px system-ui;border:1px solid #c6ac76;border-radius:14px;padding:3px 10px;color:#e2edff}
+#tally b{color:var(--gold)}
+#boss{top:calc(var(--top) + 58px)}
+@media(max-width:375px){
+ header{gap:4px}
+ header .stat{font-size:13px;padding-inline:2px}
+ header .stat svg{width:16px}
+ header .stage{font-size:11px}
+ header .stage small{font-size:10px}
+}
+@media(min-aspect-ratio:6/5){
+ header{gap:11px}
+ header .stat{padding-inline:12px}
+}
+#upcoming,#march,.combat,#owned,#details,.realm,#showcase>div,#mvp>div{display:flex;align-items:center;justify-content:center}
+#march span,#upcoming span{display:flex;align-items:center;gap:2px;font:700 12px system-ui}
+#march img,#upcoming img{width:29px;height:29px;object-fit:contain}
+#boss img{position:absolute;width:49px;right:98%;top:-8px}
+#strip{position:absolute;bottom:calc(100% + 10px);left:0;width:100%;font:700 12px/1.24 system-ui;gap:10px;color:var(--gold);padding:5px 8px}
+#strip small,#details small,.specialize small,.realm small{color:#def3ff;font:600 11px/1.24 system-ui;display:block}
+#details{gap:6px;font:700 13px/1.45 system-ui}
+#details img{width:56px}
+#details strong{color:#fff3d0}
+#tray .specialize{flex-direction:column;gap:4px;padding:6px 3px;background:linear-gradient(#543550,#251933) padding-box,var(--metal) border-box}
+#tray .specialize:first-child{background:linear-gradient(#245e68,#172939) padding-box,var(--metal) border-box}
+.specialize b,#early,#owned{color:var(--gold)}
+#owned{gap:4px;flex-wrap:wrap}
+#owned:empty{display:none}
+.combat{flex-wrap:wrap;gap:8px}
+#tray #meteor,#tray #surge{min-height:49px;position:relative;font:700 12px system-ui;background:linear-gradient(#97361d,#562331) padding-box,var(--metal) border-box}
+#tray #surge{background:linear-gradient(#15668e,#1b2b59) padding-box,var(--metal) border-box}
+#meteor b,#surge b{font-size:23px}
+#tray em{font:800 14px system-ui;color:#ffdf88}
+#tray #early:not(:disabled){background:linear-gradient(#18876d,#075447) padding-box,var(--metal) border-box}
+#showcase{text-align:center;border:1px solid #dbb968;border-radius:12px;padding:9px 4px;background:radial-gradient(ellipse at center,#493052,#0e1c34);color:var(--gold)}
+#showcase span{flex:1;font:700 12px system-ui}
+#showcase img{display:block;width:100%;filter:drop-shadow(0 5px 6px #d581ff57)}
+#showcase>div{align-items:start;margin-top:6px}
+#showcase span{font-size:11px;min-width:0;overflow-wrap:anywhere}
+.perks{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.perks span{padding:5px 2px;font:700 12px system-ui;background:#132032;border-radius:8px;text-align:center;color:#fff2cb}
+.perks b{display:block;color:#ffcd63;font-size:20px}
+#panel .buy{font-size:17px}
+.buy small{font:600 12px system-ui}
+.realm{justify-content:start;gap:12px;padding:4px;background:#0a14284a;border-radius:8px}
+.realm img,#mvp img{width:48px}
+#mvp span{flex:1;font:700 12px system-ui}
+#mvp i{display:block;margin-top:5px;height:7px;border-radius:5px;background:linear-gradient(90deg,#dc7734,#ffe386)}
+.common,.rare,.mythic{font-size:17px;color:#c5ffca}
+.rare{color:#6cefff}.mythic{color:#ffbe5c}
+#panel .entry>b{min-width:34px;text-align:center;font-size:26px}
+.damage.crit,.damage.reaction{font:1000 18px system-ui;color:#ffe353;text-shadow:0 2px #942600,0 -1px #6a3000,1px 0 #632200,-1px 0 #632200,0 0 7px #ff8f00}
+.damage.reaction{font-size:15px;color:#fff4bc;text-shadow:0 2px 2px #23082b,0 0 5px #032031}
+.damage.toxic{color:#96ff70}.damage.conduct{color:#88faff}.damage.echo{color:#ff8efa}
+@media(min-aspect-ratio:6/5){
+ #details{flex-direction:column}
+ #details img{width:105px}
+ #tray .row:has(#codex){display:flex}
+ #strip{font-size:13px}
+}
+@media(max-width:375px){
+ #deck .piece svg{height:49px}
+ #upcoming img{width:23px;height:23px}
+ #march{gap:3px}
+}
+
+#deck .card span{white-space:nowrap;width:max-content;line-height:17px}
+#tray .card img{object-fit:contain}
+#panel:has(#info-wisp)>div:first-child{position:sticky;top:-14px;background:#1e2c35;z-index:2;border-bottom:1px solid #ac9353;padding:5px 0}
+#panel:has(#info-wisp) .entry{scroll-margin-top:64px}
+#tray .piece span{line-height:1.1}
+
+.damage.melt{color:#fff6a3;-webkit-text-stroke:2px #973711;text-shadow:0 2px #bd3100,0 0 6px #ff7608,0 -4px 9px #fff8dc}
+#deck .poor{opacity:.62}
+#deck .poor span{filter:saturate(.28);color:#ccc}
+#strip #unlock{font:700 12px system-ui;padding:3px 10px;background:linear-gradient(#169875,#085147) padding-box,var(--metal) border-box}
+#strip.block-info{font-size:11px}
+#deck .piece .trait{font:700 10px/1.1 system-ui;background:#0c2030;border:1px solid #a7915d;border-radius:8px;padding:2px 5px;color:var(--gold)}
+.result,.collection{text-align:center;color:var(--gold)}
+.result strong{font:700 24px system-ui;letter-spacing:3px;vertical-align:middle}
+.collection{display:flex;justify-content:center;gap:7px;flex-wrap:wrap}
+#panel #index{position:sticky;top:39px;z-index:2;background:#1e2c35;padding:5px 0;gap:5px}
+#panel #index button{font:700 11px system-ui;min-height:35px;border-radius:20px;padding:4px 2px}
+#panel .chapter{background:linear-gradient(90deg,transparent,#865f324f,transparent);padding:7px 0;scroll-margin-top:100px}
+#panel:has(#info-wisp) .entry{scroll-margin-top:108px}

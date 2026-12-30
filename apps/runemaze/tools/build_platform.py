@@ -28,7 +28,7 @@ def build(target,trial=False,qa=False):
         words={lang:words[lang]}
     if not trial:
         for d in words.values():
-            for k in ['unlock','trial','restore','pending','unlockOK']:
+            for k in ['unlock','trial','restore','pending','unlockOK','restoreEmpty']:
                 d.pop(k)
     parts=["'use strict'", "const PLATFORM='"+target+"'",
            'const IOS_FREE_TRIAL='+json.dumps(trial),'const QA_HOOK='+json.dumps(qa),

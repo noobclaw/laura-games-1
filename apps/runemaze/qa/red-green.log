@@ -255,3 +255,565 @@ Stage 6 {'draws': 86, 'geometries': 53, 'textures': 30, 'dpr': 1, 'glError': 0, 
 Stage 9 {'draws': 86, 'geometries': 53, 'textures': 30, 'dpr': 1, 'glError': 0, 'version': '174'}
 Stage 12 {'draws': 80, 'geometries': 53, 'textures': 30, 'dpr': 1, 'glError': 0, 'version': '174'}
 PASS 12 towers, 6 enemies, 4 bosses, stable geometry and texture counts
+Stage 3 RED 2026-12-29T19:02:54.5438100-08:00
+node:internal/modules/esm/module_job:702
+    return this.module.evaluateSync();
+                       ^
+System.Management.Automation.RemoteException
+AssertionError [ERR_ASSERTION]: standard
+    at check (file:///C:/Users/KCadmin/.gemini/antigravity/scratch/laura-games-1-runemaze/apps/runemaze/tests/entitlement.test.mjs:10:107)
+    at file:///C:/Users/KCadmin/.gemini/antigravity/scratch/laura-games-1-runemaze/apps/runemaze/tests/entitlement.test.mjs:13:3
+    at #evaluateSync (node:internal/modules/esm/module_job:702:24)
+    at ModuleJobSync.runSync (node:internal/modules/esm/module_job:717:43)
+    at node:internal/modules/esm/loader:383:11
+    at TracingChannel.traceSync (node:diagnostics_channel:557:14)
+    at ModuleLoader.importForEntryPoint (node:internal/modules/esm/loader:372:21)
+    at Module.executeUserEntryPoint [as runMain] (node:internal/modules/run_main:184:34)
+    at node:internal/main/run_main_module:33:47 {
+  generatedMessage: false,
+  code: 'ERR_ASSERTION',
+  actual: false,
+  expected: true,
+  operator: '==',
+  diff: 'simple'
+}
+System.Management.Automation.RemoteException
+Node.js v26.15.0
+node:internal/modules/esm/module_job:702
+    return this.module.evaluateSync();
+                       ^
+System.Management.Automation.RemoteException
+AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+System.Management.Automation.RemoteException
+18 !== 24
+System.Management.Automation.RemoteException
+    at file:///C:/Users/KCadmin/.gemini/antigravity/scratch/laura-games-1-runemaze/apps/runemaze/tests/kernel.test.mjs:6:8
+    at #evaluateSync (node:internal/modules/esm/module_job:702:24)
+    at ModuleJobSync.runSync (node:internal/modules/esm/module_job:717:43)
+    at node:internal/modules/esm/loader:383:11
+    at TracingChannel.traceSync (node:diagnostics_channel:557:14)
+    at ModuleLoader.importForEntryPoint (node:internal/modules/esm/loader:372:21)
+    at Module.executeUserEntryPoint [as runMain] (node:internal/modules/run_main:184:34)
+    at node:internal/main/run_main_module:33:47 {
+  generatedMessage: true,
+  code: 'ERR_ASSERTION',
+  actual: 18,
+  expected: 24,
+  operator: 'strictEqual',
+  diff: 'simple'
+}
+System.Management.Automation.RemoteException
+Node.js v26.15.0
+2026-12-29T19:26:47.460916 tests/entitlement.test.mjs
+exit 0 · qa/kernel.log
+2026-12-29T19:26:47.854064 tests/kernel.test.mjs
+exit 0 · qa/kernel.log
+2026-12-29T19:26:52.050705 tools/check_l10n.py
+exit 0 · qa/kernel.log
+Entitlement matrix passed
+PASS boss leak, menders, blade, 4 skills, preview, difficulty, talents, keystones, save, hint, local date
+1000 seeds, preview mean / p99 / max ms 0.0402112660000002 0.3718350000000328 4.342730000000017
+{ stage: 1, placed: 6, kills: 78, hp: 16 }
+{ stage: 2, placed: 8, kills: 102, hp: 8 }
+{ stage: 3, placed: 10, kills: 167, hp: 16 }
+{ stage: 4, placed: 7, kills: 72, hp: 16 }
+{ stage: 5, placed: 9, kills: 129, hp: 14 }
+{ stage: 6, placed: 9, kills: 186, hp: 20 }
+{ stage: 7, placed: 8, kills: 116, hp: 16 }
+{ stage: 8, placed: 7, kills: 133, hp: 20 }
+{ stage: 9, placed: 11, kills: 210, hp: 8 }
+{ stage: 10, placed: 9, kills: 135, hp: 16 }
+{ stage: 11, placed: 11, kills: 167, hp: 16 }
+{ stage: 12, placed: 10, kills: 238, hp: 16 }
+12 tower combat checks, isolated portal seal, daily, refresh, undefended loss passed
+PASS draft round trip, limited redraw, tier spark payouts, exhaustive hint score and fusion tie-break
+PASS stage 3 maps, economy, active spells and 24 specializations
+PASS real reactions, sky shortcut, banner, sapper, phantom, chests, vault, beacon, chains, timed pools
+10 languages x 275 keys, 100% parity
+
+2026-12-29T19:26:52.492903 tools/verify_builds.py
+exit 0 · qa/builds.log
+2026-12-29T19:27:12.084797 tools/ios_testflight.py prepare
+exit 0 · qa/builds.log
+2026-12-29T19:27:12.651988 tools/ios_testflight.py verify
+exit 0 · qa/builds.log
+web 13 files 978825 bytes production
+web 0f70d28afd5e9350c9b01cac347fb25f80dfeb4ecaafc878c94b62e9ee02bdac
+ios 13 files 982430 bytes production
+ios 770b1d75a9dc4a6a1752631f66d1598ca27fbd93c0ddac8d4272a3d28e4e5570
+poki 13 files 900598 bytes production
+poki abbea2ae8c521508ad5a9ba6cf6a59f1f944135c1778cc25c420427bcfabf746
+taptap_cn 13 files 903417 bytes production
+runemaze-taptap-h5-v1.0.0.zip 250248 bytes
+taptap_cn 6d782cb9d3914216d727de1986bbbae98330faeac369dc6af10b377fddc88da7
+xhs 13 files 900996 bytes production
+runemaze-xhs-v1.0.0.zip 249210 bytes
+xhs cd3e4cdc0295ca66affeca3f734a3be15ea39d05562b2f389beda89ff32950a9
+233 13 files 900996 bytes production
+runemaze-233-v1.0.0.zip 249210 bytes
+233 53c9d7fdf5376dc14e4e3cddbc033041e9f98bf6ccce4ee623164ab4f03ab3e9
+android 13 files 978829 bytes production
+android 754ed0dfdabd4bfc665a5ee821db823c614826e82a2a9a5f6b288b7691e3f475
+PASS TestFlight configuration: Xcode selection and SDK check before build, iPhone-only device family, full screen, orientations, export compliance
+PASS iOS static verification: local ATS, WKWebView, retry, ready, privacy, icon, 10 locales, StoreKit trial, no ads, QA=False
+PASS TestFlight configuration: Xcode selection and SDK check before build, iPhone-only device family, full screen, orientations, export compliance
+PASS iOS static verification: local ATS, WKWebView, retry, ready, privacy, icon, 10 locales, StoreKit trial, no ads, QA=False
+
+2026-12-29T19:27:13.096330 tests/run_e2e_browser.py
+exit 1 · qa/e2e.log
+2026-12-29T19:29:53.961252 tests/launch_frames.py
+exit 1 · qa/frames.log
+2026-12-29T19:29:54.802214 tests/playtest_plans.py
+exit 1 · qa/plans.log
+2026-12-29T19:31:10.954861 tests/release_smoke.py
+exit 1 · qa/production.log
+2026-12-29T19:31:38.773838 tests/scene_stress.py
+exit 0 · qa/stress.log
+Lighting automatic
+Stage 3 {'zoom': 1, 'yawOffset': 0, 'portraits': 26, 'draws': 67, 'geometries': 45, 'textures': 11, 'dpr': 1, 'glError': 0, 'version': '174'}
+Stage 6 {'zoom': 1, 'yawOffset': 0, 'portraits': 26, 'draws': 69, 'geometries': 47, 'textures': 12, 'dpr': 1, 'glError': 0, 'version': '174'}
+Stage 9 {'zoom': 1, 'yawOffset': 0, 'portraits': 26, 'draws': 68, 'geometries': 50, 'textures': 12, 'dpr': 1, 'glError': 0, 'version': '174'}
+Stage 12 {'zoom': 1, 'yawOffset': 0, 'portraits': 26, 'draws': 65, 'geometries': 50, 'textures': 12, 'dpr': 1, 'glError': 0, 'version': '174'}
+Stage 3 {'zoom': 1, 'yawOffset': 0, 'portraits': 26, 'draws': 67, 'geometries': 50, 'textures': 12, 'dpr': 1, 'glError': 0, 'version': '174'}
+Stage 6 {'zoom': 1, 'yawOffset': 0, 'portraits': 26, 'draws': 69, 'geometries': 50, 'textures': 12, 'dpr': 1, 'glError': 0, 'version': '174'}
+Stage 9 {'zoom': 1, 'yawOffset': 0, 'portraits': 26, 'draws': 68, 'geometries': 50, 'textures': 12, 'dpr': 1, 'glError': 0, 'version': '174'}
+Stage 12 {'zoom': 1, 'yawOffset': 0, 'portraits': 26, 'draws': 65, 'geometries': 50, 'textures': 12, 'dpr': 1, 'glError': 0, 'version': '174'}
+Stage 3 {'zoom': 1, 'yawOffset': 0, 'portraits': 26, 'draws': 67, 'geometries': 50, 'textures': 12, 'dpr': 1, 'glError': 0, 'version': '174'}
+Stage 6 {'zoom': 1, 'yawOffset': 0, 'portraits': 26, 'draws': 69, 'geometries': 50, 'textures': 12, 'dpr': 1, 'glError': 0, 'version': '174'}
+Stage 9 {'zoom': 1, 'yawOffset': 0, 'portraits': 26, 'draws': 68, 'geometries': 50, 'textures': 12, 'dpr': 1, 'glError': 0, 'version': '174'}
+Stage 12 {'zoom': 1, 'yawOffset': 0, 'portraits': 26, 'draws': 65, 'geometries': 50, 'textures': 12, 'dpr': 1, 'glError': 0, 'version': '174'}
+PASS 12 towers, 10 enemies, 4 bosses, stable geometry and texture counts
+Lighting full
+Stage 3 {'zoom': 1, 'yawOffset': 0, 'portraits': 26, 'draws': 80, 'geometries': 44, 'textures': 27, 'dpr': 1, 'glError': 0, 'version': '174'}
+Stage 6 {'zoom': 1, 'yawOffset': 0, 'portraits': 26, 'draws': 84, 'geometries': 46, 'textures': 30, 'dpr': 1, 'glError': 0, 'version': '174'}
+Stage 9 {'zoom': 1, 'yawOffset': 0, 'portraits': 26, 'draws': 84, 'geometries': 49, 'textures': 30, 'dpr': 1, 'glError': 0, 'version': '174'}
+Stage 12 {'zoom': 1, 'yawOffset': 0, 'portraits': 26, 'draws': 79, 'geometries': 49, 'textures': 30, 'dpr': 1, 'glError': 0, 'version': '174'}
+Stage 3 {'zoom': 1, 'yawOffset': 0, 'portraits': 26, 'draws': 80, 'geometries': 49, 'textures': 30, 'dpr': 1, 'glError': 0, 'version': '174'}
+Stage 6 {'zoom': 1, 'yawOffset': 0, 'portraits': 26, 'draws': 84, 'geometries': 49, 'textures': 30, 'dpr': 1, 'glError': 0, 'version': '174'}
+Stage 9 {'zoom': 1, 'yawOffset': 0, 'portraits': 26, 'draws': 84, 'geometries': 49, 'textures': 30, 'dpr': 1, 'glError': 0, 'version': '174'}
+Stage 12 {'zoom': 1, 'yawOffset': 0, 'portraits': 26, 'draws': 79, 'geometries': 49, 'textures': 30, 'dpr': 1, 'glError': 0, 'version': '174'}
+Stage 3 {'zoom': 1, 'yawOffset': 0, 'portraits': 26, 'draws': 80, 'geometries': 49, 'textures': 30, 'dpr': 1, 'glError': 0, 'version': '174'}
+Stage 6 {'zoom': 1, 'yawOffset': 0, 'portraits': 26, 'draws': 84, 'geometries': 49, 'textures': 30, 'dpr': 1, 'glError': 0, 'version': '174'}
+Stage 9 {'zoom': 1, 'yawOffset': 0, 'portraits': 26, 'draws': 84, 'geometries': 49, 'textures': 30, 'dpr': 1, 'glError': 0, 'version': '174'}
+Stage 12 {'zoom': 1, 'yawOffset': 0, 'portraits': 26, 'draws': 79, 'geometries': 49, 'textures': 30, 'dpr': 1, 'glError': 0, 'version': '174'}
+PASS 12 towers, 10 enemies, 4 bosses, stable geometry and texture counts
+
+Chrome · ANGLE SwiftShader, software compositor · unchanged WebGL and layout gates
+2026-12-29T19:32:42.666986 tests/entitlement.test.mjs
+exit 0 · qa/kernel.log
+2026-12-29T19:32:43.095501 tests/kernel.test.mjs
+exit 0 · qa/kernel.log
+2026-12-29T19:32:48.685459 tools/check_l10n.py
+exit 0 · qa/kernel.log
+Entitlement matrix passed
+PASS boss leak, menders, blade, 4 skills, preview, difficulty, talents, keystones, save, hint, local date
+1000 seeds, preview mean / p99 / max ms 0.05060027299999831 0.4159749999998894 11.951798000000053
+{ stage: 1, placed: 6, kills: 78, hp: 16 }
+{ stage: 2, placed: 8, kills: 102, hp: 8 }
+{ stage: 3, placed: 10, kills: 167, hp: 16 }
+{ stage: 4, placed: 7, kills: 72, hp: 16 }
+{ stage: 5, placed: 9, kills: 129, hp: 14 }
+{ stage: 6, placed: 9, kills: 186, hp: 20 }
+{ stage: 7, placed: 8, kills: 116, hp: 16 }
+{ stage: 8, placed: 7, kills: 133, hp: 20 }
+{ stage: 9, placed: 11, kills: 210, hp: 8 }
+{ stage: 10, placed: 9, kills: 135, hp: 16 }
+{ stage: 11, placed: 11, kills: 167, hp: 16 }
+{ stage: 12, placed: 10, kills: 238, hp: 16 }
+12 tower combat checks, isolated portal seal, daily, refresh, undefended loss passed
+PASS draft round trip, limited redraw, tier spark payouts, exhaustive hint score and fusion tie-break
+PASS stage 3 maps, economy, active spells and 24 specializations
+PASS real reactions, sky shortcut, banner, sapper, phantom, chests, vault, beacon, chains, timed pools
+PASS mechanical branch comparisons and gold mint payouts
+10 languages x 275 keys, 100% parity
+
+2026-12-29T19:32:49.081737 tools/verify_builds.py
+exit 0 · qa/builds.log
+2026-12-29T19:33:07.039445 tools/ios_testflight.py prepare
+exit 0 · qa/builds.log
+2026-12-29T19:33:07.565611 tools/ios_testflight.py verify
+exit 0 · qa/builds.log
+web 13 files 979273 bytes production
+web 0f70d28afd5e9350c9b01cac347fb25f80dfeb4ecaafc878c94b62e9ee02bdac
+ios 13 files 982878 bytes production
+ios 770b1d75a9dc4a6a1752631f66d1598ca27fbd93c0ddac8d4272a3d28e4e5570
+poki 13 files 901046 bytes production
+poki abbea2ae8c521508ad5a9ba6cf6a59f1f944135c1778cc25c420427bcfabf746
+taptap_cn 13 files 903865 bytes production
+runemaze-taptap-h5-v1.0.0.zip 250395 bytes
+taptap_cn 6d782cb9d3914216d727de1986bbbae98330faeac369dc6af10b377fddc88da7
+xhs 13 files 901444 bytes production
+runemaze-xhs-v1.0.0.zip 249357 bytes
+xhs cd3e4cdc0295ca66affeca3f734a3be15ea39d05562b2f389beda89ff32950a9
+233 13 files 901444 bytes production
+runemaze-233-v1.0.0.zip 249357 bytes
+233 53c9d7fdf5376dc14e4e3cddbc033041e9f98bf6ccce4ee623164ab4f03ab3e9
+android 13 files 979277 bytes production
+android 754ed0dfdabd4bfc665a5ee821db823c614826e82a2a9a5f6b288b7691e3f475
+PASS TestFlight configuration: Xcode selection and SDK check before build, iPhone-only device family, full screen, orientations, export compliance
+PASS iOS static verification: local ATS, WKWebView, retry, ready, privacy, icon, 10 locales, StoreKit trial, no ads, QA=False
+PASS TestFlight configuration: Xcode selection and SDK check before build, iPhone-only device family, full screen, orientations, export compliance
+PASS iOS static verification: local ATS, WKWebView, retry, ready, privacy, icon, 10 locales, StoreKit trial, no ads, QA=False
+
+2026-12-29T19:33:08.175325 tests/playtest_plans.py
+exit 0 · qa/plans.log
+web 13 files 983900 bytes QA
+mobile {'phase': 'title', 'completed': False, 'locked': True}
+mobile {'guide': 1, 'delta': 2}
+mobile {'guide': 1, 'blocks': 0}
+mobile {'guide': 2, 'blocks': 4}
+mobile {'guide': 3, 'towers': 1, 'gold': 110}
+mobile {'guide': 0, 'completed': True}
+mobile {'range': True, 'level': 1}
+mobile {'level': 2, 'gold': 76}
+mobile {'phase': 'wave', 'wave': 1}
+mobile {'ready': True, 'phase': 'title', 'completed': True, 'towers': 0}
+mobile {'towers': 1, 'level': 2, 'gold': 76, 'phase': 'build'}
+mobile {'modal': 'stages'}
+mobile {'guide': 0, 'towers': 0, 'wave': 0, 'gold': 155}
+mobile {'blocks': 4}
+mobile {'keystones': 1, 'gold': 135}
+PASS mobile 48 steps, 14 captures, zero errors
+desktop {'phase': 'title', 'completed': False, 'locked': True}
+desktop {'guide': 1, 'delta': 2}
+desktop {'guide': 1, 'blocks': 0}
+desktop {'guide': 2, 'blocks': 4}
+desktop {'guide': 3, 'towers': 1, 'gold': 110}
+desktop {'guide': 0, 'completed': True}
+desktop {'range': True, 'level': 1}
+desktop {'level': 2, 'gold': 76}
+desktop {'phase': 'wave', 'wave': 1}
+desktop {'ready': True, 'phase': 'title', 'completed': True, 'towers': 0}
+desktop {'towers': 1, 'level': 2, 'gold': 76, 'phase': 'build'}
+desktop {'modal': 'stages'}
+desktop {'guide': 0, 'towers': 0, 'wave': 0, 'gold': 155}
+desktop {'rotation': 1}
+desktop {'keystones': 1, 'gold': 135}
+PASS desktop 48 steps, 14 captures, zero errors
+web 13 files 979273 bytes production
+
+2026-12-29T19:35:37.746471 tests/run_e2e_browser.py
+exit 0 · qa/e2e.log
+web 13 files 983900 bytes QA
+taptap_cn 13 files 904887 bytes QA
+WebGL ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)
+Capture title
+Capture store
+Capture codex
+Capture guide
+Capture combat
+Capture draft
+Capture inspector
+Capture prebuy
+Capture colossal
+Layout en
+Layout zh-Hans
+Layout zh-Hant
+Layout ja
+Layout ko
+Layout de
+Layout fr
+Layout es
+Layout pt-BR
+Layout it
+Capture wave3
+Capture continue
+Capture hint
+PASS safe area, tutorial, combat, draft, inspector, languages, share, practice, reload
+WebGL ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)
+Capture drag
+Capture desktop
+Capture spells
+Capture reaction
+WebGL ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)
+Capture talents
+Capture tap
+WebGL ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)
+Capture difficulty
+Capture chapter4
+Capture realm4
+Capture flying
+Capture realm6
+Capture realm9
+Capture realm12
+Capture realm3
+WebGL ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)
+Capture edge390
+WebGL ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)
+Capture edge1280
+WebGL ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)
+Capture boss
+WebGL ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)
+Capture early
+WebGL ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)
+Capture elements
+Capture mvp
+PASS desktop drag and undo, 2x2 edge mounts on both viewports, boss charge, talents, difficulty, TapTap retry/early close/reward/storage, StoreKit mock. Zero browser errors.
+taptap_cn 13 files 903865 bytes production
+web 13 files 979273 bytes production
+
+2026-12-29T19:42:13.633791 tests/launch_frames.py
+exit 0 · qa/frames.log
+gold=11.46% sky=4.56% emerald=27.10% neutral=3.68% contrast=41.8
+gold=11.46% sky=3.13% emerald=26.43% neutral=4.24% contrast=41.6
+PASS title accepted, popup and four blank frames rejected
+
+2026-12-29T19:42:15.346133 tests/release_smoke.py
+exit 0 · qa/production.log
+Chrome wave 1, 120 frames, median interval 16.70 ms, average 21.2 fps
+PASS production launch and replay web
+PASS production launch and replay ios
+PASS production launch and replay poki
+PASS production launch and replay taptap_cn
+PASS production launch and replay xhs
+PASS production launch and replay 233
+PASS production launch and replay android
+
+2026-12-29T19:44:57.242325 tests/scene_stress.py
+exit 0 · qa/stress.log
+Lighting automatic
+Stage 3 {'zoom': 1, 'yawOffset': 0, 'portraits': 26, 'draws': 67, 'geometries': 45, 'textures': 11, 'dpr': 1, 'glError': 0, 'version': '174'}
+Stage 6 {'zoom': 1, 'yawOffset': 0, 'portraits': 26, 'draws': 69, 'geometries': 47, 'textures': 12, 'dpr': 1, 'glError': 0, 'version': '174'}
+Stage 9 {'zoom': 1, 'yawOffset': 0, 'portraits': 26, 'draws': 60, 'geometries': 50, 'textures': 12, 'dpr': 1, 'glError': 0, 'version': '174'}
+Stage 12 {'zoom': 1, 'yawOffset': 0, 'portraits': 26, 'draws': 58, 'geometries': 50, 'textures': 12, 'dpr': 1, 'glError': 0, 'version': '174'}
+Stage 3 {'zoom': 1, 'yawOffset': 0, 'portraits': 26, 'draws': 60, 'geometries': 50, 'textures': 12, 'dpr': 1, 'glError': 0, 'version': '174'}
+Stage 6 {'zoom': 1, 'yawOffset': 0, 'portraits': 26, 'draws': 61, 'geometries': 50, 'textures': 12, 'dpr': 1, 'glError': 0, 'version': '174'}
+Stage 9 {'zoom': 1, 'yawOffset': 0, 'portraits': 26, 'draws': 60, 'geometries': 50, 'textures': 12, 'dpr': 1, 'glError': 0, 'version': '174'}
+Stage 12 {'zoom': 1, 'yawOffset': 0, 'portraits': 26, 'draws': 58, 'geometries': 50, 'textures': 12, 'dpr': 1, 'glError': 0, 'version': '174'}
+Stage 3 {'zoom': 1, 'yawOffset': 0, 'portraits': 26, 'draws': 60, 'geometries': 50, 'textures': 12, 'dpr': 1, 'glError': 0, 'version': '174'}
+Stage 6 {'zoom': 1, 'yawOffset': 0, 'portraits': 26, 'draws': 61, 'geometries': 50, 'textures': 12, 'dpr': 1, 'glError': 0, 'version': '174'}
+Stage 9 {'zoom': 1, 'yawOffset': 0, 'portraits': 26, 'draws': 60, 'geometries': 50, 'textures': 12, 'dpr': 1, 'glError': 0, 'version': '174'}
+Stage 12 {'zoom': 1, 'yawOffset': 0, 'portraits': 26, 'draws': 58, 'geometries': 50, 'textures': 12, 'dpr': 1, 'glError': 0, 'version': '174'}
+PASS 12 towers, 10 enemies, 4 bosses, stable geometry and texture counts
+Lighting full
+Stage 3 {'zoom': 1, 'yawOffset': 0, 'portraits': 26, 'draws': 80, 'geometries': 44, 'textures': 27, 'dpr': 1, 'glError': 0, 'version': '174'}
+Stage 6 {'zoom': 1, 'yawOffset': 0, 'portraits': 26, 'draws': 84, 'geometries': 46, 'textures': 30, 'dpr': 1, 'glError': 0, 'version': '174'}
+Stage 9 {'zoom': 1, 'yawOffset': 0, 'portraits': 26, 'draws': 84, 'geometries': 49, 'textures': 30, 'dpr': 1, 'glError': 0, 'version': '174'}
+Stage 12 {'zoom': 1, 'yawOffset': 0, 'portraits': 26, 'draws': 79, 'geometries': 49, 'textures': 30, 'dpr': 1, 'glError': 0, 'version': '174'}
+Stage 3 {'zoom': 1, 'yawOffset': 0, 'portraits': 26, 'draws': 80, 'geometries': 49, 'textures': 30, 'dpr': 1, 'glError': 0, 'version': '174'}
+Stage 6 {'zoom': 1, 'yawOffset': 0, 'portraits': 26, 'draws': 84, 'geometries': 49, 'textures': 30, 'dpr': 1, 'glError': 0, 'version': '174'}
+Stage 9 {'zoom': 1, 'yawOffset': 0, 'portraits': 26, 'draws': 84, 'geometries': 49, 'textures': 30, 'dpr': 1, 'glError': 0, 'version': '174'}
+Stage 12 {'zoom': 1, 'yawOffset': 0, 'portraits': 26, 'draws': 79, 'geometries': 49, 'textures': 30, 'dpr': 1, 'glError': 0, 'version': '174'}
+Stage 3 {'zoom': 1, 'yawOffset': 0, 'portraits': 26, 'draws': 80, 'geometries': 49, 'textures': 30, 'dpr': 1, 'glError': 0, 'version': '174'}
+Stage 6 {'zoom': 1, 'yawOffset': 0, 'portraits': 26, 'draws': 84, 'geometries': 49, 'textures': 30, 'dpr': 1, 'glError': 0, 'version': '174'}
+Stage 9 {'zoom': 1, 'yawOffset': 0, 'portraits': 26, 'draws': 84, 'geometries': 49, 'textures': 30, 'dpr': 1, 'glError': 0, 'version': '174'}
+Stage 12 {'zoom': 1, 'yawOffset': 0, 'portraits': 26, 'draws': 79, 'geometries': 49, 'textures': 30, 'dpr': 1, 'glError': 0, 'version': '174'}
+PASS 12 towers, 10 enemies, 4 bosses, stable geometry and texture counts
+
+Stage 3 · final label separation, flight target coordinates and tutorial spell controls · Chrome default ANGLE
+2026-12-29T19:46:10.023631 tests/audio_render.py
+exit 0 · qa/audio.log
+PASS 30 audible cues, stereo positioning, four biome mixes, build and boss layers
+{'musicPower': [[6.45517815323548, 6.459202432674274], [6.807996454017355, 6.816352820442313], [5.371509679628368, 5.377413441405719], [6.323942479547337, 6.325144933250436]], 'left': [0.007674209206142764, 0.00027926033753371157], 'right': [0.00031295291903680973, 0.008600097711722654]}
+
+2026-12-29T19:46:19.393568 tests/entitlement.test.mjs
+exit 0 · qa/kernel.log
+2026-12-29T19:46:19.573628 tests/kernel.test.mjs
+exit 0 · qa/kernel.log
+2026-12-29T19:46:22.833815 tools/check_l10n.py
+exit 0 · qa/kernel.log
+Entitlement matrix passed
+PASS boss leak, menders, blade, 4 skills, preview, difficulty, talents, keystones, save, hint, local date
+1000 seeds, preview mean / p99 / max ms 0.0239460459999994 0.16007600000000366 0.5436440000000005
+{ stage: 1, placed: 6, kills: 78, hp: 16 }
+{ stage: 2, placed: 8, kills: 102, hp: 8 }
+{ stage: 3, placed: 10, kills: 167, hp: 16 }
+{ stage: 4, placed: 7, kills: 72, hp: 16 }
+{ stage: 5, placed: 9, kills: 129, hp: 14 }
+{ stage: 6, placed: 9, kills: 186, hp: 20 }
+{ stage: 7, placed: 8, kills: 116, hp: 16 }
+{ stage: 8, placed: 7, kills: 133, hp: 20 }
+{ stage: 9, placed: 11, kills: 210, hp: 8 }
+{ stage: 10, placed: 9, kills: 135, hp: 16 }
+{ stage: 11, placed: 11, kills: 167, hp: 16 }
+{ stage: 12, placed: 10, kills: 238, hp: 16 }
+12 tower combat checks, isolated portal seal, daily, refresh, undefended loss passed
+PASS draft round trip, limited redraw, tier spark payouts, exhaustive hint score and fusion tie-break
+PASS stage 3 maps, economy, active spells and 24 specializations
+PASS real reactions, sky shortcut, banner, sapper, phantom, chests, vault, beacon, chains, timed pools
+PASS mechanical branch comparisons and gold mint payouts
+10 languages x 275 keys, 100% parity
+
+2026-12-29T19:46:23.161087 tools/verify_builds.py
+exit 0 · qa/builds.log
+2026-12-29T19:46:37.960895 tools/ios_testflight.py prepare
+exit 0 · qa/builds.log
+2026-12-29T19:46:38.620821 tools/ios_testflight.py verify
+exit 0 · qa/builds.log
+web 13 files 979968 bytes production
+web 19b253138e58c81293a52861914192a2fc276e6b160eb2e6214127ecbd3ed1ed
+ios 13 files 983573 bytes production
+ios 5f2fd5049affb224be5de69d0bae15a05aadcc18dd71d05b299a37905a24703e
+poki 13 files 901741 bytes production
+poki 079095db395bae66723ff3331ac0f357d8e80c7975312ff3b68fd47c49473186
+taptap_cn 13 files 904560 bytes production
+runemaze-taptap-h5-v1.0.0.zip 250689 bytes
+taptap_cn fa84fff77a5e317085c1f1516fedc29b6ee24c43c8aa4ff453366427b67f81c1
+xhs 13 files 902139 bytes production
+runemaze-xhs-v1.0.0.zip 249653 bytes
+xhs 43678ba01fec37c2155eb231a946f824ab60c2d0dedbb71c5550efba40b7c3f7
+233 13 files 902139 bytes production
+runemaze-233-v1.0.0.zip 249653 bytes
+233 16f2d27ffe2b54f8f730de9da6357f1e4f09bf3f232c55bdb027dd18e1d9f8e3
+android 13 files 979972 bytes production
+android e9cca2a845bbfdbf3f96ffe3d376c81c1859701aa9b9939799eb4f4d4fb68143
+PASS TestFlight configuration: Xcode selection and SDK check before build, iPhone-only device family, full screen, orientations, export compliance
+PASS iOS static verification: local ATS, WKWebView, retry, ready, privacy, icon, 10 locales, StoreKit trial, no ads, QA=False
+PASS TestFlight configuration: Xcode selection and SDK check before build, iPhone-only device family, full screen, orientations, export compliance
+PASS iOS static verification: local ATS, WKWebView, retry, ready, privacy, icon, 10 locales, StoreKit trial, no ads, QA=False
+
+2026-12-29T19:46:39.207127 tests/run_e2e_browser.py
+exit 0 · qa/e2e.log
+web 13 files 984595 bytes QA
+taptap_cn 13 files 905582 bytes QA
+WebGL ANGLE (Microsoft, Microsoft Basic Render Driver (0x0000008C) Direct3D11 vs_5_0 ps_5_0, D3D11)
+Capture title
+Capture store
+Capture codex
+Capture guide
+Capture combat
+Capture draft
+Capture inspector
+Capture prebuy
+Capture colossal
+Layout en
+Layout zh-Hans
+Layout zh-Hant
+Layout ja
+Layout ko
+Layout de
+Layout fr
+Layout es
+Layout pt-BR
+Layout it
+Capture wave3
+Capture continue
+Capture hint
+PASS safe area, tutorial, combat, draft, inspector, languages, share, practice, reload
+WebGL ANGLE (Microsoft, Microsoft Basic Render Driver (0x0000008C) Direct3D11 vs_5_0 ps_5_0, D3D11)
+Capture drag
+Capture desktop
+Capture spells
+Capture reaction
+WebGL ANGLE (Microsoft, Microsoft Basic Render Driver (0x0000008C) Direct3D11 vs_5_0 ps_5_0, D3D11)
+Capture talents
+Capture tap
+WebGL ANGLE (Microsoft, Microsoft Basic Render Driver (0x0000008C) Direct3D11 vs_5_0 ps_5_0, D3D11)
+Capture difficulty
+Capture chapter4
+Capture realm4
+Capture flying
+Capture realm6
+Capture realm9
+Capture realm12
+Capture realm3
+WebGL ANGLE (Microsoft, Microsoft Basic Render Driver (0x0000008C) Direct3D11 vs_5_0 ps_5_0, D3D11)
+Capture edge390
+WebGL ANGLE (Microsoft, Microsoft Basic Render Driver (0x0000008C) Direct3D11 vs_5_0 ps_5_0, D3D11)
+Capture edge1280
+WebGL ANGLE (Microsoft, Microsoft Basic Render Driver (0x0000008C) Direct3D11 vs_5_0 ps_5_0, D3D11)
+Capture boss
+WebGL ANGLE (Microsoft, Microsoft Basic Render Driver (0x0000008C) Direct3D11 vs_5_0 ps_5_0, D3D11)
+Capture early
+WebGL ANGLE (Microsoft, Microsoft Basic Render Driver (0x0000008C) Direct3D11 vs_5_0 ps_5_0, D3D11)
+Capture elements
+Capture mvp
+PASS desktop drag and undo, 2x2 edge mounts on both viewports, boss charge, talents, difficulty, TapTap retry/early close/reward/storage, StoreKit mock. Zero browser errors.
+taptap_cn 13 files 904560 bytes production
+web 13 files 979968 bytes production
+
+2026-12-29T19:48:52.890273 tests/launch_frames.py
+exit 0 · qa/frames.log
+gold=11.55% sky=3.88% emerald=25.97% neutral=2.79% contrast=41.4
+gold=11.56% sky=3.04% emerald=25.79% neutral=2.41% contrast=41.1
+PASS title accepted, popup and four blank frames rejected
+
+2026-12-29T19:48:55.050849 tests/playtest_plans.py
+exit 0 · qa/plans.log
+web 13 files 984595 bytes QA
+mobile {'phase': 'title', 'completed': False, 'locked': True}
+mobile {'guide': 1, 'delta': 2}
+mobile {'guide': 1, 'blocks': 0}
+mobile {'guide': 2, 'blocks': 4}
+mobile {'guide': 3, 'towers': 1, 'gold': 110}
+mobile {'guide': 0, 'completed': True}
+mobile {'range': True, 'level': 1}
+mobile {'level': 2, 'gold': 76}
+mobile {'phase': 'wave', 'wave': 1}
+mobile {'ready': True, 'phase': 'title', 'completed': True, 'towers': 0}
+mobile {'towers': 1, 'level': 2, 'gold': 76, 'phase': 'build'}
+mobile {'modal': 'stages'}
+mobile {'guide': 0, 'towers': 0, 'wave': 0, 'gold': 155}
+mobile {'blocks': 4}
+mobile {'keystones': 1, 'gold': 135}
+PASS mobile 48 steps, 14 captures, zero errors
+desktop {'phase': 'title', 'completed': False, 'locked': True}
+desktop {'guide': 1, 'delta': 2}
+desktop {'guide': 1, 'blocks': 0}
+desktop {'guide': 2, 'blocks': 4}
+desktop {'guide': 3, 'towers': 1, 'gold': 110}
+desktop {'guide': 0, 'completed': True}
+desktop {'range': True, 'level': 1}
+desktop {'level': 2, 'gold': 76}
+desktop {'phase': 'wave', 'wave': 1}
+desktop {'ready': True, 'phase': 'title', 'completed': True, 'towers': 0}
+desktop {'towers': 1, 'level': 2, 'gold': 76, 'phase': 'build'}
+desktop {'modal': 'stages'}
+desktop {'guide': 0, 'towers': 0, 'wave': 0, 'gold': 155}
+desktop {'rotation': 1}
+desktop {'keystones': 1, 'gold': 135}
+PASS desktop 48 steps, 14 captures, zero errors
+web 13 files 979968 bytes production
+
+2026-12-29T19:49:49.462435 tests/release_smoke.py
+exit 0 · qa/production.log
+Chrome wave 1, 120 frames, median interval 31.00 ms, average 32.0 fps
+PASS production launch and replay web
+PASS production launch and replay ios
+PASS production launch and replay poki
+PASS production launch and replay taptap_cn
+PASS production launch and replay xhs
+PASS production launch and replay 233
+PASS production launch and replay android
+
+2026-12-29T19:50:40.629111 tests/scene_stress.py
+exit 0 · qa/stress.log
+Lighting automatic
+Stage 3 {'zoom': 1, 'yawOffset': 0, 'portraits': 26, 'draws': 67, 'geometries': 45, 'textures': 11, 'dpr': 1, 'glError': 0, 'version': '174'}
+Stage 6 {'zoom': 1, 'yawOffset': 0, 'portraits': 26, 'draws': 69, 'geometries': 47, 'textures': 12, 'dpr': 1, 'glError': 0, 'version': '174'}
+Stage 9 {'zoom': 1, 'yawOffset': 0, 'portraits': 26, 'draws': 68, 'geometries': 50, 'textures': 12, 'dpr': 1, 'glError': 0, 'version': '174'}
+Stage 12 {'zoom': 1, 'yawOffset': 0, 'portraits': 26, 'draws': 65, 'geometries': 50, 'textures': 12, 'dpr': 1, 'glError': 0, 'version': '174'}
+Stage 3 {'zoom': 1, 'yawOffset': 0, 'portraits': 26, 'draws': 67, 'geometries': 50, 'textures': 12, 'dpr': 1, 'glError': 0, 'version': '174'}
+Stage 6 {'zoom': 1, 'yawOffset': 0, 'portraits': 26, 'draws': 69, 'geometries': 50, 'textures': 12, 'dpr': 1, 'glError': 0, 'version': '174'}
+Stage 9 {'zoom': 1, 'yawOffset': 0, 'portraits': 26, 'draws': 68, 'geometries': 50, 'textures': 12, 'dpr': 1, 'glError': 0, 'version': '174'}
+Stage 12 {'zoom': 1, 'yawOffset': 0, 'portraits': 26, 'draws': 65, 'geometries': 50, 'textures': 12, 'dpr': 1, 'glError': 0, 'version': '174'}
+Stage 3 {'zoom': 1, 'yawOffset': 0, 'portraits': 26, 'draws': 67, 'geometries': 50, 'textures': 12, 'dpr': 1, 'glError': 0, 'version': '174'}
+Stage 6 {'zoom': 1, 'yawOffset': 0, 'portraits': 26, 'draws': 69, 'geometries': 50, 'textures': 12, 'dpr': 1, 'glError': 0, 'version': '174'}
+Stage 9 {'zoom': 1, 'yawOffset': 0, 'portraits': 26, 'draws': 68, 'geometries': 50, 'textures': 12, 'dpr': 1, 'glError': 0, 'version': '174'}
+Stage 12 {'zoom': 1, 'yawOffset': 0, 'portraits': 26, 'draws': 65, 'geometries': 50, 'textures': 12, 'dpr': 1, 'glError': 0, 'version': '174'}
+PASS 12 towers, 10 enemies, 4 bosses, stable geometry and texture counts
+Lighting full
+Stage 3 {'zoom': 1, 'yawOffset': 0, 'portraits': 26, 'draws': 80, 'geometries': 44, 'textures': 27, 'dpr': 1, 'glError': 0, 'version': '174'}
+Stage 6 {'zoom': 1, 'yawOffset': 0, 'portraits': 26, 'draws': 84, 'geometries': 46, 'textures': 30, 'dpr': 1, 'glError': 0, 'version': '174'}
+Stage 9 {'zoom': 1, 'yawOffset': 0, 'portraits': 26, 'draws': 84, 'geometries': 49, 'textures': 30, 'dpr': 1, 'glError': 0, 'version': '174'}
+Stage 12 {'zoom': 1, 'yawOffset': 0, 'portraits': 26, 'draws': 79, 'geometries': 49, 'textures': 30, 'dpr': 1, 'glError': 0, 'version': '174'}
+Stage 3 {'zoom': 1, 'yawOffset': 0, 'portraits': 26, 'draws': 80, 'geometries': 49, 'textures': 30, 'dpr': 1, 'glError': 0, 'version': '174'}
+Stage 6 {'zoom': 1, 'yawOffset': 0, 'portraits': 26, 'draws': 84, 'geometries': 49, 'textures': 30, 'dpr': 1, 'glError': 0, 'version': '174'}
+Stage 9 {'zoom': 1, 'yawOffset': 0, 'portraits': 26, 'draws': 84, 'geometries': 49, 'textures': 30, 'dpr': 1, 'glError': 0, 'version': '174'}
+Stage 12 {'zoom': 1, 'yawOffset': 0, 'portraits': 26, 'draws': 79, 'geometries': 49, 'textures': 30, 'dpr': 1, 'glError': 0, 'version': '174'}
+Stage 3 {'zoom': 1, 'yawOffset': 0, 'portraits': 26, 'draws': 80, 'geometries': 49, 'textures': 30, 'dpr': 1, 'glError': 0, 'version': '174'}
+Stage 6 {'zoom': 1, 'yawOffset': 0, 'portraits': 26, 'draws': 84, 'geometries': 49, 'textures': 30, 'dpr': 1, 'glError': 0, 'version': '174'}
+Stage 9 {'zoom': 1, 'yawOffset': 0, 'portraits': 26, 'draws': 84, 'geometries': 49, 'textures': 30, 'dpr': 1, 'glError': 0, 'version': '174'}
+Stage 12 {'zoom': 1, 'yawOffset': 0, 'portraits': 26, 'draws': 79, 'geometries': 49, 'textures': 30, 'dpr': 1, 'glError': 0, 'version': '174'}
+PASS 12 towers, 10 enemies, 4 bosses, stable geometry and texture counts
+
+2026-12-29T19:51:18.895857 Final archive and protected-file comparison
+PASS seven protected files match the original SHA-256 digests
+web matches production 979968
+dist\web\runemaze-web.zip 273630 d8bc883fa5a73ca81bd7166f659ea84654aa28322a5b52c55489027f926402c9
+ios matches production 983573
+poki matches production 901741
+taptap_cn matches production 904560
+xhs matches production 902139
+233 matches production 902139
+android matches production 979972

@@ -16,5 +16,9 @@ if __name__=='__main__':
     source='\n'.join(p.read_text('utf8') for p in (ROOT/'src').rglob('*.js'))
     refs=set(re.findall(r"tr\('([\w]+)'\)",source))
     assert not refs-keys,refs-keys
-    assert len(keys)>=120
+    assert len(keys)>=275
+    for id in 'spark solar frost prism arc blade blight beacon railgun caldera tempest cauldron'.split():
+        for b in 'AB':assert {id+b,id+b+'fx'}<=keys
+    for id in 'wisp banner sapper phantom melt conduct toxic echo meteor surge SPIKED CONDUIT VAULT'.split():
+        assert {id,id+'fx'}<=keys
     print(len(words),'languages x',len(keys),'keys, 100% parity')

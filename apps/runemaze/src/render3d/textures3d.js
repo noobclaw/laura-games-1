@@ -9,7 +9,7 @@ export function canvas(w, h = w) {
   const c = document.createElement('canvas');
   c.width = w;
   c.height = h;
-  return c.getContext('2d');
+  return c.getContext('2d',{willReadFrequently:true});
 }
 const maps = new Map(),
   materials = new Map(),
@@ -282,7 +282,7 @@ export function bevel(p, k, c, x, y, z, w, h, d, cut = 0.1) {
   });
   return part(p, g, k, c, x, y, z, w / 1.07, h, d / 1.07);
 }
-function softMap(shadow) {
+export function softMap(shadow) {
   const ctx = canvas(96),
     g = ctx.createRadialGradient(48, 48, 0, 48, 48, 48);
   for (const [v, a] of shadow

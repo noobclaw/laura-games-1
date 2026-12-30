@@ -28,6 +28,7 @@ def play(browser,url,platform):
         [(op,v)]=step.items()
         if op=='visible':p.wait_for_selector(v)
         elif op=='expectState':
+            print(platform,v,flush=True)
             a=state(p,**v)
             results.append(dict(expected=v,draws=a['draws'],glError=a['glError']))
         elif op=='capture':
@@ -57,6 +58,7 @@ def play(browser,url,platform):
         elif op=='reload':p.reload()
         else:raise ValueError(step)
         require(errors,[])
+        if op=='expectState':require(a['portraits'],26)
     p.close()
     sheet=browser.new_page(viewport=dict(width=1292 if plan['touch'] else 1284,height=1))
     sheet.goto((OUT/(platform+'-sheet.html')).as_uri())
@@ -72,7 +74,7 @@ if __name__=='__main__':
     threading.Thread(target=server.serve_forever,daemon=True).start()
     try:
         with sync_playwright() as pw:
-            browser=pw.chromium.launch(channel='chrome',args=['--enable-webgl','--enable-unsafe-swiftshader','--ignore-gpu-blocklist'])
+            browser=pw.chromium.launch(channel='chrome',args=['--enable-webgl','--enable-unsafe-swiftshader','--ignore-gpu-blocklist',*graphics_args()])
             for name in sys.argv[1:] or ['mobile','desktop']:
                 play(browser,'http://127.0.0.1:'+str(server.server_port),name)
             browser.close()

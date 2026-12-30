@@ -7,7 +7,8 @@ for(const platform of ['ios','web','poki','taptap_cn','xhs','233','android']){
   function check(full){
    for(let i=1;i<=12;i++)assert.equal(access(flags,i),i<=3||full)
    for(const k of ['daily','endless','bram','lyra'])assert.equal(access(flags,k),full)
-   assert.ok(access(flags,'aurelia'))
+   for(const k of ['aurelia','standard','spark','solar','frost','arc','blight','beacon','caldera'])assert.ok(access(flags,k),k)
+   for(const k of ['heroic','mythic','prism','blade','railgun','tempest','cauldron'])assert.equal(access(flags,k),full,k)
   }
   check(!locked)
   transaction(flags,{type:'purchase',verified:false});check(!locked)

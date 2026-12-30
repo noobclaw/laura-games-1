@@ -8,6 +8,8 @@ from check_sim_launch import validate
 
 title=Image.open(root/'qa/title.png').convert('RGB')
 print(validate(title))
+assert title.size==(390,844)
+print(validate(Image.open(root/'qa/continue.png').convert('RGB')))
 popup=title.copy()
 ImageDraw.Draw(popup).rounded_rectangle((44,320,346,538),18,fill='#ededee')
 for bad in [popup,*(Image.new('RGB',title.size,c) for c in ['white','black','gray','skyblue'])]:

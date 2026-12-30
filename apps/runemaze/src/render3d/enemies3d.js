@@ -1,4 +1,7 @@
-import { PI, group, rock, gem, box, cyl, rod, bevel, ao, glow } from './textures3d.js';
+import { T, ring, PI, group, rock, gem, box, cyl, rod, bevel, ao, glow } from './textures3d.js';
+export const shades={grunt:0x9ec44f,sprinter:0xb5193a,swarm:0xc04bee,mender:0x27dc94,shield:0xffbd56,
+ splitter:0x9957cc,wisp:0x47eaff,banner:0xd62442,sapper:0x8399a5,phantom:0xaa64fc,
+ juggernaut:0xffa434,titan:0x70d6ff,hydra:0x35dc70,colossus:0xfa4305}
 export const bosses = {
   juggernaut: 'Furnace Juggernaut',
   titan: 'Glacial Titan',
@@ -65,7 +68,22 @@ export function enemy(root, type, basalt=false) {
         for (const s of [-1, 1]) rod(a, 'stone', bone, [s * 0.232, 0.134, 0], [s * 0.444, 0.428, 0], 0.12, 0);
     }
   }
-  if (hound || bug) {
+  if(type==='wisp'){
+    gem(body,'ice',0x1cb7ff,0,.7,0,.63,.97,.65)
+    glow(body,0x00daff,0,.7,0,1.6)
+    ring(body,'brass',gold,0,.93,0,.36).rotation.x=PI/2
+    for(const side of [-1,1]){
+      const wing=group(body,side*.2,.72,0);arms.push(wing)
+      for(let i=0;i<3;i++)gem(wing,'lit',i===0?0xfffcec:0x91feff,side*(.34-i*.08),.13,-i*.18,.21,.75,.13).rotation.z=-side*1.06
+    }
+  }else if(type==='phantom'){
+    cyl(body,'stone',0x45234f,0,.6,0,.43,.97,.42)
+    gem(body,'ice',0x9851e6,0,1,0,.74,.97,.67)
+    for(const d of [-1,1]){
+      gem(body,'lit',0xffceff,d*.11,1,.26,.14,.11,.1)
+      gem(body,'brass',0xcabfff,d*.43,.58,.08,.13,.84,.2).rotation.z=d*.39
+    }
+  }else if (hound || bug) {
     rock(body, 'brass', iron, 0, 0.373, 0, 0.532, 0.499, 0.861);
     for (const s of [-1, 1]) {
       if (hound) {
@@ -174,18 +192,79 @@ export function enemy(root, type, basalt=false) {
       }
     }
   }
+  if(type==='sapper'){
+    bevel(body,'brass',steel,0,.66,0,.99,.76,.67)
+    for(let i=-1;i<=1;i++)cyl(body,'brass',gold,i*.25,.66,.49,.15,.61,0).rotation.x=PI/2
+  }
+  if(type==='banner'){
+    cyl(body,'brass',gold,-.4,1,0,.045,2)
+    box(body,'grass',0xce0c2e,-.03,1.68,0,.78,.61,.075)
+    gem(body,'lit',gold,-.03,1.68,.06,.3,.44,.1)
+    ring(p,'lit',gold,0,.07,0,.62).rotation.x=PI/2
+  }
+  const paint=[]
+  body.traverse(m=>{if(m.isMesh)paint.push([m.userData.tint,m.userData.tint.clone()])})
+  const flash=new T.Color(3.6,2.9,2.2),blue=new T.Color(0x3bebff)
+  const snow=group(p,0,.13,0),stars=group(p,0,1.63,0),aim=group(p,0,1,0)
+  ring(snow,'lit',0x86faff,0,0,0,.58).rotation.x=PI/2
+  ring(aim,'lit',0xff4adb,0,0,0,.54).rotation.x=PI/2
+  for(let i=0;i<4;i++){
+    const a=i*PI/2,x=Math.cos(a)*.55,z=Math.sin(a)*.55
+    gem(snow,'ice',0xd0ffff,x,0,z,.11,.4,.11)
+    gem(aim,'lit',0xff4fca,x,0,z,.14,.46,.14)
+    for(const r of [0,PI/2])box(stars,'lit',0xffd52b,x,0,z,.08,.31,.08).rotation.z=r+.48
+  }
+  const flames=Array.from({length:4},(_,i)=>gem(p,'lit',i%2?0xff7a0d:0xffdb51,0,0,0,.115,.31,.12))
+  const venom=Array.from({length:12},()=>rock(p,'lit',0x63ff6e,0,0,0,.15))
+  const crack=group(p,0,1.54,0),mud=group(p,0,.095,0),aura=group(p,0,.22,0)
+  gem(crack,'brass',0x61211c,0,0,0,.59,.69,.22)
+  for(const d of [-1,1]){
+    box(crack,'lit',0xff771e,d*.16,.04,.09,.07,.39,.06).rotation.z=-d*.31
+    box(crack,'lit',0xffba31,0,d*.092,.14,.062,.264,.07).rotation.z=d*.54
+  }
+  for(const [r,c] of [[.59,0x461c25],[.51,0xff6017],[.44,0x641825]])
+    ring(mud,'lit',c,0,0,0,r).rotation.x=PI/2
+  ring(aura,'lit',0xffdb36,0,0,0,.68).rotation.x=PI/2
+  for(let i=0;i<8;i++){
+    const x=.66*Math.cos(i*PI/4),z=.66*Math.sin(i*PI/4)
+    gem(aura,'lit',0xffe755,x,.11,z,.113,.41,.123)
+    glow(aura,0xffa60a,x,.11,z,.46)
+  }
   return {
     p,
     boss,
-    update(t, x, z, angle) {
+    update(t, x, z, angle, u={}, clock=0) {
       const phase = t * (boss ? 5 : hound ? 15 : 9),
         s = Math.sin(phase);
-      p.position.set(x, 0, z);
+      p.position.set(x,type==='wisp'?.85+.1*s:0,z)
+      const f=Math.max(0,1-(clock-(u.flash??-1))/.09)
+      for(const [tint,base] of paint)tint.copy(base).lerp(blue,u.chill>0?.56:0).lerp(flash,f)
+      for(const [o,k] of [[snow,'chill'],[aim,'fragile'],[stars,'stun']]){
+        o.scale.setScalar(u[k]>0?1:.00001)
+        o.rotation.y=t*(o===stars?6:2)
+      }
+      crack.rotation.y=-angle;crack.rotation.x=-.62
+      crack.scale.setScalar(u.shredUntil>clock?1:.00001)
+      mud.scale.setScalar(u.mudUntil>clock?1:.00001)
+      aura.rotation.y=t*3
+      aura.scale.setScalar(u.immuneUntil>clock?1+.07*Math.sin(t*11):.00001)
+      const stacks=Math.min(12,u.stacks||1)
+      for(const particles of [flames,venom])particles.forEach((m,i)=>{
+        const fire=particles===flames
+        m.visible=fire?u.burn>0:u.poison>0&&i<stacks
+        if(!m.visible)return
+        if(!fire){
+          m.userData.tint.setRGB(.045+.025*stacks,.45+.11*stacks,.09+.013*stacks)
+          m.scale.setScalar(.112+.007*stacks)
+        }
+        const a=i*2.4+t*2
+        m.position.set(.44*Math.cos(a),.25+((i*.41+t*(fire?2:1))%1.35),.44*Math.sin(a))
+      })
       p.rotation.y = angle;
       body.position.y = 0.058 * Math.abs(s);
       body.rotation.z = 0.073 * s;
       body.rotation.x = hound ? 0.13 : -0.098;
-      body.scale.y = 1 + 0.043 * Math.cos(phase * 2);
+      body.scale.x=1+.17*f;body.scale.y = 1-.26*f + 0.043 * Math.cos(phase * 2);
       for (const [m, d] of legs) m.rotation.x = 0.62 * s * d;
       arms.forEach((m, i) => (m.rotation.x = 0.339 * s * (i ? 1 : -1)));
       shards.forEach((m, i) => (m.position.y = (hydra ? 0.5 : 0.808) + 0.074 * Math.sin(i * 3 + t * 3)));

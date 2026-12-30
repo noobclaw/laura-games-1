@@ -7,6 +7,10 @@ root=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(root/'tools'))
 from build_platform import TARGETS
 
+def graphics_args():
+    import os
+    # Optional software ANGLE backend for constrained Windows runners.
+    return ['--use-angle=swiftshader','--disable-gpu-compositing'] if os.environ.get('RUNEMAZE_SWIFTSHADER')=='1' else []
 ThreadingHTTPServer.request_queue_size=64
 class Static(SimpleHTTPRequestHandler):
     def log_message(self,*args):pass
@@ -30,6 +34,11 @@ def smoke(browser,url):
         page.click('#play');page.click('#skip');page.click('#pause');page.click('#home')
         page.click('#play');page.click('#stage-1')
         page.wait_for_selector('#card0')
+        for deck in [1,2,3]:
+            page.click('#tab'+str(deck))
+            assert page.locator('#deck .card img').count()==4
+            assert page.locator('#deck .card').filter(has_text='🔒').count()==([0,2,3][deck-1] if target=='ios' else 0)
+        page.click('#tab0')
         if target=='web':
             page.click('#start')
             gaps=page.evaluate("""()=>new Promise(resolve=>{
@@ -53,7 +62,7 @@ if __name__=='__main__':
     threading.Thread(target=server.serve_forever,daemon=True).start()
     try:
         with sync_playwright() as pw:
-            b=pw.chromium.launch(channel='chrome',args=['--enable-webgl','--enable-unsafe-swiftshader','--ignore-gpu-blocklist'])
+            b=pw.chromium.launch(channel='chrome',args=['--enable-webgl','--enable-unsafe-swiftshader','--ignore-gpu-blocklist',*graphics_args()])
             smoke(b,'http://127.0.0.1:'+str(server.server_port))
             b.close()
     finally:

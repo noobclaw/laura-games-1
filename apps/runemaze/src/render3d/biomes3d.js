@@ -13,7 +13,7 @@ import {
   bevel,
   ao,
   glow,
-  plane,
+  plane,canvas,softMap,
 } from './textures3d.js';
 const climates = [
   // zenith, haze, depths, sun, ambient, cliff, ledge, tile, pine, needle, stream
@@ -42,7 +42,8 @@ function atmosphere(scene, b) {
     new T.SphereGeometry(65, 32, 16),
     new T.ShaderMaterial({
       side: T.BackSide,
-      depthWrite: false,
+      // Pin the sky to the far plane even when portrait framing backs the camera past radius 65.
+      depthWrite: true,
       uniforms: {
         sky: { value: new T.Color(b[0]) },
         haze: { value: new T.Color(b[1]) },
@@ -50,7 +51,7 @@ function atmosphere(scene, b) {
         time: { value: 0 },
       },
       vertexShader: `varying vec4 clip;
-    void main(){ clip=projectionMatrix*modelViewMatrix*vec4(position,1.); gl_Position=clip; }`,
+    void main(){ clip=projectionMatrix*modelViewMatrix*vec4(position,1.); gl_Position=clip.xyww; }`,
       fragmentShader: `varying vec4 clip; uniform vec3 sky,haze,abyss;uniform float time;
     float hash(vec2 p){vec3 q=fract(p.xyx*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
     float noise(vec2 p){vec2 a=floor(p),u=fract(p);u=u*u*(3.-2.*u);
@@ -67,6 +68,13 @@ function atmosphere(scene, b) {
       col+=haze*(.19*ray*uv.y+.88*exp(-7.*length(uv-vec2(.19,.84))));
       float cloud=smoothstep(.54,.77,f+.048*noise(p*8.));
       col=mix(col,haze*1.22,cloud*.51);
+      // Two fog-softened ridgelines on the opaque sky mesh. Nothing intersects
+      // the island or produces stacked transparent faces at oblique angles.
+      float ridge=.45+.14*abs(sin(10.*uv.x+.5))+.05*noise(vec2(39.*uv.x,1.));
+      float back=.55+.11*abs(sin(16.*uv.x+2.))+.05*noise(vec2(51.*uv.x,3.));
+      float veil=smoothstep(.28,.63,y)*(1.-.66*cloud);
+      col=mix(col,mix(sky,haze,.38),.36*veil*(1.-smoothstep(back-.004,back+.004,uv.y)));
+      col=mix(col,mix(abyss,haze,.19),.51*veil*(1.-smoothstep(ridge-.003,ridge+.003,uv.y)));
       gl_FragColor=vec4(col*(1.-.31*length(uv-.5)),1.);
       #include <colorspace_fragment>
     }`,
@@ -81,13 +89,33 @@ function atmosphere(scene, b) {
   };
   return sky.material.uniforms.time;
 }
-  const mist = new T.MeshBasicMaterial({
-    transparent: true,
-    opacity: 0.105,
-    depthWrite: false,
-    side: T.FrontSide,
-  });
-export function biome(scene, solid, live, chapter) {
+// A single feathered water curtain per lip. Vertical UVs carry the opacity gradient.
+const fallMap=canvas(64,128)
+const taper=fallMap.createLinearGradient(0,0,0,128)
+for(const [stop,alpha] of [[0,1],[.32,.97],[.56,.74],[.8,.23],[1,0]])
+  taper.addColorStop(stop,'rgba(255,255,255,'+alpha+')')
+fallMap.fillStyle=taper;fallMap.fillRect(0,0,64,128)
+const curtain=new T.MeshBasicMaterial({map:new T.CanvasTexture(fallMap.canvas),transparent:true,depthWrite:false,side:T.DoubleSide})
+const spray=new T.MeshBasicMaterial({map:softMap(false),transparent:true,opacity:.51,depthWrite:false})
+const sheen=new T.ShaderMaterial({
+  transparent:true,depthWrite:false,uniforms:{seconds:{value:0}},
+  vertexShader:`varying vec2 water; varying vec3 tint;
+    void main(){
+      vec4 p=instanceMatrix*vec4(position,1.);
+      water=p.xz; tint=instanceColor;
+      gl_Position=projectionMatrix*modelViewMatrix*p;
+    }`,
+  fragmentShader:`varying vec2 water; varying vec3 tint; uniform float seconds;
+    void main(){
+      vec2 q=water+vec2(.13,.08)*seconds;
+      float swell=sin(6.*q.x+3.*sin(3.*q.y))+cos(8.*q.y+sin(4.*q.x));
+      float ripple=sin(24.*q.y+swell*2.3+sin(5.*q.x));
+      float band=smoothstep(.75,1.,ripple)*smoothstep(.1,1.9,swell);
+      gl_FragColor=vec4(tint,.16+.07*swell+.38*band);
+      #include <colorspace_fragment>
+    }`
+})
+export function biome(scene, solid, live, chapter, run) {
   const b = climates[chapter - 1],
     ice = chapter === 2,
     bog = chapter === 3,
@@ -99,7 +127,7 @@ export function biome(scene, solid, live, chapter) {
     trees = [],
     flames = [],
     motes = [],
-    falls = [],
+    falls = [],puffs=[],
     portals = [];
   scene.fog = new T.FogExp2(b[1], 0.006);
   const sun = new T.DirectionalLight(b[3], ice ? 2.05 : lava ? 2.4 : bog ? 2 : 3.05);
@@ -222,6 +250,16 @@ export function biome(scene, solid, live, chapter) {
   bevel(solid, 'moss', lava ? 0x372838 : ice ? 0x67859b : 0x163f32, 0, -0.25, 0, 9.43, 0.33, 13.38, 0.025);
   for (let x = -4; x <= 4; x++)
     for (let z = -6; z <= 6; z++) {
+      if(run?.grid[z+6][x+4]===3){
+        const tint=lava?0xff6408:bog?0x29edad:0x29ceff
+        box(solid,'lit',lava?0xce3411:bog?0x086459:0x116492,x,-.077,z,1,.025,1)
+        plane(live,sheen,tint,x,-.058,z,1)
+        for(const [a,d] of [[1,0],[-1,0],[0,1],[0,-1]])if(run.grid[z+6+d]?.[x+4+a]!==3){
+          bevel(solid,'stone',b[5],x+a*.45,-.05,z+d*.45,a?.13:1,.13,d?.13:1,.06)
+          bevel(solid,'stone',lava?0xae4727:ice?0x9cbac9:0x648e78,x+a*.415,-.028,z+d*.415,a?.07:1,.054,d?.07:1,.04)
+        }
+        continue
+      }
       bevel(
         solid,
         ice || lava ? 'stone' : 'grass',
@@ -263,7 +301,12 @@ export function biome(scene, solid, live, chapter) {
       }
       if (ice && rng() < 0.54) rock(solid, 'snow', 0xe0f6ff, x + 0.26, 0.006, z - 0.31, 0.57, 0.06, 0.32);
     }
+  const keepX=(run?.core[0]??4)-4
+  const frontFalls=[-3,3].map(x=>Math.abs(x-keepX)>=2.5?x:Math.abs(keepX)===1?Math.sign(x)*4:keepX-Math.sign(keepX)*3)
+  const nearPortal=(x,z)=>(run?.spawns||[[4,0]]).some(([column,row])=>
+    Math.hypot(x-(column-4),z-(row-7.45))<2.65)
   function wild(x, z, s) {
+    if(nearPortal(x,z)||z>6&&Math.abs(x-keepX)<2.05)return
     if (lava || (ice && rng() < 0.17)) spire(solid, x, 0.04, z, s * 0.86);
     else pine(live, x, 0.07, z, s * (1.22 + rng()));
     if (bog) {
@@ -283,17 +326,27 @@ export function biome(scene, solid, live, chapter) {
     }
   }
   function cascade(x, z, angle, width) {
-    const p = group(solid, x, 0.137, z),
-      anim = group(live, x, 0, z);
-    p.rotation.y = anim.rotation.y = angle;
+    // Foam and its water column share the same depth pass, including cached terrain.
+    const p = group(solid, x, 0.137, z)
+    p.rotation.y = angle;
+    const h=5.15,length=Math.hypot(h,.579)
+    const veil=plane(p,curtain,lava?0xff5a0c:0x52cfea,0,-h/2,1.36,width,length)
+    veil.rotation.x=-Math.atan2(.579,h)
+    for(let i=0;i<13;i++){
+      const m=plane(p,spray,lava?0xffbd65:0xd6faff,(rng()-.5)*width*1.6,-3.2-rng()*1.65,1.72+rng()*.42,1)
+      m.userData.face=true
+      puffs.push({m,y:m.position.y,size:1.65+rng()*1.4})
+    }
     for (let j = 0; j < 9; j++) {
-      const xx = ((j - 4) * width) / 9,
-        h = 3.7 + rng() * 2.34;
+      const xx = ((j - 4) * width) / 9;
       const c = pick(lava ? [0xff3708, 0xff9710, 0xff2900] : [b[10], 0x7fdff6, 0x48b9d4]);
       box(p, 'lit', c, xx, -0.047, 0.294, width / 8, 0.13, 1.626);
-      rod(p, 'lit', c, [xx, 0.012, 1.069], [xx, -h, 1.648], width / 10, 0.49, 5);
-      const m = box(anim, 'lit', lava ? 0xffed67 : 0xe2ffff, xx, 0, 0.65, 0.034, 0.34 + rng() * 0.6, 0.037);
-      falls.push(m);
+      const sheet=group(p,xx,.012,1.069)
+      sheet.rotation.x=-Math.atan2(.579,h)
+      plane(sheet,curtain,c,0,-length/2,.013,width/9,length).rotation.x=0
+      const m=plane(sheet,curtain,lava?0xffed67:0xe2ffff,0,-.5,.032,.039,.59+rng()*.82)
+      m.rotation.x=0
+      falls.push({m,length});
     }
     for (let i = 0; i < 14; i++)
       rock(p, 'lit', lava ? 0xffb113 : 0xdcffff, (rng() - 0.5) * width, 0, 1.075, 0.206, 0.21 * rng(), 0.24);
@@ -311,7 +364,7 @@ export function biome(scene, solid, live, chapter) {
       const x = side * (5.09 + rng() * 0.35);
       cliff(x, j, 1.65 + rng() * 0.55, -0.09);
       if (j === side * 2) {
-        cascade(x, j, (-side * PI) / 2, 1.26);
+        cascade(x, j, (side * PI) / 2, 1.26);
         continue;
       }
       if (j === -3 || j === 4) {
@@ -324,7 +377,7 @@ export function biome(scene, solid, live, chapter) {
     for (let i = -4; i <= 4; i++) {
       const z = side * (7.08 + rng() * 0.32);
       cliff(i, z, 1.94, -0.11);
-      if (Math.abs(i) === 2 && side === 1) {
+      if (frontFalls.includes(i) && side === 1) {
         cascade(i, z, 0, 1.08);
         continue;
       }
@@ -335,7 +388,7 @@ export function biome(scene, solid, live, chapter) {
     for (let j = 0; j < 9; j++) {
       const x = i + rng() - 0.5,
         z = 7.87 + rng() * 0.24;
-      if (Math.abs(Math.abs(x) - 2) < 0.58) continue;
+      if (frontFalls.some(f=>Math.abs(x-f)<.67)) continue;
       const h = 0.25 + rng() * 0.86;
       if (lava) rod(solid, 'lit', 0xff6505, [x, -0.11, z], [x, -h - 1, z + 0.08], 0.066, 0.2);
       else {
@@ -369,6 +422,7 @@ export function biome(scene, solid, live, chapter) {
     const s = rng() < 0.5 ? 1 : -1,
       x = (4.65 + rng() * 1.16) * s,
       z = rng() * 14 - 7;
+    if(nearPortal(x,z))continue
     if (i % 5 === 0) rock(solid, 'stone', vary(b[5]), x, 0.13, z, 0.39, 0.42, 0.42);
     else
       gem(
@@ -407,6 +461,7 @@ export function biome(scene, solid, live, chapter) {
     }
   }
   for (const s of [-1, 1]) {
+    if(run?.spawns.some(([x])=>Math.abs(x-4-s*4.11)<1.6))continue
     const p = group(solid, s * 4.11, 0.05, -6.96);
     p.rotation.y = -s * 0.45;
     arch(p, 0.73, ice ? 0xc3d6e9 : 0xb3a37f, s > 0);
@@ -446,17 +501,14 @@ export function biome(scene, solid, live, chapter) {
     l.position.set(x, 1, -6.9);
     scene.add(l);
   }
-  if (lava || ice) {
-    portal(-3, false);
-    portal(3, true);
-  } else portal(0, false);
+  (run?.spawns||[[4,0]]).forEach(([x],i)=>portal(x-4,i>0))
   // Tufts and wildflowers cluster along the lip instead of crossing the buildable grid.
   const blooms = random(812);
   if (!lava && !ice)
     for (let i = 0; i < 92; i++) {
       const x = (i % 2 ? 1 : -1) * (4.552 + blooms() * 0.52),
         z = blooms() * 13 - 6.5;
-      if (Math.abs(z - Math.sign(x) * 2) < 0.62) continue;
+      if (nearPortal(x,z)||Math.abs(z - Math.sign(x) * 2) < 0.62) continue;
       const m = group(solid, x, 0.061, z);
       for (let j = -1; j <= 1; j++)
         gem(
@@ -472,7 +524,7 @@ export function biome(scene, solid, live, chapter) {
         ).rotation.z = -j * 0.45;
       if (i % 3 !== 0) rock(m, 'lit', i % 4 === 0 ? 0xff8574 : 0xffdf59, 0, 0.319, 0, 0.128, 0.094, 0.116);
     }
-  const keep = group(solid, 0, 0, 7.23);
+  const keep = group(solid, keepX, 0, 7.23);
   for (let i = 0; i < 3; i++)
     bevel(
       keep,
@@ -504,25 +556,6 @@ export function biome(scene, solid, live, chapter) {
   gem(keep, 'brass', 0xff980c, 0, 1.26, 0, 0.93, 1.56, 0.89);
   gem(keep, 'lit', 0xffef94, 0, 1.44, 0.24, 0.51, 1.1, 0.53);
   glow(keep, 0xffad24, 0, 1.49, 0.48, 2.54);
-  // Satellite crags descend through the cloud layer, framing wider cameras.
-  for (let i = 0; i < 19; i++) {
-    const x = (i % 2 ? 1 : -1) * (13 + rng() * 21),
-      z = -28 + rng() * 36,
-      y = -6 - rng() * 9,
-      w = 2 + rng() * 4;
-    const c = new T.Color(b[2]).multiplyScalar(0.36);
-    for (let j = 0; j < 4; j++) {
-      const dx = x + (rng() - 0.5) * w,
-        dz = z + (rng() - 0.5) * w;
-      cyl(solid, mist, c, dx, y - 5, dz, 0.1, 10 - rng() * 2, 14, 6);
-    }
-    rock(solid, mist, c, x, y - 0.6, z, w * 1.3, 2, w);
-    for (let j = 0; j < 13; j++) {
-      const m = group(solid, x + (rng() - 0.5) * w, y, z + (rng() - 0.5) * w * 0.65);
-      m.scale.setScalar(0.43 + rng() * 0.65);
-      for (let k = 0; k < 3; k++) cyl(m, mist, c, 0, 0.37 + k * 0.47, 0, 0.54 - k * 0.131, 1.4, 0, 6);
-    }
-  }
   for (let i = 0; i < 148; i++) {
     const s = (lava ? 0.054 : 0.029) + rng() * 0.052;
     const m = gem(
@@ -540,16 +573,21 @@ export function biome(scene, solid, live, chapter) {
     motes.push(m);
   }
   return (t) => {
-    time.value = t;
+    time.value = t;sheen.uniforms.seconds.value=t*(lava?.43:1)
+    puffs.forEach(({m,y,size},i)=>{
+      m.position.y=y+.19*Math.sin(.92*t+i)
+      m.scale.set(size+.24*Math.sin(t+i),size*.8,1)
+    })
     trees.forEach((m, i) => (m.rotation.z = 0.041 * Math.sin(t * 1.8 + i * 0.72)));
     flames.forEach((m, i) => {
       m.scale.y = 1 + 0.15 * Math.sin(t * 11 + i * 9) + 0.13 * Math.sin(t * 17 + i);
       const { l, power } = m.userData;
       if (l) l.intensity = power * m.scale.y;
     });
-    falls.forEach((m, i) => {
-      m.position.y = -((t * 3.8 + i * 0.68) % 4.6);
-      m.position.z = 1.172 - m.position.y * 0.104;
+    falls.forEach(({m,length}, i) => {
+      const f=(t*.8+i*.68)%1
+      m.position.y=-.4-f*length*.61
+      m.scale.x=.075*Math.sin(f*PI)
     });
     portals.forEach((m) => (m.rotation.z = t * 0.7));
     motes.forEach((m, i) => {

@@ -67,11 +67,14 @@ def verify(qa=False):
         assert (WEB/'vendor'/name).read_bytes()==(ROOT/'vendor'/name).read_bytes()
     js=(WEB/'game.js').read_text('utf8')
     assert "BUILD_MODE='buyout'" in js and 'runemaze-ready' in js and "type:'ready'" in js
-    assert 'const IOS_FREE_TRIAL=true' in js and '$3.99' in js and 'PokiSDK' not in js and 'window.tap' not in js
+    assert 'const IOS_FREE_TRIAL=true' in js and '$3.99' not in js and 'storePrice' in js and 'PokiSDK' not in js and 'window.tap' not in js
     assert ('render_game_to_text' in js)==qa
     assert 'const QA_HOOK='+json.dumps(qa) in js
     store=(APP/'StoreManager.swift').read_text('utf8')
     assert 'AppTransaction.shared' not in store
+    assert 'AppTransaction.shared' not in code
+    assert 'case "haptic":' in code and 'UIImpactFeedbackGenerator' in code
+    assert "type:'haptic'" in js and 'showcase' in js and 'profile.reduced' in js
     assert (ICON/'icon-1024.png').read_bytes()==(ROOT/'assets/concepts/icon-A.png').read_bytes()
     for token in ('Transaction.currentEntitlements','Transaction.updates',
                   '#if targetEnvironment(simulator)','sandboxReceipt','hasProductionReceipt',
